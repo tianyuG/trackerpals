@@ -288,7 +288,7 @@ class BrowserScreen(ListScreen):
         if item.kind == "file" and item.subsong_count > 1:
             parts["expand"] = pygame.Rect(right - sc(64), rect.y, sc(64), rect.h)
             right -= sc(72)
-        if item.kind in ("file", "subsong") and item.rating:
+        if item.kind in ("file", "subsong"):  # reserved even when unrated, so columns line up
             parts["stars"] = pygame.Rect(right - sc(78), rect.y, sc(78), rect.h)
             right -= sc(86)
         if item.kind == "subsong" and item.duration:
@@ -325,7 +325,7 @@ class BrowserScreen(ListScreen):
             pygame.draw.rect(surface, theme.PANEL_HI, pill, border_radius=sc(15))
             img = theme.text(f"{item.subsong_count} {'▴' if item.expanded else '▾'}", sc(15), theme.TEXT)
             surface.blit(img, img.get_rect(center=pill.center))
-        if "stars" in parts:
+        if "stars" in parts and item.rating:
             s = parts["stars"]
             draw_stars(surface, item.rating, s.x, s.centery, sc(7), sc(2), show_empty=False)
         if "duration" in parts:

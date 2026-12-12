@@ -12,6 +12,14 @@ by handing each one to the library that knows its format.
 
 Run `python -m trackerpals formats` to see the exact list on your machine.
 
+| Library | Now Playing |
+| --- | --- |
+| ![Browsing a folder sorted by most recently played](docs/screenshots/browser-recent.png) | ![Now Playing a MOD: oscilloscope, channel meters and scrolling patterns](docs/screenshots/now-playing-mod.png) |
+| ![A SID file expanded into its subsongs](docs/screenshots/browser-subsongs.png) | ![Now Playing a SID: one lane of notes per voice](docs/screenshots/now-playing-sid.png) |
+
+More in [docs/USAGE.md](docs/USAGE.md). The screenshots come from
+`python tools/screenshots.py`, which builds a made-up demo library.
+
 ## What it does
 
 - **Library:** browse `~/Music` and any USB drive. Folders come first, then
@@ -38,8 +46,8 @@ Run `python -m trackerpals formats` to see the exact list on your machine.
 
 ## Setting up the Pi
 
-See [bringup/README.md](bringup/README.md) for the screen, touch and audio
-checks, then run:
+The full walkthrough, from a blank SD card to the app starting on boot, is in
+[docs/SETUP.md](docs/SETUP.md). The short version:
 
 ```
 git clone https://github.com/tianyuG/trackerpals ~/trackerpals
