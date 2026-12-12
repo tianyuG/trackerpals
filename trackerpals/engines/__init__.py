@@ -67,6 +67,23 @@ class Registry:
         prefix = _prefix_of(path)
         return prefix.upper() if prefix in self._by_ext else ext.upper()
 
+    def display_name(self, path: Path | str) -> str:
+        """File name without the format part the chip already shows.
+
+        "song.mod" -> "song"; Amiga-style "mod.song" -> "song". Names whose
+        extension no engine claims are left as they are.
+        """
+        name = Path(path).name
+        if "." not in name:
+            return name
+        stem, ext = name.rsplit(".", 1)
+        if ext.lower() in self._by_ext and stem:
+            return stem
+        prefix, rest = name.split(".", 1)
+        if prefix.lower() in self._by_ext and rest:
+            return rest
+        return name
+
     def is_playable(self, path: Path | str) -> bool:
         return self.engine_for(path) is not None
 
