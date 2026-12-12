@@ -1,0 +1,28 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libopenmpt-dev libgme-dev libsidplayfp-dev libportaudio2 fonts-dejavu-core g++ make pkg-config
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the SID shim
+        run: make -C trackerpals/native
+      - name: Install Python packages
+        run: pip install pygame-ce numpy sounddevice pytest
+      - name: Run tests
+        run: python -m pytest -q
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy

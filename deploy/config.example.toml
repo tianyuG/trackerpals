@@ -1,0 +1,28 @@
+# trackerpals settings. Every line is optional; these are the defaults.
+
+# Folders shown under Home. USB drives under /media are added automatically.
+roots = ["~/Music"]
+
+# Turn the picture for a panel mounted sideways: 0, 90, 180 or 270 (clockwise).
+# The HyperPixel 4.0 is a portrait panel, so landscape is 90 or 270.
+# A landscape DSI screen needs 0.
+rotate = 0
+
+# Length used when a file doesn't say how long it is (most SID and many console rips).
+default_song_seconds = 180
+
+# Seconds a track must play before it counts as played.
+play_count_seconds = 30
+
+# Extra delay for the visuals, in milliseconds. Raise it if a Bluetooth speaker
+# makes the patterns run ahead of the sound.
+visual_delay_ms = 0
+
+# HVSC Songlengths.md5, for exact SID lengths.
+# songlengths = "~/Music/C64Music/DOCUMENTS/Songlengths.md5"
+
+# Folder with C64 ROM files named kernal, basic and chargen (only some RSID tunes need them).
+# sid_rom_dir = "~/.config/trackerpals/roms"
+
+# Audio output name as listed by: python -m sounddevice
+# audio_device = "default"
