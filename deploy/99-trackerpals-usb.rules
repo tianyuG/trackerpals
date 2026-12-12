@@ -1,0 +1,6 @@
+# Mount USB drives read-only at /media/usb-<filesystem uuid> when plugged in,
+# and unmount when removed. trackerpals picks up anything under /media.
+ACTION=="add", SUBSYSTEMS=="usb", SUBSYSTEM=="block", ENV{ID_FS_USAGE}=="filesystem", \
+    RUN{program}+="/usr/bin/systemd-mount --no-block --automount=yes --collect --options=ro $devnode /media/usb-$env{ID_FS_UUID}"
+ACTION=="remove", SUBSYSTEMS=="usb", SUBSYSTEM=="block", ENV{ID_FS_USAGE}=="filesystem", \
+    RUN{program}+="/usr/bin/systemd-mount --umount /media/usb-$env{ID_FS_UUID}"
