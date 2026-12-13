@@ -49,6 +49,19 @@ struct Described {
     double duration = 0;
 };
 
+struct LibraryCounts {
+    long tracks = 0;    // in the main database
+    long missing = 0;   // of those, with no file on the card
+    long archived = 0;  // moved to the archive database
+};
+
+struct RatedPath {
+    int rating = 0;
+    std::string path, title, format;
+    int subsong = 0, subsong_count = 1;
+    std::string where;  // present, missing or archived
+};
+
 struct Location {
     long track_id = 0;
     long size = 0;
@@ -68,6 +81,7 @@ public:
     long upsert_file(const std::string& path, const std::string& root, long size, double mtime,
                      const std::string& content_hash, const Probe& probe);
     void remove_location(const std::string& path);
+    void mark_missing(const std::vector<std::string>& paths);
     std::vector<std::string> locations_under(const std::string& folder);
     std::vector<SubsongRow> subsongs_for_path(const std::string& path);
     bool subsong(long subsong_id, SubsongRow& out);
@@ -76,6 +90,15 @@ public:
     bool resolve(long subsong_id, std::string& path, int& subsong);  // a playable path right now
     bool describe(long subsong_id, Described& out);
     std::map<std::string, FileStats> folder_stats(const std::string& folder);
+
+    // missing files, the archive database, exports
+    bool attach_archive(const std::string& path);
+    LibraryCounts counts();
+    // Moves tracks with no file on the card to the archive. Returns how many;
+    // `kept` counts those left because a playlist or the queue uses them.
+    int archive_missing(int* kept = nullptr);
+    std::vector<RatedPath> rated_paths(int min_rating);  // main and archive
+    std::vector<std::string> missing_paths();             // main and archive
 
     // ratings and history
     void set_rating(long subsong_id, int rating);  // 0 clears
@@ -108,10 +131,13 @@ public:
 private:
     class Stmt;
     void exec(const char* sql);
+    void copy_track(long from, long to, const std::string& src, const std::string& dst);
+    void restore_from_archive(const std::string& content_hash, long track_id);
     std::vector<SubsongRow> subsong_rows(const std::string& where, const std::vector<std::string>& args);
 
     sqlite3* db_ = nullptr;
     std::string error_;
+    bool archive_attached_ = false;
     std::recursive_mutex mu_;  // one connection, shared by the UI and scanner threads
 };
 

@@ -17,7 +17,7 @@ DEPS     ?= $(BUILD)/deps
 HOSTDEPS ?= $(BUILD)/host-deps
 
 ENGINES  = src/engines.cpp src/md5.cpp
-PLAYER   = src/main.cpp src/ui.cpp src/screens.cpp src/gfx.cpp src/player.cpp src/library.cpp src/db.cpp src/audio_out.cpp
+PLAYER   = src/main.cpp src/ui.cpp src/screens.cpp src/gfx.cpp src/player.cpp src/library.cpp src/vfs.cpp src/db.cpp src/audio_out.cpp
 BENCH    = src/tpbench.cpp src/audio_out.cpp
 HDR      = $(wildcard src/*.h)
 ARCH     = -marm -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard
@@ -25,11 +25,11 @@ CXXFLAGS = -std=c++17 -O2 -Wall -Wextra -Wno-deprecated-declarations -Wno-psabi
 
 # The playback libraries, SQLite and libstdc++ are linked in statically;
 # SDL 1.2, SDL_ttf and the MI_* libraries come from the device.
-DEV_LIBS = -L$(DEPS)/lib -lopenmpt -lsidplayfp -lgme -lhvl -lstsound -lsqlite3 \
+DEV_LIBS = -L$(DEPS)/lib -lopenmpt -lsidplayfp -lgme -lhvl -lstsound -lminiz -lsqlite3 \
            -lSDL -lSDL_ttf -lmi_ao -lmi_sys -lmi_common -lpthread -ldl -lm \
            -static-libstdc++ -static-libgcc
 HOST_PKG = libopenmpt libgme libsidplayfp sqlite3 sdl SDL_ttf
-HOST_LIBS = -L$(HOSTDEPS)/lib -lhvl -lstsound $$(pkg-config --libs $(HOST_PKG)) -lpthread
+HOST_LIBS = -L$(HOSTDEPS)/lib -lhvl -lstsound -lminiz $$(pkg-config --libs $(HOST_PKG)) -lpthread
 
 # Copies from the toolchain, shipped in TrackerPals/lib and used only when
 # the device has none (launch.sh puts that folder last on the library path).
@@ -37,19 +37,19 @@ FALLBACK_LIBS = libSDL_ttf-2.0.so.0 libfreetype.so.6 libpng16.so.16 libz.so.1
 
 all: $(BUILD)/trackerpals $(BUILD)/tpbench
 
-deps: $(DEPS)/lib/libstsound.a
+deps: $(DEPS)/lib/libminiz.a
 
-$(DEPS)/lib/libstsound.a: deps/build-deps.sh
+$(DEPS)/lib/libminiz.a: deps/build-deps.sh
 	deps/build-deps.sh $(BUILD)/deps-src $(DEPS)
 
-$(HOSTDEPS)/lib/libstsound.a: deps/build-deps.sh
+$(HOSTDEPS)/lib/libminiz.a: deps/build-deps.sh
 	TP_HOST_EXTRAS=1 deps/build-deps.sh $(BUILD)/host-deps-src $(HOSTDEPS)
 
-$(BUILD)/trackerpals: $(PLAYER) $(ENGINES) $(HDR) $(DEPS)/lib/libstsound.a
+$(BUILD)/trackerpals: $(PLAYER) $(ENGINES) $(HDR) $(DEPS)/lib/libminiz.a
 	$(CXX_DEV) $(CXXFLAGS) $(ARCH) -DTP_HAVE_MIAO -DTP_DEVICE -I$(DEPS)/include -o $@ $(PLAYER) $(ENGINES) $(DEV_LIBS)
 	$(STRIP) $@
 
-$(BUILD)/tpbench: $(BENCH) $(ENGINES) $(HDR) $(DEPS)/lib/libstsound.a
+$(BUILD)/tpbench: $(BENCH) $(ENGINES) $(HDR) $(DEPS)/lib/libminiz.a
 	$(CXX_DEV) $(CXXFLAGS) $(ARCH) -DTP_HAVE_MIAO -DTP_DEVICE -I$(DEPS)/include -o $@ $(BENCH) $(ENGINES) $(DEV_LIBS)
 	$(STRIP) $@
 
@@ -72,10 +72,10 @@ zip: app
 # libgme-dev and libsidplayfp-dev.
 desktop: $(BUILD)/trackerpals-desktop $(BUILD)/tpbench-desktop
 
-$(BUILD)/trackerpals-desktop: $(PLAYER) $(ENGINES) $(HDR) $(HOSTDEPS)/lib/libstsound.a
+$(BUILD)/trackerpals-desktop: $(PLAYER) $(ENGINES) $(HDR) $(HOSTDEPS)/lib/libminiz.a
 	g++ $(CXXFLAGS) -I$(HOSTDEPS)/include $$(pkg-config --cflags $(HOST_PKG)) -o $@ $(PLAYER) $(ENGINES) $(HOST_LIBS)
 
-$(BUILD)/tpbench-desktop: $(BENCH) $(ENGINES) $(HDR) $(HOSTDEPS)/lib/libstsound.a
+$(BUILD)/tpbench-desktop: $(BENCH) $(ENGINES) $(HDR) $(HOSTDEPS)/lib/libminiz.a
 	g++ $(CXXFLAGS) -I$(HOSTDEPS)/include $$(pkg-config --cflags $(HOST_PKG)) -o $@ $(BENCH) $(ENGINES) $(HOST_LIBS)
 
 .PHONY: all deps app zip desktop

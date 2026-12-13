@@ -21,6 +21,12 @@ running [Onion](https://github.com/OnionUI/Onion). It builds two Onion apps:
 | libsidplayfp 2.16 | SID, PSID, RSID (each subsong is its own entry) |
 | HivelyTracker replayer | AHX, HVL |
 | ST-Sound | YM (YM2 to YM6) |
+| dr_mp3 | MP3 (hidden until the Show setting allows it) |
+
+Zip files open like folders: the browser lists what's inside, and the
+database keeps each file in a zip as its own entry (for example
+`.../collection.zip/Purple Motion/fishy.mod`). A tune is extracted to `/tmp`
+when it plays.
 
 VTX and AdLib formats (through AdPlug) are planned. Amiga custom formats
 that need UADE and MSX-native formats are not.
@@ -59,8 +65,9 @@ The bottom line always lists what the buttons do on the current screen.
 | B / Left | Go up a folder (Left also folds subsongs away) |
 | Right | Show a file's subsongs |
 | X | Tick tunes for the queue or a playlist; Y then opens the actions |
-| Y | Menu: sort, random play from this folder, queue, playlists, settings |
+| Y | Menu: sort, show, random play from this folder, queue, playlists, library and database, settings |
 | Select | Change the sort: A-Z, Z-A, recently played, least played |
+| L2 | Change what's shown: trackers and chip only (the default), MP3 only, or all |
 | Start | Go to Now Playing |
 
 **Now Playing**
@@ -79,8 +86,28 @@ The bottom line always lists what the buttons do on the current screen.
 
 **Settings** (Y in the browser): the SID engine (reSID fast by default; the
 accurate engines are too slow on this CPU), tracker interpolation (8-tap sinc
-by default), screen-off delay, how long tunes without an end play, and a
-rescan.
+by default), screen-off delay, and how long tunes without an end play.
+
+## Library and database
+
+The database (`TrackerPals/data/trackerpals.db`) records every tune's path,
+rating and last 10 plays. Ratings follow the file's contents, so they survive
+renames and moves.
+
+When a file is no longer on the card, it stays in the database marked
+*missing*, with its ratings and history, so swapping collections on and off a
+card loses nothing. **Library and database** (Y in the browser) shows the
+counts and offers:
+
+- **Rescan the library.**
+- **Move missing files to the archive:** moves them, with ratings, history
+  and last known paths, into `data/archive.db`, which keeps the main database
+  small. Tunes still in a playlist or the queue stay. When an archived file
+  turns up again (same contents, any path), its ratings and history come back.
+- **Export paths of 4-5 star tunes**, **Export all ratings** (tab-separated:
+  stars, path, subsong, title, format, and whether it is present, missing or
+  archived) and **Export missing files.** Each writes a text file to
+  `data/exports/`, archived tunes included.
 
 ## TrackerPals Bench
 
@@ -164,7 +191,7 @@ curl -sSfL -o /tmp/tc.tar.xz \
 sudo tar xf /tmp/tc.tar.xz -C /opt
 export PATH=/opt/miyoomini-toolchain/usr/bin:$PATH
 
-make -C miyoo deps   # libopenmpt, Game_Music_Emu, libsidplayfp, HivelyTracker, ST-Sound, SQLite
+make -C miyoo deps   # libopenmpt, GME, libsidplayfp, HivelyTracker, ST-Sound, dr_mp3, miniz, SQLite
 make -C miyoo zip    # build/TrackerPals.zip and build/TrackerPalsBench.zip
 ```
 
@@ -187,6 +214,20 @@ Select, Return is Start and Esc is Menu.
 
 `python miyoo/tools/screenshots.py` regenerates `docs/screenshots/` from a
 made-up demo library.
+
+## Porting to other handhelds
+
+Everything except three files (and their headers) is plain C++17 with no Miyoo dependency: the
+engines, the database, the library and zip layer, the player and the screens.
+The Miyoo-specific parts are:
+
+- `src/audio_out.cpp`: the `MI_AO` backend (an SDL backend is already there).
+- `src/gfx.cpp`: SDL 1.2 drawing at 640x480, plus the backlight GPIO.
+- `src/ui.cpp`: the Onion key map and battery file.
+
+A Linux handheld with SDL2 (Knulli, muOS, ROCKNIX) needs an SDL2 version of
+those three and its own toolchain; the dependency script builds the same
+libraries for any target.
 
 ## How it fits Onion
 

@@ -30,6 +30,7 @@ Color theme::chip_color(const std::string& l) {
     if (l == "VGM" || l == "VGZ") return {50, 140, 170};
     if (l == "AHX" || l == "HVL") return {200, 120, 60};
     if (l == "YM") return {180, 80, 140};
+    if (l == "MP3") return {70, 150, 140};
     return {100, 110, 130};
 }
 

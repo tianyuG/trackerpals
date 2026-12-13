@@ -82,6 +82,20 @@ def build_library(music: Path) -> None:
     fixtures.make_sid(c64 / "lighthouse_keeper.sid", songs=4, title="Lighthouse Keeper")
     fixtures.make_sid(c64 / "rasterline.sid", songs=1, title="Rasterline")
     fixtures.make_nsf(nes / "pixel_quest.nsf", songs=6, title="Pixel Quest")
+    # A zip, browsed like a folder.
+    import zipfile
+    tmpmods = music.parent / "zipsrc"
+    tmpmods.mkdir(exist_ok=True)
+    with zipfile.ZipFile(music / "Amiga" / "module_pack.zip", "w", zipfile.ZIP_DEFLATED) as z:
+        for i, n in enumerate(["kosmic_drift.mod", "neon_grid.mod", "starfield_loader.mod"]):
+            z.write(demo_mod(tmpmods / n, n.split(".")[0].replace("_", " "), seed=40 + i), f"Collection/{n}")
+        z.write(fixtures.make_sid(tmpmods / "zipped.sid", songs=2, title="Zipped Tune"), "Collection/C64/zipped.sid")
+        z.writestr("readme.txt", "not a tune")
+    # An MP3 (only if ffmpeg can make one), shown when the Show setting allows.
+    mp3 = music / "NES" / "chiptune_cover.mp3"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                    "sine=frequency=330:duration=20,volume=6", "-ac", "2", "-ar", "44100",
+                    "-metadata", "title=Chiptune Cover", "-metadata", "artist=Demo Band", str(mp3)], check=False)
     src = MIYOO / "build" / "host-deps-src"
     for f in ["hivelytracker/Songs/karma.ahx", "hivelytracker/Songs/sunspots.hvl"]:
         if (src / f).exists():
@@ -140,7 +154,7 @@ def main() -> None:
 
     def shot(name: str, folder: Path, keys: str = "", sel: int = 0, sort: int = 0, frames: int = 0) -> None:
         """Every shot starts from a known browser state; the app saves these as it goes."""
-        for k, v in (("last_folder", str(folder)), ("last_sel", str(sel)), ("sort", str(sort))):
+        for k, v in (("last_folder", str(folder)), ("last_sel", str(sel)), ("sort", str(sort)), ("show", "1")):
             db.execute("INSERT OR REPLACE INTO settings(key, value) VALUES (?, ?)", (k, v))
         db.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('queue_position', '1')")
         db.commit()
@@ -148,7 +162,7 @@ def main() -> None:
 
     # Root folders sort A-Z: AHX, Amiga, Atari ST, C64, NES.
     shot("browser-folders", music)
-    shot("queue", music, "Y,DOWN,DOWN,A")  # before anything plays and changes the queue
+    shot("queue", music, "Y,DOWN,DOWN,DOWN,A")  # before anything plays and changes the queue
     shot("browser-recent", amiga, sort=2)
     shot("browser-select", amiga, "X,DOWN,DOWN,X,DOWN,DOWN,X")
     shot("browser-subsongs", music / "C64", "RIGHT")
@@ -157,8 +171,13 @@ def main() -> None:
     shot("now-playing-sid", music / "C64", "RIGHT,DOWN,DOWN,A", frames=120)
     shot("now-playing-ahx", music / "AHX", "A", frames=200)
     shot("now-playing-ym", music / "Atari ST", "A", frames=200)
-    shot("playlists", music, "Y,DOWN,DOWN,DOWN,A")
-    shot("settings", music, "Y,DOWN,DOWN,DOWN,DOWN,DOWN,A")
+    shot("playlists", music, "Y,DOWN,DOWN,DOWN,DOWN,A")
+    shot("browser-show-mp3", music / "NES", "L2")
+    shot("now-playing-mp3", music / "NES", "L2,A", frames=120)
+    shot("browser-zip", music / "Amiga", "DOWN")
+    shot("browser-in-zip", music / "Amiga" / "module_pack.zip" / "Collection")
+    shot("library", music, "Y,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,A")
+    shot("settings", music, "Y,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,A")
 
 if __name__ == "__main__":
     main()

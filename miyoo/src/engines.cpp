@@ -29,6 +29,10 @@ extern "C" {
 }
 #include <stsound/StSoundLibrary.h>
 
+#define DR_MP3_IMPLEMENTATION
+#define DR_MP3_NO_STDIO_W
+#include <dr_libs/dr_mp3.h>
+
 namespace tp {
 
 namespace {
@@ -793,6 +797,190 @@ bool probe_ym(const std::string& path, Probe& p, std::string& err) {
     return true;
 }
 
+
+// ---- MP3 (dr_mp3) ------------------------------------------------------
+
+// Title and artist from ID3v2 (2.3 and 2.4: TIT2, TPE1) or ID3v1.
+std::string id3_text(const uint8_t* p, size_t n) {
+    if (n < 1) return "";
+    int enc = p[0];
+    std::string out;
+    if (enc == 0) {  // Latin-1
+        for (size_t i = 1; i < n && p[i]; ++i) {
+            uint8_t c = p[i];
+            if (c < 0x80) out += static_cast<char>(c);
+            else { out += static_cast<char>(0xC0 | (c >> 6)); out += static_cast<char>(0x80 | (c & 0x3F)); }
+        }
+    } else if (enc == 3) {  // UTF-8
+        for (size_t i = 1; i < n && p[i]; ++i) out += static_cast<char>(p[i]);
+    } else {  // UTF-16 with or without BOM; keep the Basic Multilingual Plane
+        size_t i = 1;
+        bool be = enc == 2;
+        if (enc == 1 && n >= 3) {
+            be = p[1] == 0xFE && p[2] == 0xFF;
+            i = 3;
+        }
+        for (; i + 1 < n; i += 2) {
+            unsigned c = be ? (p[i] << 8 | p[i + 1]) : (p[i + 1] << 8 | p[i]);
+            if (!c) break;
+            if (c < 0x80) out += static_cast<char>(c);
+            else if (c < 0x800) { out += static_cast<char>(0xC0 | (c >> 6)); out += static_cast<char>(0x80 | (c & 0x3F)); }
+            else if (c < 0xD800 || c > 0xDFFF) {
+                out += static_cast<char>(0xE0 | (c >> 12));
+                out += static_cast<char>(0x80 | ((c >> 6) & 0x3F));
+                out += static_cast<char>(0x80 | (c & 0x3F));
+            }
+        }
+    }
+    return trim(out);
+}
+
+void read_id3(const std::string& path, std::string& title, std::string& artist) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return;
+    uint8_t h[10];
+    if (f.read(reinterpret_cast<char*>(h), 10) && h[0] == 'I' && h[1] == 'D' && h[2] == '3' && (h[3] == 3 || h[3] == 4)) {
+        size_t size = (h[6] & 0x7F) << 21 | (h[7] & 0x7F) << 14 | (h[8] & 0x7F) << 7 | (h[9] & 0x7F);
+        size = std::min<size_t>(size, 1u << 20);
+        std::vector<uint8_t> tag(size);
+        f.read(reinterpret_cast<char*>(tag.data()), static_cast<std::streamsize>(size));
+        size_t pos = 0;
+        while (pos + 10 <= tag.size() && tag[pos]) {
+            std::string id(reinterpret_cast<char*>(&tag[pos]), 4);
+            const uint8_t* s = &tag[pos + 4];
+            size_t len = h[3] == 4 ? ((s[0] & 0x7F) << 21 | (s[1] & 0x7F) << 14 | (s[2] & 0x7F) << 7 | (s[3] & 0x7F))
+                                   : (static_cast<size_t>(s[0]) << 24 | s[1] << 16 | s[2] << 8 | s[3]);
+            if (pos + 10 + len > tag.size()) break;
+            if (id == "TIT2" && title.empty()) title = id3_text(&tag[pos + 10], len);
+            if (id == "TPE1" && artist.empty()) artist = id3_text(&tag[pos + 10], len);
+            pos += 10 + len;
+        }
+    }
+    if (!title.empty()) return;
+    f.clear();
+    f.seekg(-128, std::ios::end);
+    char v1[128];
+    if (f.read(v1, 128) && v1[0] == 'T' && v1[1] == 'A' && v1[2] == 'G') {
+        title = latin1(std::string(v1 + 3, 30).c_str());
+        if (artist.empty()) artist = latin1(std::string(v1 + 33, 30).c_str());
+    }
+}
+
+class Mp3Song : public Song {
+public:
+    Mp3Song(const std::string& path, int rate) : rate_(rate) {
+        ok_ = drmp3_init_file(&mp3_, path.c_str(), nullptr);
+        if (!ok_) return;
+        format = "MP3";
+        read_id3(path, title, author);
+        if (title.empty()) title = stem_of(path);
+        total_ = drmp3_get_pcm_frame_count(&mp3_);
+        drmp3_seek_to_pcm_frame(&mp3_, 0);
+        duration = mp3_.sampleRate ? static_cast<double>(total_) / mp3_.sampleRate : 0;
+        channel_names = {"L", "R"};
+        step_ = static_cast<double>(mp3_.sampleRate) / rate_;
+    }
+    ~Mp3Song() override {
+        if (ok_) drmp3_uninit(&mp3_);
+    }
+    bool ok() const { return ok_; }
+
+    // Linear resampling from the file's rate to the output rate.
+    int render(int16_t* out, int frames) override {
+        int done = 0;
+        int ch = static_cast<int>(mp3_.channels);
+        float peak[2] = {0, 0};
+        while (done < frames) {
+            while (frac_ >= 1.0) {
+                if (!next_frame()) {
+                    level_[0] = peak[0];
+                    level_[1] = peak[1];
+                    return done;
+                }
+                frac_ -= 1.0;
+            }
+            for (int c = 0; c < 2; ++c) {
+                int src = ch == 1 ? 0 : c;
+                float v = prev_[src] + (cur_[src] - prev_[src]) * static_cast<float>(frac_);
+                out[2 * done + c] = static_cast<int16_t>(v);
+                peak[c] = std::max(peak[c], std::fabs(v) / 32768.0f);
+            }
+            ++done;
+            frac_ += step_;
+            out_frames_++;
+        }
+        level_[0] = peak[0];
+        level_[1] = peak[1];
+        return done;
+    }
+
+    double position() override { return static_cast<double>(out_frames_) / rate_; }
+
+    void seek(double s) override {
+        uint64_t target = static_cast<uint64_t>(std::max(0.0, s) * mp3_.sampleRate);
+        if (total_ && target >= total_) target = total_ - 1;
+        drmp3_seek_to_pcm_frame(&mp3_, target);
+        avail_ = pos_ = 0;
+        frac_ = 1.0;
+        out_frames_ = static_cast<long>(static_cast<double>(target) / step_);
+    }
+
+    void channel_levels(std::vector<float>& out) override { out.assign(level_, level_ + 2); }
+
+private:
+    bool next_frame() {
+        if (pos_ >= avail_) {
+            avail_ = static_cast<int>(drmp3_read_pcm_frames_s16(&mp3_, kChunk, buf_));
+            pos_ = 0;
+            if (avail_ <= 0) return false;
+        }
+        int ch = static_cast<int>(mp3_.channels);
+        prev_[0] = cur_[0];
+        prev_[1] = cur_[1];
+        cur_[0] = buf_[pos_ * ch];
+        cur_[1] = ch > 1 ? buf_[pos_ * ch + 1] : cur_[0];
+        ++pos_;
+        return true;
+    }
+
+    static const int kChunk = 1152;
+    drmp3 mp3_;
+    bool ok_ = false;
+    int rate_;
+    uint64_t total_ = 0;
+    double step_ = 1.0, frac_ = 1.0;
+    long out_frames_ = 0;
+    int16_t buf_[kChunk * 2];
+    int avail_ = 0, pos_ = 0;
+    float prev_[2] = {0, 0}, cur_[2] = {0, 0};
+    float level_[2] = {0, 0};
+};
+
+std::unique_ptr<Song> open_mp3(const std::string& path, const EngineOptions& opts, std::string& err) {
+    std::unique_ptr<Mp3Song> s(new Mp3Song(path, opts.sample_rate));
+    if (!s->ok()) {
+        err = "not an MP3 file";
+        return nullptr;
+    }
+    return std::unique_ptr<Song>(s.release());
+}
+
+bool probe_mp3(const std::string& path, Probe& p, std::string& err) {
+    drmp3 mp3;
+    if (!drmp3_init_file(&mp3, path.c_str(), nullptr)) {
+        err = "not an MP3 file";
+        return false;
+    }
+    uint64_t frames = drmp3_get_pcm_frame_count(&mp3);
+    double seconds = mp3.sampleRate ? static_cast<double>(frames) / mp3.sampleRate : 0;
+    drmp3_uninit(&mp3);
+    p.format = "MP3";
+    read_id3(path, p.title, p.author);
+    p.channels = 2;
+    p.subsongs.push_back({0, "", seconds});
+    return true;
+}
+
 }  // namespace
 
 void engines_init(const EngineOptions& opts) { g_opts = opts; }
@@ -821,6 +1009,7 @@ Family family_of(const std::string& path) {
         if (ext == "sid" || ext == "psid" || ext == "rsid") return Family::Sid;
         if (ext == "ahx" || ext == "hvl") return Family::Hvl;
         if (ext == "ym") return Family::Ym;
+        if (ext == "mp3") return Family::Mp3;
         if (gme_extensions().count(ext)) return Family::Gme;
         if (openmpt_extensions().count(ext)) return Family::Openmpt;
     }
@@ -849,6 +1038,7 @@ std::unique_ptr<Song> open_song(const std::string& path, int subsong, const Engi
             return ht ? std::unique_ptr<Song>(new HvlSong(ht, path, subsong, opts)) : nullptr;
         }
         case Family::Ym: return open_ym(path, opts, err);
+        case Family::Mp3: return open_mp3(path, opts, err);
         default:
             err = "unsupported format";
             return nullptr;
@@ -867,6 +1057,7 @@ bool probe(const std::string& path, Probe& out, std::string& err) {
         case Family::Sid: return probe_sid(path, out, err);
         case Family::Hvl: return probe_hvl(path, out, err);
         case Family::Ym: return probe_ym(path, out, err);
+        case Family::Mp3: return probe_mp3(path, out, err);
         default:
             err = "unsupported format";
             return false;
@@ -883,7 +1074,7 @@ const std::vector<std::string>& variants_of(Family f) {
         case Family::Openmpt: return mpt;
         case Family::Gme: return gme;
         case Family::Sid: return sid;
-        case Family::Hvl: case Family::Ym: return one;
+        case Family::Hvl: case Family::Ym: case Family::Mp3: return one;
         default: return none;
     }
 }

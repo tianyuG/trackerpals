@@ -1,4 +1,5 @@
 #include "player.h"
+#include "vfs.h"
 
 #include <time.h>
 
@@ -93,7 +94,8 @@ long Player::subsong_id_for(const std::string& path, int subsong) {
 
 bool Player::start(const std::string& path, int subsong) {
     std::string err;
-    std::unique_ptr<Song> song = open_song(path, subsong, err);
+    std::string local = vfs_local(path, &err);  // zip members are extracted first
+    std::unique_ptr<Song> song = local.empty() ? nullptr : open_song(local, subsong, err);
     if (!song) {
         error_ = err;
         return false;

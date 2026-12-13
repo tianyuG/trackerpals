@@ -15,6 +15,8 @@ SIDPLAYFP_VER=2.16.1
 SQLITE_TAG=version-3.54.1
 HIVELY_COMMIT=f393ca7c6416f00bcb574b334a7e8b57dcb19eb2
 STSOUND_COMMIT=a27c29339bed5076cd3342cae8270d2e813b914c
+MINIZ_COMMIT=293d4db1b7d0ffee9756d035b9ac6f7431ef8492  # 3.0.2
+DRLIBS_COMMIT=dfbebc36e7a17a0f9511798c1bd77d96f0e74413  # dr_mp3 0.7.5
 
 HOST=arm-linux-gnueabihf
 BUILD=$(realpath -m "${1:-$(dirname "$0")/../build/deps-src}")
@@ -34,9 +36,34 @@ fetch_commit() {  # repo url, folder, commit
   fi
 }
 
+# dr_mp3 (public domain or MIT-0): MP3, header only.
+# miniz (MIT): reading zip files.
 # HivelyTracker's replayer (BSD 3-clause): AHX and HVL.
 # ST-Sound (MIT/BSD): Atari ST YM files.
 build_extras() {  # C compiler, C++ compiler, ar, flags
+  if [ ! -f "$PREFIX/include/dr_libs/dr_mp3.h" ]; then
+    fetch_commit https://github.com/mackron/dr_libs dr_libs "$DRLIBS_COMMIT"
+    mkdir -p "$PREFIX/include/dr_libs"
+    cp dr_libs/dr_mp3.h "$PREFIX/include/dr_libs/"
+  fi
+  if [ ! -f "$PREFIX/lib/libminiz.a" ]; then
+    fetch_commit https://github.com/richgel999/miniz miniz "$MINIZ_COMMIT"
+    mkdir -p miniz-build "$PREFIX/include/miniz"
+    echo '#define MINIZ_EXPORT' > miniz-build/miniz_export.h
+    # The static libopenmpt carries its own miniz, so every symbol of this one
+    # gets a tp_ prefix: compile once, list the symbols, compile again with
+    # a header of #defines that the player includes too.
+    : > miniz-build/tp_rename.h
+    for f in miniz miniz_tdef miniz_tinfl miniz_zip; do
+      $1 $4 -Iminiz-build -c "miniz/$f.c" -o "miniz-build/$f.o"
+    done
+    ${3%ar}nm -g --defined-only miniz-build/*.o | awk 'NF==3 {print "#define " $3 " tp_" $3}' | sort -u > miniz-build/tp_rename.h
+    for f in miniz miniz_tdef miniz_tinfl miniz_zip; do
+      $1 $4 -Iminiz-build -include miniz-build/tp_rename.h -c "miniz/$f.c" -o "miniz-build/$f.o"
+    done
+    $3 rcs "$PREFIX/lib/libminiz.a" miniz-build/*.o
+    cp miniz/*.h miniz-build/miniz_export.h miniz-build/tp_rename.h "$PREFIX/include/miniz/"
+  fi
   if [ ! -f "$PREFIX/lib/libhvl.a" ]; then
     fetch_commit https://github.com/pete-gordon/hivelytracker hivelytracker "$HIVELY_COMMIT"
     mkdir -p hvl-build

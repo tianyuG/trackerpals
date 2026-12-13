@@ -13,7 +13,7 @@
 
 namespace tp {
 
-enum class Family { None, Openmpt, Gme, Sid, Hvl, Ym };
+enum class Family { None, Openmpt, Gme, Sid, Hvl, Ym, Mp3 };
 
 struct EngineOptions {
     int sample_rate = 48000;

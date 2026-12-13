@@ -4,6 +4,7 @@
 #pragma once
 
 #include <atomic>
+#include <functional>
 #include <mutex>
 #include <random>
 #include <string>
@@ -20,8 +21,10 @@ public:
     explicit Scanner(Database& db) : db_(db) {}
     // Makes sure a file is in the database. Returns its track id, 0 if unplayable.
     long index_file(const std::string& path, const std::string& root = "");
-    // Indexes everything under root and forgets files that are gone.
-    int scan(const std::string& root, const std::atomic<bool>& stop, std::string* status);
+    // Indexes everything under root (zips included) and marks files that are
+    // gone as missing.
+    int scan(const std::string& root, const std::atomic<bool>& stop,
+             const std::function<void(const std::string&)>& status = nullptr);
 
 private:
     Database& db_;
@@ -39,6 +42,7 @@ public:
 
 private:
     void run();
+    void set_status(const std::string& s);
     Scanner& scanner_;
     std::vector<std::string> roots_;
     std::thread thread_;
@@ -63,6 +67,18 @@ struct Item {
     // Identity for selection: whole file or folder, or one subsong.
     std::pair<std::string, int> key() const { return {path, subsong}; }
 };
+
+// Which files the browser and random play show. Indexing covers all of them.
+enum class Show { All, Chip, Mp3 };
+const char* show_label(Show s);
+Show next_show(Show s);
+void set_show(Show s);
+Show current_show();
+bool is_listed(const std::string& path);  // playable and matches the Show setting
+
+enum class ExportKind { TopRated, Ratings, Missing };
+// Writes a text file into `dir` and returns its path ("" on failure).
+std::string export_library(Database& db, ExportKind kind, const std::string& dir, int* lines, std::string* err);
 
 enum class Sort { AZ, ZA, Recent, Least };
 const char* sort_label(Sort s);

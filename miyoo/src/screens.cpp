@@ -1,4 +1,5 @@
 #include "screens.h"
+#include "vfs.h"
 
 #include <sys/stat.h>
 
@@ -112,6 +113,7 @@ class BrowserScreen : public Screen {
 public:
     explicit BrowserScreen(App& app) : Screen(app) {
         sort_ = static_cast<Sort>(app.setting_int("sort", 0));
+        set_show(static_cast<Show>(app.setting_int("show", static_cast<int>(Show::Chip))));
         folder_ = app.db().get_setting("last_folder");
         if (!folder_.empty() && !inside_root(folder_)) folder_.clear();
         if (folder_.empty() && app.roots().size() == 1) folder_ = app.roots()[0];
@@ -212,8 +214,7 @@ public:
     std::vector<std::pair<std::string, int>> selected_items() {
         std::vector<std::pair<std::string, int>> out;
         for (auto& k : ticked_) {
-            struct stat st;
-            if (stat(k.first.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
+            if (vfs_is_dir(k.first)) {
                 for (auto& f : files_under(k.first)) out.push_back({f, -1});
             } else {
                 out.push_back(k);
@@ -262,6 +263,7 @@ public:
     void main_menu() {
         std::vector<MenuItem> items;
         items.push_back({std::string("Sort: ") + sort_label(sort_) + "  (Select)", [this] { cycle_sort(); }});
+        items.push_back({std::string("Show: ") + show_label(current_show()) + "  (L2)", [this] { cycle_show(); }});
         if (!folder_.empty())
             items.push_back({"Random play from this folder", [this] {
                 if (app.player().start_shuffle(folder_)) app.show_now_playing();
@@ -272,6 +274,7 @@ public:
         items.push_back({"Queue", [this] { app.push(make_queue(app)); }});
         items.push_back({"Playlists", [this] { app.push(make_playlists(app)); }});
         items.push_back({"Screen off", [this] { app.screen_off(); }});
+        items.push_back({"Library and database", [this] { app.push(make_library(app)); }});
         items.push_back({"Settings", [this] { app.push(make_settings(app)); }});
         items.push_back({"Quit", [this] { app.confirm("Quit TrackerPals? The music stops.", [this] { app.quit(); }); }});
         app.menu("TrackerPals", items);
@@ -282,6 +285,14 @@ public:
         app.set_setting_int("sort", static_cast<int>(sort_));
         refresh();
         app.toast(std::string("Sort: ") + sort_label(sort_), 1.2);
+    }
+
+    void cycle_show() {
+        Show s = next_show(current_show());
+        set_show(s);
+        app.set_setting_int("show", static_cast<int>(s));
+        refresh();
+        app.toast(std::string("Show: ") + show_label(s), 1.2);
     }
 
     void key(Btn b) override {
@@ -345,6 +356,7 @@ public:
                 else main_menu();
                 break;
             case Btn::Select: cycle_sort(); break;
+            case Btn::L2: cycle_show(); break;
             case Btn::Start:
                 if (app.player().has_current()) app.show_now_playing();
                 else app.push(make_queue(app));
@@ -382,6 +394,10 @@ public:
             draw_folder_icon(g, x + 8, y + 6, theme::ACCENT_DIM);
             x += 50;
             std::string name = it.kind == ItemKind::Root ? it.path : it.name;
+            if (!it.label.empty()) {  // a zip, browsed like a folder
+                app.draw_chip(g, right - 46, y + 7, 46, 22, it.label);
+                right -= 56;
+            }
             g.text_fit(x, y + 8, right - x, name, 18, theme::TEXT, sel ? t - scroll_t0(t) : -1);
             return;
         }
@@ -424,7 +440,11 @@ public:
         std::string title = folder_.empty() ? "Library" : basename_of(folder_);
         if (selecting_) title = std::to_string(ticked_.size()) + " ticked";
         std::string right = app.bg().status();
-        if (right.empty()) right = std::string("Sort: ") + sort_label(sort_);
+        if (right.empty()) {
+            right = std::string("Sort: ") + sort_label(sort_);
+            if (current_show() == Show::Mp3) right = "MP3 only   " + right;
+            else if (current_show() == Show::All) right = "With MP3   " + right;
+        }
         app.draw_header(g, title, right);
         int y0 = kHeaderH;
         int n = static_cast<int>(items_.size());
@@ -966,17 +986,10 @@ public:
 
     void key(Btn b) override {
         auto opts = options();
-        int n = static_cast<int>(opts.size()) + 1;
+        int n = static_cast<int>(opts.size());
         if (list_.key(b, n, n)) return;
         if (b == Btn::B) {
             app.pop();
-            return;
-        }
-        if (list_.sel == n - 1) {
-            if (b == Btn::A) {
-                app.bg().request_rescan();
-                app.toast("Rescanning the library");
-            }
             return;
         }
         if (b != Btn::Left && b != Btn::Right && b != Btn::A) return;
@@ -995,21 +1008,17 @@ public:
         app.draw_header(g, "Settings");
         auto opts = options();
         int y = kHeaderH + 10;
-        for (size_t i = 0; i <= opts.size(); ++i) {
+        for (size_t i = 0; i < opts.size(); ++i) {
             bool sel = static_cast<int>(i) == list_.sel;
-            int h = i < opts.size() ? 56 : 40;
+            int h = 56;
             if (sel) g.fill(0, y, g.w(), h, theme::SELECTED);
-            if (i < opts.size()) {
-                const Option& o = opts[i];
-                int cur = app.setting_int(o.key, o.fallback);
-                std::string name = "?";
-                for (size_t k = 0; k < o.values.size(); ++k)
-                    if (o.values[k] == cur) name = o.names[k];
-                g.text(20, y + 6, o.label, 15, theme::TEXT_DIM);
-                g.text(20, y + 26, "\xe2\x97\x82  " + name + "  \xe2\x96\xb8", 18, sel ? theme::ACCENT : theme::TEXT);
-            } else {
-                g.text(20, y + 9, "Rescan the library", 18, sel ? theme::ACCENT : theme::TEXT);
-            }
+            const Option& o = opts[i];
+            int cur = app.setting_int(o.key, o.fallback);
+            std::string name = "?";
+            for (size_t k = 0; k < o.values.size(); ++k)
+                if (o.values[k] == cur) name = o.names[k];
+            g.text(20, y + 6, o.label, 15, theme::TEXT_DIM);
+            g.text(20, y + 26, "\xe2\x97\x82  " + name + "  \xe2\x96\xb8", 18, sel ? theme::ACCENT : theme::TEXT);
             y += h + 4;
         }
         g.text(20, 480 - kHintsH - 26, "Engine changes apply from the next tune.", 14, theme::TEXT_DIM);
@@ -1021,8 +1030,95 @@ private:
     ListView list_;
 };
 
+// ---- library and database ---------------------------------------------
+
+class LibraryScreen : public Screen {
+public:
+    explicit LibraryScreen(App& app) : Screen(app) { refresh(); }
+
+    struct Action {
+        std::string label, detail;
+        std::function<void()> run;
+    };
+
+    std::vector<Action> actions() {
+        return {
+            {"Rescan the library", "Index new files and mark gone ones as missing", [this] {
+                 app.bg().request_rescan();
+                 app.toast("Rescanning the library");
+             }},
+            {"Move missing files to the archive", "Keeps their ratings and history in archive.db", [this] {
+                 if (counts_.missing == 0) {
+                     app.toast("No missing files");
+                     return;
+                 }
+                 app.confirm("Move " + std::to_string(counts_.missing) + " missing tunes to the archive?", [this] {
+                     int kept = 0;
+                     int moved = app.db().archive_missing(&kept);
+                     std::string msg = "Moved " + std::to_string(moved) + " to the archive";
+                     if (kept) msg += "; " + std::to_string(kept) + " kept for playlists or the queue";
+                     app.toast(msg, 4);
+                     refresh();
+                 });
+             }},
+            {"Export paths of 4-5 star tunes", "One path per line", [this] { run_export(ExportKind::TopRated); }},
+            {"Export all ratings", "Stars, path, subsong, title, format, status", [this] { run_export(ExportKind::Ratings); }},
+            {"Export missing files", "Paths not on the card, archived included", [this] { run_export(ExportKind::Missing); }},
+        };
+    }
+
+    void key(Btn b) override {
+        auto acts = actions();
+        int n = static_cast<int>(acts.size());
+        if (list_.key(b, n, n)) return;
+        if (b == Btn::B) app.pop();
+        else if (b == Btn::A) acts[list_.sel].run();
+    }
+
+    void draw(Gfx& g, double now) override {
+        app.draw_header(g, "Library and database");
+        if (now - counted_at_ > 5 && !app.bg().busy()) refresh();
+        std::string line = std::to_string(counts_.tracks) + " tunes indexed, " + std::to_string(counts_.missing) +
+                           " missing from the card, " + std::to_string(counts_.archived) + " archived";
+        g.text(20, kHeaderH + 10, line, 15, theme::TEXT_DIM);
+        std::string st = app.bg().status();
+        if (!st.empty()) g.text(20, kHeaderH + 30, st, 15, theme::ACCENT);
+        auto acts = actions();
+        int y = kHeaderH + 56;
+        for (size_t i = 0; i < acts.size(); ++i) {
+            bool sel = static_cast<int>(i) == list_.sel;
+            if (sel) g.fill(0, y, g.w(), 52, theme::SELECTED);
+            g.text(20, y + 5, acts[i].label, 18, sel ? theme::ACCENT : theme::TEXT);
+            g.text(20, y + 29, acts[i].detail, 14, theme::TEXT_DIM);
+            y += 56;
+        }
+        g.text(20, 480 - kHintsH - 26, "Exports go to TrackerPals/data/exports on the SD card.", 14, theme::TEXT_DIM);
+    }
+
+    std::string hints() override { return "A Choose   B Back"; }
+
+private:
+    void refresh() {
+        counts_ = app.db().counts();
+        counted_at_ = monotonic_seconds();
+    }
+
+    void run_export(ExportKind kind) {
+        int count = 0;
+        std::string err;
+        std::string file = export_library(app.db(), kind, app.data_dir() + "/exports", &count, &err);
+        if (file.empty()) app.toast("Export failed: " + err, 4);
+        else app.toast("Wrote " + std::to_string(count) + " lines to " + basename_of(file), 4);
+    }
+
+    ListView list_;
+    LibraryCounts counts_;
+    double counted_at_ = 0;
+};
+
 }  // namespace
 
+std::unique_ptr<Screen> make_library(App& app) { return std::unique_ptr<Screen>(new LibraryScreen(app)); }
 std::unique_ptr<Screen> make_browser(App& app) { return std::unique_ptr<Screen>(new BrowserScreen(app)); }
 std::unique_ptr<Screen> make_now_playing(App& app) { return std::unique_ptr<Screen>(new NowPlayingScreen(app)); }
 std::unique_ptr<Screen> make_queue(App& app) { return std::unique_ptr<Screen>(new QueueScreen(app)); }

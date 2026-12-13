@@ -80,6 +80,7 @@ public:
     void play_ids(const std::vector<long>& ids, size_t start = 0);
 
     const std::vector<std::string>& roots() const { return cfg_.roots; }
+    const std::string& data_dir() const { return cfg_.data_dir; }
     Database& db() { return *db_; }
     Scanner& scanner() { return *scanner_; }
     BackgroundScanner& bg() { return *bg_; }

@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "engines.h"
+#include "vfs.h"
 
 namespace tp {
 
@@ -101,9 +102,20 @@ std::string like_prefix(const std::string& prefix) {
     return out + "%";
 }
 
-bool exists(const std::string& path) {
-    struct stat st;
-    return stat(path.c_str(), &st) == 0;
+bool exists(const std::string& path) { return vfs_exists(path); }
+
+// Columns added after the Pi build's schema. Older databases get them here.
+void migrate(sqlite3* db) {
+    bool has_missing = false;
+    sqlite3_stmt* s = nullptr;
+    sqlite3_prepare_v2(db, "PRAGMA table_info(locations)", -1, &s, nullptr);
+    while (s && sqlite3_step(s) == SQLITE_ROW) {
+        const unsigned char* name = sqlite3_column_text(s, 1);
+        if (name && std::string(reinterpret_cast<const char*>(name)) == "missing") has_missing = true;
+    }
+    sqlite3_finalize(s);
+    if (!has_missing)
+        sqlite3_exec(db, "ALTER TABLE locations ADD COLUMN missing INTEGER NOT NULL DEFAULT 0", nullptr, nullptr, nullptr);
 }
 
 }  // namespace
@@ -152,6 +164,7 @@ Database::Database(const std::string& path) {
     exec("PRAGMA journal_mode = TRUNCATE");
     exec("PRAGMA synchronous = NORMAL");
     exec(kSchema);
+    migrate(db_);
 }
 
 Database::~Database() { sqlite3_close(db_); }
@@ -179,7 +192,7 @@ bool Database::location(const std::string& path, Location& out) {
 
 void Database::touch_location(const std::string& path) {
     std::lock_guard<std::recursive_mutex> lock(mu_);
-    Stmt s(db_, "UPDATE locations SET last_seen = ? WHERE path = ?");
+    Stmt s(db_, "UPDATE locations SET last_seen = ?, missing = 0 WHERE path = ?");
     s.bind(1, now_seconds()).bind(2, path).run();
 }
 
@@ -188,6 +201,7 @@ long Database::upsert_file(const std::string& path, const std::string& root, lon
     std::lock_guard<std::recursive_mutex> lock(mu_);
     exec("BEGIN");
     long track_id = 0;
+    bool restore = false;
     int count = std::max<int>(1, static_cast<int>(probe.subsongs.size()));
     {
         Stmt s(db_, "SELECT id FROM tracks WHERE content_hash = ?");
@@ -203,6 +217,7 @@ long Database::upsert_file(const std::string& path, const std::string& root, lon
         s.bind(1, content_hash).bind(2, probe.format).bind(3, probe.title).bind(4, probe.author)
             .bind(5, probe.channels).bind(6, count).bind(7, probe.default_subsong).run();
         track_id = static_cast<long>(sqlite3_last_insert_rowid(db_));
+        restore = true;
     }
     {
         Stmt s(db_, "INSERT INTO subsongs(track_id, subsong, title, duration_ms) VALUES (?,?,?,?) "
@@ -234,12 +249,13 @@ long Database::upsert_file(const std::string& path, const std::string& root, lon
     {
         Stmt s(db_, "INSERT INTO locations(track_id, root_id, path, dir, size, mtime, last_seen) VALUES (?,?,?,?,?,?,?) "
                     "ON CONFLICT(path) DO UPDATE SET track_id=excluded.track_id, root_id=excluded.root_id, "
-                    "size=excluded.size, mtime=excluded.mtime, last_seen=excluded.last_seen");
+                    "size=excluded.size, mtime=excluded.mtime, last_seen=excluded.last_seen, missing=0");
         s.bind(1, track_id);
         if (root_id) s.bind(2, root_id);
         else s.bind_null(2);
         s.bind(3, path).bind(4, dir_of(path)).bind(5, size).bind(6, mtime).bind(7, now_seconds()).run();
     }
+    if (restore) restore_from_archive(content_hash, track_id);
     exec("COMMIT");
     return track_id;
 }
@@ -248,6 +264,18 @@ void Database::remove_location(const std::string& path) {
     std::lock_guard<std::recursive_mutex> lock(mu_);
     Stmt s(db_, "DELETE FROM locations WHERE path = ?");
     s.bind(1, path).run();
+}
+
+void Database::mark_missing(const std::vector<std::string>& paths) {
+    if (paths.empty()) return;
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+    exec("BEGIN");
+    Stmt s(db_, "UPDATE locations SET missing = 1 WHERE path = ?");
+    for (auto& p : paths) {
+        s.bind(1, p).run();
+        s.reset();
+    }
+    exec("COMMIT");
 }
 
 std::vector<std::string> Database::locations_under(const std::string& folder) {
@@ -311,7 +339,7 @@ int Database::default_subsong(long track_id) {
 bool Database::resolve(long subsong_id, std::string& path, int& subsong) {
     std::lock_guard<std::recursive_mutex> lock(mu_);
     Stmt s(db_, "SELECT l.path, s.subsong FROM subsongs s JOIN locations l ON l.track_id = s.track_id "
-                "WHERE s.id = ? ORDER BY l.last_seen DESC");
+                "WHERE s.id = ? ORDER BY l.missing, l.last_seen DESC");
     s.bind(1, subsong_id);
     while (s.step()) {
         std::string p = s.text(0);
@@ -371,6 +399,180 @@ std::map<std::string, FileStats> Database::folder_stats(const std::string& folde
         f.subsong_count = std::max(1, static_cast<int>(s.i64(3)));
         out[s.text(0)] = f;
     }
+    return out;
+}
+
+// ---- missing files and the archive --------------------------------------
+//
+// The archive is a second database with the same tables, attached as
+// "archive". Compacting moves tracks with no file on the card into it, with
+// their ratings, history and last known paths; indexing a file whose content
+// is in the archive brings them back.
+
+bool Database::attach_archive(const std::string& path) {
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+    if (archive_attached_) return true;
+    {
+        // Create its tables with a connection of its own.
+        sqlite3* a = nullptr;
+        if (sqlite3_open(path.c_str(), &a) != SQLITE_OK) {
+            sqlite3_close(a);
+            return false;
+        }
+        sqlite3_exec(a, "PRAGMA journal_mode = TRUNCATE", nullptr, nullptr, nullptr);
+        sqlite3_exec(a, kSchema, nullptr, nullptr, nullptr);
+        migrate(a);
+        sqlite3_close(a);
+    }
+    Stmt s(db_, "ATTACH DATABASE ? AS archive");
+    s.bind(1, path);
+    s.run();
+    Stmt check(db_, "SELECT COUNT(*) FROM archive.tracks");
+    archive_attached_ = check.step();
+    return archive_attached_;
+}
+
+LibraryCounts Database::counts() {
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+    LibraryCounts c;
+    {
+        Stmt s(db_, "SELECT COUNT(*) FROM tracks");
+        if (s.step()) c.tracks = s.i64(0);
+    }
+    {
+        Stmt s(db_, "SELECT COUNT(*) FROM tracks t WHERE NOT EXISTS "
+                    "(SELECT 1 FROM locations l WHERE l.track_id = t.id AND l.missing = 0)");
+        if (s.step()) c.missing = s.i64(0);
+    }
+    if (archive_attached_) {
+        Stmt s(db_, "SELECT COUNT(*) FROM archive.tracks");
+        if (s.step()) c.archived = s.i64(0);
+    }
+    return c;
+}
+
+int Database::archive_missing(int* kept) {
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+    if (kept) *kept = 0;
+    if (!archive_attached_) return 0;
+    std::vector<long> ids;
+    {
+        Stmt s(db_, "SELECT t.id, EXISTS(SELECT 1 FROM subsongs s WHERE s.track_id = t.id AND ("
+                    "  s.id IN (SELECT subsong_id FROM playlist_items) OR s.id IN (SELECT subsong_id FROM queue))) "
+                    "FROM tracks t WHERE NOT EXISTS "
+                    "(SELECT 1 FROM locations l WHERE l.track_id = t.id AND l.missing = 0)");
+        while (s.step()) {
+            // Tracks in a playlist or the queue stay, so those keep working.
+            if (s.i64(1)) {
+                if (kept) ++*kept;
+            } else {
+                ids.push_back(s.i64(0));
+            }
+        }
+    }
+    if (ids.empty()) return 0;
+    exec("BEGIN");
+    for (long id : ids) {
+        Stmt t(db_, "INSERT INTO archive.tracks(content_hash, format, title, author, channels, subsong_count, default_subsong) "
+                    "SELECT content_hash, format, title, author, channels, subsong_count, default_subsong FROM main.tracks WHERE id = ? "
+                    "ON CONFLICT(content_hash) DO NOTHING");
+        t.bind(1, id).run();
+        long aid = 0;
+        {
+            Stmt q(db_, "SELECT a.id FROM archive.tracks a JOIN main.tracks t ON t.content_hash = a.content_hash WHERE t.id = ?");
+            q.bind(1, id);
+            if (q.step()) aid = q.i64(0);
+        }
+        if (!aid) continue;
+        copy_track(id, aid, "main", "archive");
+        Stmt d(db_, "DELETE FROM main.tracks WHERE id = ?");
+        d.bind(1, id).run();
+    }
+    exec("COMMIT");
+    exec("VACUUM main");
+    return static_cast<int>(ids.size());
+}
+
+// Copies subsongs (with ratings), plays and locations of track `from` in
+// schema `src` onto track `to` in schema `dst`.
+void Database::copy_track(long from, long to, const std::string& src, const std::string& dst) {
+    std::string sql = "SELECT id, subsong, title, duration_ms, rating FROM " + src + ".subsongs WHERE track_id = ?";
+    Stmt subs(db_, sql.c_str());
+    subs.bind(1, from);
+    while (subs.step()) {
+        long sid = subs.i64(0);
+        std::string up = "INSERT INTO " + dst + ".subsongs(track_id, subsong, title, duration_ms, rating) VALUES (?,?,?,?,?) "
+                         "ON CONFLICT(track_id, subsong) DO UPDATE SET rating = COALESCE(excluded.rating, rating)";
+        Stmt u(db_, up.c_str());
+        u.bind(1, to).bind(2, subs.i64(1)).bind(3, subs.text(2));
+        if (subs.null(3)) u.bind_null(4); else u.bind(4, subs.i64(3));
+        if (subs.null(4)) u.bind_null(5); else u.bind(5, subs.i64(4));
+        u.run();
+        std::string q = "SELECT id FROM " + dst + ".subsongs WHERE track_id = ? AND subsong = ?";
+        Stmt f(db_, q.c_str());
+        f.bind(1, to).bind(2, subs.i64(1));
+        if (!f.step()) continue;
+        std::string pl = "INSERT INTO " + dst + ".plays(subsong_id, played_at) SELECT ?, played_at FROM " + src +
+                         ".plays WHERE subsong_id = ? AND played_at NOT IN (SELECT played_at FROM " + dst +
+                         ".plays WHERE subsong_id = ?) ORDER BY played_at";
+        Stmt p(db_, pl.c_str());
+        p.bind(1, f.i64(0)).bind(2, sid).bind(3, f.i64(0)).run();
+    }
+    std::string loc = "INSERT INTO " + dst + ".locations(track_id, path, dir, size, mtime, last_seen, missing) "
+                      "SELECT ?, path, dir, size, mtime, last_seen, 1 FROM " + src + ".locations WHERE track_id = ? "
+                      "ON CONFLICT(path) DO NOTHING";
+    Stmt l(db_, loc.c_str());
+    l.bind(1, to).bind(2, from).run();
+}
+
+void Database::restore_from_archive(const std::string& content_hash, long track_id) {
+    if (!archive_attached_) return;
+    long aid = 0;
+    {
+        Stmt q(db_, "SELECT id FROM archive.tracks WHERE content_hash = ?");
+        q.bind(1, content_hash);
+        if (q.step()) aid = q.i64(0);
+    }
+    if (!aid) return;
+    copy_track(aid, track_id, "archive", "main");
+    Stmt d(db_, "DELETE FROM archive.tracks WHERE id = ?");
+    d.bind(1, aid).run();
+}
+
+std::vector<RatedPath> Database::rated_paths(int min_rating) {
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+    std::vector<RatedPath> out;
+    std::vector<std::string> schemas = {"main"};
+    if (archive_attached_) schemas.push_back("archive");
+    for (auto& sc : schemas) {
+        std::string sql = "SELECT s.rating, l.path, s.subsong, t.subsong_count, t.title, t.format, l.missing FROM " + sc +
+                          ".subsongs s JOIN " + sc + ".tracks t ON t.id = s.track_id JOIN " + sc +
+                          ".locations l ON l.track_id = s.track_id WHERE s.rating >= ? ORDER BY l.path, s.subsong";
+        Stmt s(db_, sql.c_str());
+        s.bind(1, min_rating);
+        while (s.step()) {
+            RatedPath r;
+            r.rating = static_cast<int>(s.i64(0));
+            r.path = s.text(1);
+            r.subsong = static_cast<int>(s.i64(2));
+            r.subsong_count = static_cast<int>(s.i64(3));
+            r.title = s.text(4);
+            r.format = s.text(5);
+            r.where = sc == "archive" ? "archived" : s.i64(6) ? "missing" : "present";
+            out.push_back(r);
+        }
+    }
+    return out;
+}
+
+std::vector<std::string> Database::missing_paths() {
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+    std::vector<std::string> out;
+    std::string sql = "SELECT path FROM main.locations WHERE missing = 1";
+    if (archive_attached_) sql += " UNION SELECT path FROM archive.locations";
+    sql += " ORDER BY 1";
+    Stmt s(db_, sql.c_str());
+    while (s.step()) out.push_back(s.text(0));
     return out;
 }
 

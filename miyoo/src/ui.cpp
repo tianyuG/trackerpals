@@ -102,6 +102,7 @@ bool App::init(std::string& err) {
         err = "database: " + db_->error();
         return false;
     }
+    if (!db_->attach_archive(cfg_.data_dir + "/archive.db")) fprintf(stderr, "archive.db could not be opened\n");
     apply_engine_settings();
     scanner_.reset(new Scanner(*db_));
     std::vector<std::string> existing;
