@@ -1,9 +1,90 @@
 # TrackerPals on the Miyoo Mini Plus (Onion)
 
-This folder holds the native C++ port for the Miyoo Mini Plus running
-[Onion](https://github.com/OnionUI/Onion). The first piece is **TrackerPals
-Bench**, a test app that answers three questions on the real device before the
-full player is built:
+This folder holds the native C++ port of TrackerPals for the Miyoo Mini Plus
+running [Onion](https://github.com/OnionUI/Onion). It builds two Onion apps:
+
+- **TrackerPals**, the player: a D-pad file browser, Now Playing with pattern
+  view and channel meters, ratings, play history, a queue, playlists and
+  random play. It uses the same database layout as the Raspberry Pi version.
+- **TrackerPals Bench**, the speed and hardware test used to pick the defaults
+  (see [the benchmark](#trackerpals-bench) below).
+
+![Browser](docs/screenshots/browser-folders.png)
+![Now Playing](docs/screenshots/now-playing-mod.png)
+
+## Formats
+
+| Engine | Formats |
+|---|---|
+| libopenmpt 0.8 | MOD, XM, IT, S3M, MPTM, MTM, MED, OKT, 669, FAR, DBM, AMF, PTM, STM, ULT, DMF and the other libopenmpt formats |
+| Game_Music_Emu 0.6.4 | NSF/NSFE, SPC, GBS, VGM/VGZ, GYM, HES, KSS, SAP, AY |
+| libsidplayfp 2.16 | SID, PSID, RSID (each subsong is its own entry) |
+| HivelyTracker replayer | AHX, HVL |
+| ST-Sound | YM (YM2 to YM6) |
+
+VTX and AdLib formats (through AdPlug) are planned. Amiga custom formats
+that need UADE and MSX-native formats are not.
+
+## Install
+
+1. Get `TrackerPals.zip`, from the thread or from the **miyoo** workflow run
+   on GitHub (Actions → miyoo → the latest run → Artifacts).
+2. Unzip it and copy the `App/TrackerPals` folder into `App/` on the SD card,
+   so you have `/mnt/SDCARD/App/TrackerPals/launch.sh`.
+3. Put your music in `/mnt/SDCARD/Media/Music/` or `/mnt/SDCARD/Music/`.
+   Subfolders are fine; the browser shows them as they are.
+4. Optional: copy `Songlengths.md5` from the HVSC `DOCUMENTS` folder into the
+   `TrackerPals` folder, so SID tunes stop at their real length. Copy the C64
+   ROMs into `TrackerPals/roms/` for the few RSID tunes that need them.
+5. On the Miyoo, open **Apps → TrackerPals**.
+
+The first start indexes the library in the background (the header says how
+far it has got); you can browse and play while it runs. To index other
+folders, add them as arguments on the `./trackerpals` line in `launch.sh`.
+
+The database, settings and `log.txt` live in `TrackerPals/data/`. Delete that
+folder to start over.
+
+## Buttons
+
+Everywhere: **Menu** asks to quit, **Power** turns the screen off (music keeps
+playing; any button wakes it), Up / Down move, L1 / R1 page through lists.
+The bottom line always lists what the buttons do on the current screen.
+
+**Browser**
+
+| Button | Does |
+|---|---|
+| A | Open the folder, or play the tune |
+| B / Left | Go up a folder (Left also folds subsongs away) |
+| Right | Show a file's subsongs |
+| X | Tick tunes for the queue or a playlist; Y then opens the actions |
+| Y | Menu: sort, random play from this folder, queue, playlists, settings |
+| Select | Change the sort: A-Z, Z-A, recently played, least played |
+| Start | Go to Now Playing |
+
+**Now Playing**
+
+| Button | Does |
+|---|---|
+| A | Pause or resume |
+| Up / Down | Rate the tune, 1 to 5 stars (the menu clears it) |
+| Left / Right | Seek 10 s back or forward (SID tunes can only go back to the start) |
+| L1 / R1 | Previous or next tune in the queue |
+| L2 / R2 | Previous or next subsong |
+| Select | Next page of channels, for modules with more than fit |
+| X | Queue |
+| Y | Menu: add to a playlist, clear the rating, stop random play, stop |
+| B / Start | Back to the browser |
+
+**Settings** (Y in the browser): the SID engine (reSID fast by default; the
+accurate engines are too slow on this CPU), tracker interpolation (8-tap sinc
+by default), screen-off delay, how long tunes without an end play, and a
+rescan.
+
+## TrackerPals Bench
+
+TrackerPals Bench answers three questions on the real device:
 
 1. How fast can its CPU (two Cortex-A7 cores, 128 MB of RAM) render each format,
    and at which quality setting?
@@ -11,22 +92,24 @@ full player is built:
    backend (SDL 1.2, or the SigmaStar `MI_AO` API directly)?
 3. Do the buttons send the keys Onion's own apps expect?
 
-## Install
+Results on a Miyoo Mini Plus: SDL 1.2 audio hangs, `MI_AO` works, so the
+player uses `MI_AO` only. libopenmpt with 8-tap sinc renders the heaviest IT
+tested at 17.8x real time. SID is the hard case: reSIDfp manages about 1.1x
+and reSID 1.25x, while reSID with fast sampling reaches about 3.8x, so that is
+the player's default.
 
-1. Get `TrackerPalsBench.zip`, either from the thread or from the **miyoo**
-   workflow run on GitHub (Actions → miyoo → the latest run → Artifacts).
-2. Unzip it. Copy the `App/TrackerPalsBench` folder into `App/` on the SD card,
-   so you have `/mnt/SDCARD/App/TrackerPalsBench/launch.sh`.
-3. Put some of your music in `/mnt/SDCARD/Media/Music/` (subfolders are fine).
-   Include the heaviest modules you have: big IT and XM files with lots of
-   channels, and a few SIDs, especially 2SID and 3SID tunes.
-4. On the Miyoo, open **Apps → TrackerPals Bench**.
+### Install the bench
+
+1. Unzip `TrackerPalsBench.zip` and copy `App/TrackerPalsBench` into `App/` on
+   the SD card.
+2. Put some music in `/mnt/SDCARD/Media/Music/`, including your heaviest
+   modules and a few SIDs.
+3. On the Miyoo, open **Apps → TrackerPals Bench**.
 
 The app also lists `/mnt/SDCARD/Music/` and three tiny test files in its own
 `samples/` folder.
 
-## Use
-
+### Use the bench
 | Button | Does |
 |---|---|
 | Up / Down, L1 / R1 | Move through the list, a page at a time with L1 / R1 |
@@ -48,7 +131,7 @@ While a file plays, the panel shows:
 
 The bottom line names every button you press, with its SDL key code.
 
-### The benchmark
+#### The benchmark
 
 **Y** picks the three largest files of each extension and renders 10 seconds
 of each one with every quality setting, as fast as it can. It reports the speed
@@ -73,7 +156,7 @@ along with `log.txt` if anything failed.
 ## Build
 
 The device build uses the [Miyoo Mini toolchain](https://github.com/shauninman/miyoomini-toolchain-buildroot)
-(GCC 8.3, glibc 2.28), which also brings SDL 1.2 and the `MI_*` headers:
+(GCC 8.3, glibc 2.28), which also brings SDL 1.2, SDL_ttf and the `MI_*` headers:
 
 ```sh
 curl -sSfL -o /tmp/tc.tar.xz \
@@ -81,24 +164,37 @@ curl -sSfL -o /tmp/tc.tar.xz \
 sudo tar xf /tmp/tc.tar.xz -C /opt
 export PATH=/opt/miyoomini-toolchain/usr/bin:$PATH
 
-make -C miyoo deps   # libopenmpt, Game_Music_Emu, libsidplayfp as static libraries
-make -C miyoo zip    # build/App/TrackerPalsBench and build/TrackerPalsBench.zip
+make -C miyoo deps   # libopenmpt, Game_Music_Emu, libsidplayfp, HivelyTracker, ST-Sound, SQLite
+make -C miyoo zip    # build/TrackerPals.zip and build/TrackerPalsBench.zip
 ```
 
-The playback libraries and libstdc++ are linked in statically. SDL 1.2 and the
-`MI_*` libraries come from the device. GitHub Actions runs the same steps in
+The playback libraries, SQLite and libstdc++ are linked in statically. SDL
+1.2, SDL_ttf and the `MI_*` libraries come from the device; `TrackerPals/lib`
+carries fallback copies of SDL_ttf and FreeType from the toolchain, used only
+if the device has none. GitHub Actions runs the same steps in
 `.github/workflows/miyoo.yml`.
 
-To try the app on a desktop, install `libsdl1.2-dev`, `libopenmpt-dev`,
-`libgme-dev` and `libsidplayfp-dev`, then run `make -C miyoo desktop`. The
-keyboard stands in for the buttons: Space is A, Left Ctrl is B, Left Shift is X,
-Left Alt is Y, Right Ctrl is Select and Esc is Menu. Pass music folders as
-arguments.
+### Desktop build
+
+To try the UI on a desktop, install `libsdl1.2-dev`, `libsdl-ttf2.0-dev`,
+`libsqlite3-dev`, `libopenmpt-dev`, `libgme-dev` and `libsidplayfp-dev`, then
+run `make -C miyoo desktop` (it also builds the HivelyTracker and ST-Sound
+replayers for the host). Run it from `miyoo/` with
+`TP_FONTS=app/TrackerPals/fonts build/trackerpals-desktop ~/Music`. The keyboard
+stands in for the buttons: Space is A, Left Ctrl is B, Left Shift is X, Left
+Alt is Y, E and T are L1 and R1, Tab and Backspace are L2 and R2, Right Ctrl is
+Select, Return is Start and Esc is Menu.
+
+`python miyoo/tools/screenshots.py` regenerates `docs/screenshots/` from a
+made-up demo library.
 
 ## How it fits Onion
 
 - Onion lists any folder in `/mnt/SDCARD/App/` that has a `config.json`, and
   runs its `launch.sh` after MainUI exits. Onion brings MainUI back afterwards.
 - `launch.sh` stops Onion's `audioserver` first, using Onion's own
-  `stop_audioserver.sh`, the way Onion's GMU music player package does.
+  `stop_audioserver.sh`, the way Onion's GMU music player package does, and
+  touches `/tmp/stay_awake` so the device doesn't sleep while music plays.
+- Screen off uses the same backlight GPIO and PWM steps as Onion's
+  `display_setScreen`. The battery level comes from Onion's `/tmp/percBat`.
 - Button mapping follows Onion's `src/common/system/keymap_sw.h`.

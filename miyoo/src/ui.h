@@ -1,0 +1,116 @@
+// The button-driven UI for the Miyoo Mini Plus: library browser, Now Playing,
+// queue, playlists and settings. The Pi build's touch UI, redone for a D-pad.
+#pragma once
+
+#include <SDL/SDL.h>
+
+#include <functional>
+#include <memory>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "db.h"
+#include "gfx.h"
+#include "library.h"
+#include "player.h"
+
+namespace tp {
+
+enum class Btn { Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Select, Start, Menu, Power, None };
+Btn map_key(SDLKey k);
+
+class App;
+
+class Screen {
+public:
+    explicit Screen(App& app) : app(app) {}
+    virtual ~Screen() = default;
+    virtual void on_show() {}
+    virtual void key(Btn b) = 0;
+    virtual void draw(Gfx& g, double t) = 0;
+    virtual std::string hints() { return ""; }
+    virtual bool overlay() const { return false; }  // drawn over the screen below
+    virtual bool animated() const { return false; } // wants a redraw every frame
+    virtual bool is_now_playing() const { return false; }
+    App& app;
+};
+
+struct MenuItem {
+    std::string label;
+    std::function<void()> action;
+};
+
+struct AppConfig {
+    std::vector<std::string> roots;
+    std::string data_dir;   // database lives here
+    std::string font_dir;
+    std::string screenshot; // desktop: save a BMP after a few frames, then quit
+    std::string script;     // desktop: buttons to press first, e.g. "A,START"
+    int extra_frames = 0;   // desktop: frames to wait after the script before the screenshot
+};
+
+class App {
+public:
+    explicit App(AppConfig cfg);
+    ~App();
+    bool init(std::string& err);
+    void run();
+
+    // screens
+    void push(std::unique_ptr<Screen> s);
+    void pop();
+    void replace_top(std::unique_ptr<Screen> s);
+    void show_now_playing();
+    void menu(const std::string& title, std::vector<MenuItem> items);
+    void confirm(const std::string& question, std::function<void()> yes);
+    void toast(const std::string& msg, double seconds = 2.5);
+    void quit() { quit_ = true; }
+    void screen_off();
+
+    // shared drawing
+    void draw_header(Gfx& g, const std::string& title, const std::string& right = "");
+    void draw_hints(Gfx& g, const std::string& hints);
+    void draw_mini_player(Gfx& g, int y, double t);
+    void draw_stars(Gfx& g, int x, int y, int rating, int size);
+    void draw_chip(Gfx& g, int x, int y, int w, int h, const std::string& label);
+
+    // play a list of subsong ids right after the current queue entry, from `start`
+    void play_ids(const std::vector<long>& ids, size_t start = 0);
+
+    const std::vector<std::string>& roots() const { return cfg_.roots; }
+    Database& db() { return *db_; }
+    Scanner& scanner() { return *scanner_; }
+    BackgroundScanner& bg() { return *bg_; }
+    Player& player() { return *player_; }
+    Gfx& gfx() { return gfx_; }
+
+    // settings, stored in the database
+    int setting_int(const std::string& key, int fallback);
+    void set_setting_int(const std::string& key, int value);
+    void apply_engine_settings();
+
+private:
+    void handle(Btn b);
+    void draw(double t);
+
+    AppConfig cfg_;
+    Gfx gfx_;
+    std::unique_ptr<Database> db_;
+    std::unique_ptr<Scanner> scanner_;
+    std::unique_ptr<BackgroundScanner> bg_;
+    std::unique_ptr<Player> player_;
+    std::vector<std::unique_ptr<Screen>> stack_;
+    std::vector<std::unique_ptr<Screen>> graveyard_;  // popped screens, freed after the event
+    std::string toast_;
+    double toast_until_ = 0;
+    bool quit_ = false;
+    bool screen_on_ = true;
+    double last_input_ = 0;
+};
+
+std::string fmt_time(double seconds);
+std::string fmt_played(double ts);
+
+}  // namespace tp

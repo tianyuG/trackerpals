@@ -1,6 +1,9 @@
 // Playback engines for the Miyoo build: libopenmpt (tracker modules),
-// Game_Music_Emu (console chip music) and libsidplayfp (C64 SID).
-// Every engine renders interleaved stereo int16 at the rate it was opened with.
+// Game_Music_Emu (console chip music) and libsidplayfp (C64 SID). A port of
+// trackerpals/engines from the Pi build.
+//
+// A Song renders interleaved stereo int16 at the rate it was opened with. It is
+// not thread safe: the player serialises calls with its own lock.
 #pragma once
 
 #include <cstdint>
@@ -10,36 +13,78 @@
 
 namespace tp {
 
-enum class Family { None, Openmpt, Gme, Sid };
+enum class Family { None, Openmpt, Gme, Sid, Hvl, Ym };
 
-const char* family_name(Family f);
-
-// Lower-case extension without the dot ("" when there is none).
-std::string extension_of(const std::string& path);
-
-// Which engine plays this file, from its extension.
-Family family_of(const std::string& path);
-
-// Quality settings worth comparing on a slow CPU. Index 0 is the default
-// (what the Pi build uses); later entries are cheaper.
-const std::vector<std::string>& variants_of(Family f);
-
-class Track {
-public:
-    virtual ~Track() = default;
-    // Fills `frames` stereo frames (2 * frames samples). Returns how many it
-    // wrote; fewer than asked means the song ended.
-    virtual int render(int16_t* out, int frames) = 0;
-    virtual std::string title() const = 0;
-    virtual int subsongs() const { return 1; }
+struct EngineOptions {
+    int sample_rate = 48000;
+    int mpt_taps = 8;        // libopenmpt interpolation: 8 sinc, 4 cubic, 2 linear, 1 none
+    int sid_engine = 3;      // 0 reSIDfp, 1 reSIDfp fast, 2 reSID, 3 reSID fast (Miyoo default)
+    std::string rom_dir;     // C64 kernal/basic/chargen for RSID tunes; optional
+    std::string songlengths; // HVSC Songlengths.md5; optional
+    double default_seconds = 180;  // play time for tunes that never end on their own
 };
 
-// Opens `path` at `sample_rate` with variant number `variant`.
-// Returns nullptr and sets `err` on failure.
-std::unique_ptr<Track> open_track(const std::string& path, int sample_rate, int variant,
-                                  std::string& err);
+struct SubsongInfo {
+    int index = 0;
+    std::string title;
+    double duration = 0;  // seconds; 0 when the format can't tell
+};
 
-// Folder holding the C64 ROMs (kernal, basic, chargen) for RSID tunes; optional.
-void set_sid_rom_dir(const std::string& dir);
+struct Probe {
+    std::string format;  // chip label, e.g. "MOD", "SID", "NSF"
+    std::string title, author;
+    int channels = 0;
+    int default_subsong = 0;
+    std::vector<SubsongInfo> subsongs;
+};
+
+struct PatternWindow {
+    int pattern = -1;
+    int current_row = 0;
+    int first_row = 0;
+    std::vector<std::vector<std::string>> rows;  // rows[r][channel]
+};
+
+class Song {
+public:
+    virtual ~Song() = default;
+    // Fills up to `frames` stereo frames. Fewer means the song ended.
+    virtual int render(int16_t* out, int frames) = 0;
+    virtual double position() = 0;
+    virtual void seek(double seconds) = 0;
+    // Per-channel loudness 0..1; empty when unknown.
+    virtual void channel_levels(std::vector<float>& out) { out.clear(); }
+    virtual bool pattern_window(int before, int after, PatternWindow& out) { (void)before; (void)after; (void)out; return false; }
+    // Current note per channel ("C-4", "---") for formats without patterns.
+    virtual bool channel_notes(std::vector<std::string>& out) { (void)out; return false; }
+
+    std::string format, title, author;
+    int subsong = 0;
+    int subsong_count = 1;
+    double duration = 0;
+    std::vector<std::string> channel_names;
+};
+
+void engines_init(const EngineOptions& opts);
+const EngineOptions& engine_options();
+
+std::string extension_of(const std::string& path);
+std::string basename_of(const std::string& path);
+std::string stem_of(const std::string& path);
+Family family_of(const std::string& path);
+inline bool is_playable(const std::string& path) { return family_of(path) != Family::None; }
+// Format chip text from the extension (or Amiga-style prefix).
+std::string label_for(const std::string& path);
+
+// subsong < 0 picks the file's default subsong.
+std::unique_ptr<Song> open_song(const std::string& path, int subsong, std::string& err);
+std::unique_ptr<Song> open_song(const std::string& path, int subsong, const EngineOptions& opts, std::string& err);
+bool probe(const std::string& path, Probe& out, std::string& err);
+
+// The quality settings the benchmark compares, per family.
+const std::vector<std::string>& variants_of(Family f);
+EngineOptions options_for_variant(Family f, int variant);
+
+std::string note_name(double freq_hz);
 
 }  // namespace tp

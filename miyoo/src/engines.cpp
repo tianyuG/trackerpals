@@ -2,10 +2,14 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <mutex>
 #include <set>
+#include <sstream>
 
 #include <gme/gme.h>
 #include <libopenmpt/libopenmpt.h>
@@ -17,11 +21,23 @@
 #include <sidplayfp/builders/residfp.h>
 #include <sidplayfp/sidplayfp.h>
 
+#include "md5.h"
+
+extern "C" {
+#include <hvl/types.h>
+#include <hvl/replay.h>
+}
+#include <stsound/StSoundLibrary.h>
+
 namespace tp {
 
 namespace {
 
-std::string g_rom_dir;
+const double kFadeSeconds = 3.0;
+const double kPalClock = 985248.0;
+const double kNtscClock = 1022727.0;
+
+EngineOptions g_opts;
 
 std::vector<uint8_t> read_file(const std::string& path, size_t limit = 64u << 20) {
     std::vector<uint8_t> data;
@@ -32,276 +48,860 @@ std::vector<uint8_t> read_file(const std::string& path, size_t limit = 64u << 20
     return data;
 }
 
-std::string basename_of(const std::string& path) {
-    size_t slash = path.find_last_of('/');
-    return slash == std::string::npos ? path : path.substr(slash + 1);
+std::string lower(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return s;
+}
+
+std::string upper(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    return s;
+}
+
+std::string trim(const std::string& s) {
+    size_t a = s.find_first_not_of(" \t\r\n");
+    if (a == std::string::npos) return "";
+    size_t b = s.find_last_not_of(" \t\r\n");
+    return s.substr(a, b - a + 1);
+}
+
+// Latin-1 strings from SID and GME headers, turned into UTF-8 for the UI.
+std::string latin1(const char* s) {
+    std::string out;
+    if (!s) return out;
+    for (const unsigned char* p = reinterpret_cast<const unsigned char*>(s); *p; ++p) {
+        if (*p < 0x80) {
+            out += static_cast<char>(*p);
+        } else {
+            out += static_cast<char>(0xC0 | (*p >> 6));
+            out += static_cast<char>(0x80 | (*p & 0x3F));
+        }
+    }
+    return trim(out);
+}
+
+std::string take(const char* s) {  // libopenmpt strings must be freed
+    std::string out = s ? s : "";
+    openmpt_free_string(s);
+    return trim(out);
 }
 
 const std::set<std::string>& openmpt_extensions() {
     static std::set<std::string> exts = [] {
         std::set<std::string> s;
-        const char* list = openmpt_get_supported_extensions();  // "mod;xm;it;..."
-        std::string cur;
-        for (const char* p = list; ; ++p) {
-            if (*p == ';' || *p == '\0') {
-                if (!cur.empty()) s.insert(cur);
-                cur.clear();
-                if (*p == '\0') break;
-            } else {
-                cur += static_cast<char>(std::tolower(static_cast<unsigned char>(*p)));
-            }
-        }
-        openmpt_free_string(list);
+        std::string list = take(openmpt_get_supported_extensions());
+        std::stringstream ss(list);
+        std::string e;
+        while (std::getline(ss, e, ';'))
+            if (!e.empty()) s.insert(lower(trim(e)));
         return s;
     }();
     return exts;
 }
 
+const std::set<std::string>& gme_extensions() {
+    static std::set<std::string> exts = [] {
+        std::set<std::string> s;
+        for (const gme_type_t* t = gme_type_list(); *t; ++t) {
+            std::string e = lower(gme_type_extension(*t));
+            if (!e.empty()) s.insert(e);
+        }
+        if (s.count("vgm")) s.insert("vgz");
+        if (s.count("nsf")) s.insert("nsfe");
+        return s;
+    }();
+    return exts;
+}
+
+std::string amiga_prefix(const std::string& path) {
+    std::string name = basename_of(path);
+    size_t dot = name.find('.');
+    return dot == std::string::npos ? "" : lower(name.substr(0, dot));
+}
+
+// ---- HVSC song lengths -------------------------------------------------
+
+class SongLengths {
+public:
+    const std::vector<double>* lookup(const std::string& md5) {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (!loaded_) load();
+        auto it = table_.find(md5);
+        return it == table_.end() ? nullptr : &it->second;
+    }
+
+    bool empty() {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (!loaded_) load();
+        return table_.empty();
+    }
+
+private:
+    void load() {
+        loaded_ = true;
+        if (g_opts.songlengths.empty()) return;
+        std::ifstream f(g_opts.songlengths);
+        std::string line;
+        while (std::getline(f, line)) {
+            line = trim(line);
+            if (line.empty() || line[0] == ';' || line[0] == '[') continue;
+            size_t eq = line.find('=');
+            if (eq == std::string::npos) continue;
+            std::vector<double> times;
+            std::stringstream ss(line.substr(eq + 1));
+            std::string t;
+            while (ss >> t) {
+                t = t.substr(0, t.find('('));
+                size_t colon = t.find(':');
+                double secs = 0;
+                if (colon != std::string::npos) secs = atoi(t.substr(0, colon).c_str()) * 60 + atof(t.substr(colon + 1).c_str());
+                times.push_back(secs);
+            }
+            table_[lower(trim(line.substr(0, eq)))] = times;
+        }
+    }
+
+    std::mutex mu_;
+    bool loaded_ = false;
+    std::map<std::string, std::vector<double>> table_;
+};
+
+SongLengths g_lengths;
+
 // ---- libopenmpt --------------------------------------------------------
 
-class OpenmptTrack : public Track {
+openmpt_module* open_module(const std::string& path, std::string& err) {
+    std::vector<uint8_t> data = read_file(path);
+    if (data.empty()) {
+        err = "cannot read " + basename_of(path);
+        return nullptr;
+    }
+    int error = 0;
+    const char* message = nullptr;
+    openmpt_module* mod = openmpt_module_create_from_memory2(data.data(), data.size(), nullptr, nullptr, nullptr,
+                                                             nullptr, &error, &message, nullptr);
+    std::string msg = take(message);
+    if (!mod) err = "libopenmpt could not open " + basename_of(path) + (msg.empty() ? "" : ": " + msg);
+    return mod;
+}
+
+class OpenmptSong : public Song {
 public:
-    OpenmptTrack(openmpt_module* mod, int rate, std::string name)
-        : mod_(mod), rate_(rate), name_(std::move(name)) {}
-    ~OpenmptTrack() override { openmpt_module_destroy(mod_); }
+    OpenmptSong(openmpt_module* mod, const std::string& path, int sub, const EngineOptions& opts)
+        : mod_(mod), rate_(opts.sample_rate) {
+        subsong_count = std::max(1, openmpt_module_get_num_subsongs(mod));
+        subsong = sub >= 0 && sub < subsong_count ? sub : 0;
+        openmpt_module_select_subsong(mod, subsong);
+        openmpt_module_set_repeat_count(mod, 0);
+        openmpt_module_set_render_param(mod, OPENMPT_MODULE_RENDER_INTERPOLATIONFILTER_LENGTH, opts.mpt_taps);
+        format = upper(take(openmpt_module_get_metadata(mod, "type")));
+        if (format.empty()) format = upper(extension_of(path));
+        title = take(openmpt_module_get_metadata(mod, "title"));
+        if (title.empty()) title = stem_of(path);
+        std::string sub_name = take(openmpt_module_get_subsong_name(mod, subsong));
+        if (subsong_count > 1 && !sub_name.empty()) title += ": " + sub_name;
+        author = take(openmpt_module_get_metadata(mod, "artist"));
+        duration = openmpt_module_get_duration_seconds(mod);
+        int n = openmpt_module_get_num_channels(mod);
+        for (int i = 0; i < n; ++i) {
+            std::string name = take(openmpt_module_get_channel_name(mod, i));
+            channel_names.push_back(name.empty() ? std::to_string(i + 1) : name);
+        }
+    }
+    ~OpenmptSong() override { openmpt_module_destroy(mod_); }
 
     int render(int16_t* out, int frames) override {
         int done = 0;
         while (done < frames) {
-            size_t n = openmpt_module_read_interleaved_stereo(
-                mod_, rate_, static_cast<size_t>(frames - done), out + 2 * done);
+            size_t n = openmpt_module_read_interleaved_stereo(mod_, rate_, static_cast<size_t>(frames - done), out + 2 * done);
             if (n == 0) break;
             done += static_cast<int>(n);
         }
         return done;
     }
 
-    std::string title() const override {
-        const char* t = openmpt_module_get_metadata(mod_, "title");
-        std::string s = t ? t : "";
-        openmpt_free_string(t);
-        return s.empty() ? name_ : s;
+    double position() override { return openmpt_module_get_position_seconds(mod_); }
+    void seek(double s) override { openmpt_module_set_position_seconds(mod_, std::max(0.0, s)); }
+
+    void channel_levels(std::vector<float>& out) override {
+        out.resize(channel_names.size());
+        for (size_t i = 0; i < out.size(); ++i)
+            out[i] = std::min(1.0f, openmpt_module_get_current_channel_vu_mono(mod_, static_cast<int32_t>(i)));
     }
 
-    int subsongs() const override { return openmpt_module_get_num_subsongs(mod_); }
+    bool pattern_window(int before, int after, PatternWindow& out) override {
+        int pattern = openmpt_module_get_current_pattern(mod_);
+        int row = openmpt_module_get_current_row(mod_);
+        const auto& rows = pattern_rows(pattern);
+        if (rows.empty()) return false;
+        int first = std::max(0, row - before);
+        int last = std::min(static_cast<int>(rows.size()), row + after + 1);
+        out.pattern = pattern;
+        out.current_row = row;
+        out.first_row = first;
+        out.rows.assign(rows.begin() + first, rows.begin() + std::max(first, last));
+        return true;
+    }
 
 private:
+    const std::vector<std::vector<std::string>>& pattern_rows(int pattern) {
+        auto it = cache_.find(pattern);
+        if (it != cache_.end()) return it->second;
+        if (cache_.size() > 16) cache_.clear();
+        auto& rows = cache_[pattern];
+        int n_rows = openmpt_module_get_pattern_num_rows(mod_, pattern);
+        int n_ch = static_cast<int>(channel_names.size());
+        rows.resize(static_cast<size_t>(std::max(0, n_rows)));
+        for (int r = 0; r < n_rows; ++r) {
+            rows[r].resize(n_ch);
+            for (int c = 0; c < n_ch; ++c)
+                rows[r][c] = take(openmpt_module_format_pattern_row_channel(mod_, pattern, r, c, 0, 1));
+        }
+        return rows;
+    }
+
     openmpt_module* mod_;
     int rate_;
-    std::string name_;
+    std::map<int, std::vector<std::vector<std::string>>> cache_;
 };
 
-std::unique_ptr<Track> open_openmpt(const std::string& path, int rate, int variant, std::string& err) {
-    std::vector<uint8_t> data = read_file(path);
-    if (data.empty()) {
-        err = "cannot read file";
-        return nullptr;
+bool probe_openmpt(const std::string& path, Probe& p, std::string& err) {
+    openmpt_module* mod = open_module(path, err);
+    if (!mod) return false;
+    int count = std::max(1, openmpt_module_get_num_subsongs(mod));
+    for (int i = 0; i < count; ++i) {
+        openmpt_module_select_subsong(mod, i);
+        p.subsongs.push_back({i, take(openmpt_module_get_subsong_name(mod, i)), openmpt_module_get_duration_seconds(mod)});
     }
-    int error = 0;
-    const char* message = nullptr;
-    openmpt_module* mod = openmpt_module_create_from_memory2(
-        data.data(), data.size(), nullptr, nullptr, nullptr, nullptr, &error, &message, nullptr);
-    if (!mod) {
-        err = message ? message : "libopenmpt could not load it";
-        openmpt_free_string(message);
-        return nullptr;
-    }
-    openmpt_free_string(message);
-    // 8-tap windowed sinc is libopenmpt's default; 4 is cubic, 2 linear, 1 none.
-    static const int taps[] = {8, 4, 2, 1};
-    openmpt_module_set_render_param(mod, OPENMPT_MODULE_RENDER_INTERPOLATIONFILTER_LENGTH,
-                                    taps[std::min(std::max(variant, 0), 3)]);
-    openmpt_module_set_repeat_count(mod, 0);
-    return std::unique_ptr<Track>(new OpenmptTrack(mod, rate, basename_of(path)));
+    p.format = upper(take(openmpt_module_get_metadata(mod, "type")));
+    if (p.format.empty()) p.format = upper(extension_of(path));
+    p.title = take(openmpt_module_get_metadata(mod, "title"));
+    p.author = take(openmpt_module_get_metadata(mod, "artist"));
+    p.channels = openmpt_module_get_num_channels(mod);
+    openmpt_module_destroy(mod);
+    return true;
 }
 
 // ---- Game_Music_Emu ----------------------------------------------------
 
-class GmeTrack : public Track {
+struct GmeTrackInfo {
+    int length = -1, intro = -1, loop = -1;
+    std::string game, song, author;
+};
+
+GmeTrackInfo gme_info(Music_Emu* emu, int track) {
+    GmeTrackInfo out;
+    gme_info_t* i = nullptr;
+    if (!gme_track_info(emu, &i, track) && i) {
+        out.length = i->length;
+        out.intro = i->intro_length;
+        out.loop = i->loop_length;
+        out.game = latin1(i->game);
+        out.song = latin1(i->song);
+        out.author = latin1(i->author);
+        gme_free_info(i);
+    }
+    return out;
+}
+
+// Seconds before the fade, and whether the file said so.
+double gme_seconds(const GmeTrackInfo& i, double fallback, bool* known) {
+    *known = true;
+    if (i.length > 0) return i.length / 1000.0;
+    if (i.loop > 0 && i.intro >= 0) return (i.intro + 2 * i.loop) / 1000.0;
+    *known = false;
+    return fallback;
+}
+
+std::string gme_format(Music_Emu* emu, const std::string& path) {
+    std::string f = upper(gme_type_extension(gme_type(emu)));
+    return f.empty() ? upper(extension_of(path)) : f;
+}
+
+class GmeSong : public Song {
 public:
-    GmeTrack(Music_Emu* emu, std::string name) : emu_(emu), name_(std::move(name)) {}
-    ~GmeTrack() override { gme_delete(emu_); }
+    explicit GmeSong(Music_Emu* emu) : emu_(emu) {}
+    ~GmeSong() override { gme_delete(emu_); }
 
     int render(int16_t* out, int frames) override {
         if (gme_track_ended(emu_)) return 0;
         if (gme_play(emu_, frames * 2, out)) return 0;
         return frames;
     }
-
-    std::string title() const override {
-        gme_info_t* info = nullptr;
-        std::string s;
-        if (!gme_track_info(emu_, &info, 0) && info) {
-            s = info->song && *info->song ? info->song : (info->game ? info->game : "");
-            gme_free_info(info);
-        }
-        return s.empty() ? name_ : s;
-    }
-
-    int subsongs() const override { return gme_track_count(emu_); }
+    double position() override { return gme_tell(emu_) / 1000.0; }
+    void seek(double s) override { gme_seek(emu_, static_cast<int>(std::max(0.0, s) * 1000)); }
 
 private:
     Music_Emu* emu_;
-    std::string name_;
 };
 
-std::unique_ptr<Track> open_gme(const std::string& path, int rate, int variant, std::string& err) {
-    (void)variant;
+std::unique_ptr<Song> open_gme(const std::string& path, int sub, const EngineOptions& opts, std::string& err) {
     Music_Emu* emu = nullptr;
-    if (gme_err_t e = gme_open_file(path.c_str(), &emu, rate)) {
-        err = e;
+    if (gme_err_t e = gme_open_file(path.c_str(), &emu, opts.sample_rate)) {
+        err = "Game_Music_Emu could not open " + basename_of(path) + ": " + e;
         return nullptr;
     }
-    gme_ignore_silence(emu, 1);
-    if (gme_err_t e = gme_start_track(emu, 0)) {
-        err = e;
-        gme_delete(emu);
+    std::unique_ptr<GmeSong> s(new GmeSong(emu));
+    s->subsong_count = std::max(1, gme_track_count(emu));
+    s->subsong = sub >= 0 && sub < s->subsong_count ? sub : 0;
+    GmeTrackInfo info = gme_info(emu, s->subsong);
+    if (gme_err_t e = gme_start_track(emu, s->subsong)) {
+        err = std::string("could not start the track: ") + e;
         return nullptr;
     }
-    return std::unique_ptr<Track>(new GmeTrack(emu, basename_of(path)));
+    bool known;
+    double secs = gme_seconds(info, opts.default_seconds, &known);
+    gme_set_fade(emu, static_cast<int>(secs * 1000));
+    s->duration = secs + kFadeSeconds;
+    s->format = gme_format(emu, path);
+    std::string base = info.game.empty() ? stem_of(path) : info.game;
+    if (!info.song.empty()) s->title = info.song != base ? base + ": " + info.song : base;
+    else if (s->subsong_count > 1) s->title = base + " #" + std::to_string(s->subsong + 1);
+    else s->title = base;
+    s->author = info.author;
+    for (int i = 0; i < gme_voice_count(emu); ++i) {
+        std::string n = latin1(gme_voice_name(emu, i));
+        s->channel_names.push_back(n.empty() ? std::to_string(i + 1) : n);
+    }
+    return std::unique_ptr<Song>(s.release());
+}
+
+bool probe_gme(const std::string& path, Probe& p, std::string& err) {
+    Music_Emu* emu = nullptr;
+    if (gme_err_t e = gme_open_file(path.c_str(), &emu, g_opts.sample_rate)) {
+        err = e;
+        return false;
+    }
+    int count = std::max(1, gme_track_count(emu));
+    GmeTrackInfo first = gme_info(emu, 0);
+    for (int i = 0; i < count; ++i) {
+        GmeTrackInfo info = i == 0 ? first : gme_info(emu, i);
+        bool known;
+        double secs = gme_seconds(info, g_opts.default_seconds, &known);
+        p.subsongs.push_back({i, info.song, known ? secs + kFadeSeconds : 0});
+    }
+    p.format = gme_format(emu, path);
+    p.title = first.game;
+    p.author = first.author;
+    p.channels = gme_voice_count(emu);
+    gme_delete(emu);
+    return true;
 }
 
 // ---- libsidplayfp ------------------------------------------------------
 
-class SidTrack : public Track {
+std::vector<uint8_t> read_rom(const std::string& dir, const char* name, size_t size) {
+    if (dir.empty()) return {};
+    std::vector<uint8_t> d = read_file(dir + "/" + name);
+    if (d.size() != size) d.clear();
+    return d;
+}
+
+class SidSong : public Song {
 public:
     sidplayfp engine;
     std::unique_ptr<sidbuilder> builder;
     std::unique_ptr<SidTune> tune;
     std::vector<uint8_t> kernal, basic, chargen;
-    std::string name;
+    int rate = 48000;
+    int chips = 1;
+    double clock = kPalClock;
+    double fade = 0;
+    long frames_out = 0;
+    std::vector<float> levels;
+
+    double seconds() const { return static_cast<double>(frames_out) / rate; }
 
     int render(int16_t* out, int frames) override {
-        // play() takes a sample count (both channels) and returns how many it made.
-        return static_cast<int>(engine.play(out, static_cast<uint_least32_t>(frames * 2)) / 2);
+        long remaining = static_cast<long>((duration - seconds()) * rate);
+        frames = static_cast<int>(std::max(0L, std::min<long>(frames, remaining)));
+        if (frames == 0) return 0;
+        int got = static_cast<int>(engine.play(out, static_cast<uint_least32_t>(frames * 2)) / 2);
+        double start = seconds();
+        frames_out += got;
+        if (fade > 0 && seconds() > duration - fade) {
+            for (int i = 0; i < got; ++i) {
+                double t = start + static_cast<double>(i) / rate;
+                double g = std::min(1.0, std::max(0.0, (duration - t) / fade));
+                out[2 * i] = static_cast<int16_t>(out[2 * i] * g);
+                out[2 * i + 1] = static_cast<int16_t>(out[2 * i + 1] * g);
+            }
+        }
+        return got;
     }
 
-    std::string title() const override {
-        const SidTuneInfo* info = tune->getInfo();
-        if (info->numberOfInfoStrings() > 0 && *info->infoString(0)) return info->infoString(0);
-        return name;
+    double position() override { return seconds(); }
+
+    // Emulating forward is slow on the Miyoo, so seeking only goes back to the
+    // start of the tune.
+    void seek(double s) override {
+        if (s < seconds()) {
+            tune->selectSong(static_cast<unsigned>(subsong + 1));
+            engine.load(tune.get());
+            frames_out = 0;
+        }
     }
 
-    int subsongs() const override { return static_cast<int>(tune->getInfo()->songs()); }
+    struct Voice { unsigned freq, ctrl, sustain, volume; };
+
+    void voices(std::vector<Voice>& out) {
+        out.clear();
+        uint8_t regs[32];
+        for (int c = 0; c < chips; ++c) {
+            if (!engine.getSidStatus(static_cast<unsigned>(c), regs)) {
+                for (int v = 0; v < 3; ++v) out.push_back({0, 0, 0, 0});
+                continue;
+            }
+            unsigned volume = regs[0x18] & 0x0F;
+            for (int v = 0; v < 3; ++v) {
+                int b = v * 7;
+                out.push_back({static_cast<unsigned>(regs[b] | (regs[b + 1] << 8)), regs[b + 4],
+                               static_cast<unsigned>(regs[b + 6] >> 4), volume});
+            }
+        }
+    }
+
+    void channel_levels(std::vector<float>& out) override {
+        std::vector<Voice> vs;
+        voices(vs);
+        levels.resize(vs.size(), 0.0f);
+        for (size_t i = 0; i < vs.size(); ++i) {
+            const Voice& v = vs[i];
+            if ((v.ctrl & 0x01) && (v.ctrl & 0xF0) && v.freq)
+                levels[i] = std::max(0.25f, v.sustain / 15.0f) * (v.volume ? v.volume / 15.0f : 1.0f);
+            else
+                levels[i] *= 0.8f;
+        }
+        out = levels;
+    }
+
+    bool channel_notes(std::vector<std::string>& out) override {
+        std::vector<Voice> vs;
+        voices(vs);
+        out.clear();
+        for (auto& v : vs)
+            out.push_back((v.ctrl & 0x01) && (v.ctrl & 0xF0) && v.freq ? note_name(v.freq * clock / 16777216.0) : "---");
+        return true;
+    }
 };
 
-std::vector<uint8_t> read_rom(const char* name, size_t size) {
-    if (g_rom_dir.empty()) return {};
-    std::vector<uint8_t> d = read_file(g_rom_dir + "/" + name);
-    if (d.size() != size) d.clear();
-    return d;
+std::unique_ptr<Song> open_sid(const std::string& path, int sub, const EngineOptions& opts, std::string& err) {
+    std::unique_ptr<SidSong> s(new SidSong());
+    s->rate = opts.sample_rate;
+    s->kernal = read_rom(opts.rom_dir, "kernal", 8192);
+    s->basic = read_rom(opts.rom_dir, "basic", 8192);
+    s->chargen = read_rom(opts.rom_dir, "chargen", 4096);
+    s->engine.setRoms(s->kernal.empty() ? nullptr : s->kernal.data(), s->basic.empty() ? nullptr : s->basic.data(),
+                      s->chargen.empty() ? nullptr : s->chargen.data());
+    s->tune.reset(new SidTune(path.c_str()));
+    if (!s->tune->getStatus()) {
+        err = std::string("libsidplayfp could not open ") + basename_of(path) + ": " + s->tune->statusString();
+        return nullptr;
+    }
+    const SidTuneInfo* info = s->tune->getInfo();
+    s->subsong_count = std::max(1u, info->songs());
+    int def = std::max(0, static_cast<int>(info->startSong()) - 1);
+    s->subsong = sub >= 0 && sub < s->subsong_count ? sub : def;
+    if (opts.sid_engine >= 2) s->builder.reset(new ReSIDBuilder("trackerpals"));
+    else s->builder.reset(new ReSIDfpBuilder("trackerpals"));
+    s->builder->create(s->engine.info().maxsids());
+    if (!s->builder->getStatus()) {
+        err = s->builder->error();
+        return nullptr;
+    }
+    SidConfig cfg = s->engine.config();
+    cfg.frequency = static_cast<uint_least32_t>(opts.sample_rate);
+    cfg.samplingMethod = SidConfig::INTERPOLATE;
+    cfg.fastSampling = opts.sid_engine == 1 || opts.sid_engine == 3;
+    cfg.playback = SidConfig::STEREO;
+    cfg.sidEmulation = s->builder.get();
+    if (!s->engine.config(cfg)) {
+        err = s->engine.error();
+        return nullptr;
+    }
+    s->tune->selectSong(static_cast<unsigned>(s->subsong + 1));
+    if (!s->engine.load(s->tune.get())) {
+        err = s->engine.error();
+        return nullptr;
+    }
+    s->format = "SID";
+    std::string base = info->numberOfInfoStrings() > 0 ? latin1(info->infoString(0)) : "";
+    if (base.empty()) base = stem_of(path);
+    s->title = s->subsong_count > 1 ? base + " #" + std::to_string(s->subsong + 1) : base;
+    s->author = info->numberOfInfoStrings() > 1 ? latin1(info->infoString(1)) : "";
+    const std::vector<double>* known = g_lengths.empty() ? nullptr : g_lengths.lookup(md5_file(path));
+    if (known && s->subsong < static_cast<int>(known->size()) && (*known)[s->subsong] > 0) {
+        s->duration = (*known)[s->subsong];
+        s->fade = 0;
+    } else {
+        s->duration = opts.default_seconds + kFadeSeconds;
+        s->fade = kFadeSeconds;
+    }
+    s->chips = std::max(1, static_cast<int>(info->sidChips()));
+    for (int c = 0; c < s->chips; ++c)
+        for (int v = 0; v < 3; ++v)
+            s->channel_names.push_back(s->chips == 1 ? "Voice " + std::to_string(v + 1)
+                                                     : "SID" + std::to_string(c + 1) + " V" + std::to_string(v + 1));
+    s->clock = info->clockSpeed() == SidTuneInfo::CLOCK_NTSC ? kNtscClock : kPalClock;
+    return std::unique_ptr<Song>(s.release());
 }
 
-std::unique_ptr<Track> open_sid(const std::string& path, int rate, int variant, std::string& err) {
-    std::unique_ptr<SidTrack> t(new SidTrack());
-    t->name = basename_of(path);
-    t->kernal = read_rom("kernal", 8192);
-    t->basic = read_rom("basic", 8192);
-    t->chargen = read_rom("chargen", 4096);
-    t->engine.setRoms(t->kernal.empty() ? nullptr : t->kernal.data(),
-                      t->basic.empty() ? nullptr : t->basic.data(),
-                      t->chargen.empty() ? nullptr : t->chargen.data());
-    t->tune.reset(new SidTune(path.c_str()));
-    if (!t->tune->getStatus()) {
-        err = t->tune->statusString();
+bool probe_sid(const std::string& path, Probe& p, std::string& err) {
+    SidTune tune(path.c_str());
+    if (!tune.getStatus()) {
+        err = tune.statusString();
+        return false;
+    }
+    const SidTuneInfo* info = tune.getInfo();
+    int count = std::max(1u, info->songs());
+    const std::vector<double>* known = g_lengths.empty() ? nullptr : g_lengths.lookup(md5_file(path));
+    for (int i = 0; i < count; ++i)
+        p.subsongs.push_back({i, "", known && i < static_cast<int>(known->size()) ? (*known)[i] : 0});
+    p.format = "SID";
+    p.title = info->numberOfInfoStrings() > 0 ? latin1(info->infoString(0)) : "";
+    p.author = info->numberOfInfoStrings() > 1 ? latin1(info->infoString(1)) : "";
+    p.channels = 3 * std::max(1, static_cast<int>(info->sidChips()));
+    p.default_subsong = std::max(0, static_cast<int>(info->startSong()) - 1);
+    return true;
+}
+
+
+// ---- HivelyTracker (AHX, HVL) ------------------------------------------
+
+void hvl_init_once() {
+    static std::once_flag once;
+    std::call_once(once, [] { hvl_InitReplayer(); });
+}
+
+hvl_tune* hvl_open(const std::string& path, int rate) {
+    hvl_init_once();
+    std::vector<char> name(path.begin(), path.end());
+    name.push_back('\0');
+    return hvl_LoadTune(name.data(), static_cast<uint32>(rate), 2);
+}
+
+class HvlSong : public Song {
+public:
+    HvlSong(hvl_tune* ht, const std::string& path, int sub, const EngineOptions& opts) : ht_(ht), rate_(opts.sample_rate) {
+        subsong_count = ht->ht_SubsongNr + 1;
+        subsong = sub >= 0 && sub < subsong_count ? sub : 0;
+        hvl_InitSubsong(ht_, static_cast<uint32>(subsong));
+        format = upper(extension_of(path));
+        title = trim(ht->ht_Name);
+        if (title.empty()) title = stem_of(path);
+        if (subsong_count > 1) title += " #" + std::to_string(subsong + 1);
+        // Songs loop forever; play until the song says it has ended, with a cap.
+        duration = 0;
+        cap_ = std::max(opts.default_seconds, 60.0) * 3;
+        for (int i = 0; i < ht->ht_Channels; ++i) channel_names.push_back(std::to_string(i + 1));
+        frame_.resize(static_cast<size_t>(rate_ / 50) * 2);
+    }
+    ~HvlSong() override { hvl_FreeTune(ht_); }
+
+    int render(int16_t* out, int frames) override {
+        int done = 0;
+        while (done < frames) {
+            if (avail_ == 0) {
+                if (ht_->ht_SongEndReached || frames_out_ >= cap_ * rate_) break;
+                hvl_DecodeFrame(ht_, reinterpret_cast<int8*>(frame_.data()), reinterpret_cast<int8*>(frame_.data() + 1), 4);
+                avail_ = static_cast<int>(frame_.size() / 2);
+                read_ = 0;
+            }
+            int n = std::min(avail_, frames - done);
+            std::memcpy(out + 2 * done, frame_.data() + 2 * read_, static_cast<size_t>(n) * 4);
+            done += n;
+            read_ += n;
+            avail_ -= n;
+            frames_out_ += n;
+        }
+        return done;
+    }
+
+    double position() override { return static_cast<double>(frames_out_) / rate_; }
+
+    void seek(double s) override {
+        long target = static_cast<long>(std::max(0.0, s) * rate_);
+        if (target < frames_out_) {
+            hvl_InitSubsong(ht_, static_cast<uint32>(subsong));
+            frames_out_ = 0;
+            avail_ = 0;
+        }
+        std::vector<int16_t> scratch(4096);
+        while (frames_out_ < target) {
+            int n = static_cast<int>(std::min<long>(2048, target - frames_out_));
+            if (render(scratch.data(), n) < n) break;
+        }
+    }
+
+    void channel_levels(std::vector<float>& out) override {
+        out.resize(channel_names.size());
+        for (size_t i = 0; i < out.size(); ++i) out[i] = std::min(1.0f, ht_->ht_Voices[i].vc_VoiceVolume / 64.0f);
+    }
+
+    bool pattern_window(int before, int after, PatternWindow& out) override {
+        int pos = ht_->ht_PosNr;
+        if (pos < 0 || pos >= ht_->ht_PositionNr) return false;
+        int len = std::max(1, static_cast<int>(ht_->ht_TrackLength));
+        int row = std::min(std::max(0, static_cast<int>(ht_->ht_NoteNr)), len - 1);
+        const hvl_position& p = ht_->ht_Positions[pos];
+        int first = std::max(0, row - before);
+        int last = std::min(len, row + after + 1);
+        out.pattern = pos;
+        out.current_row = row;
+        out.first_row = first;
+        out.rows.assign(static_cast<size_t>(std::max(0, last - first)), {});
+        static const char* names[] = {"C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-"};
+        static const char hex[] = "0123456789ABCDEF";
+        for (int r = first; r < last; ++r) {
+            auto& cells = out.rows[r - first];
+            for (int c = 0; c < ht_->ht_Channels; ++c) {
+                const hvl_step& st = ht_->ht_Tracks[p.pos_Track[c]][r];
+                char cell[16];
+                int note = st.stp_Note ? st.stp_Note + p.pos_Transpose[c] : 0;
+                if (note > 0 && note <= 60)
+                    std::snprintf(cell, sizeof cell, "%s%d", names[(note - 1) % 12], (note - 1) / 12 + 1);
+                else
+                    std::snprintf(cell, sizeof cell, "---");
+                std::string s = cell;
+                s += ' ';
+                if (st.stp_Instrument) { s += hex[(st.stp_Instrument >> 4) & 15]; s += hex[st.stp_Instrument & 15]; }
+                else s += "..";
+                s += ' ';
+                if (st.stp_FX || st.stp_FXParam) {
+                    s += hex[st.stp_FX & 15]; s += hex[st.stp_FXParam >> 4]; s += hex[st.stp_FXParam & 15];
+                } else {
+                    s += "...";
+                }
+                if (note == 0 && st.stp_Note == 0) s.replace(0, 3, "...");
+                cells.push_back(s);
+            }
+        }
+        return true;
+    }
+
+private:
+    hvl_tune* ht_;
+    int rate_;
+    double cap_;
+    std::vector<int16_t> frame_;
+    int avail_ = 0, read_ = 0;
+    long frames_out_ = 0;
+};
+
+bool probe_hvl(const std::string& path, Probe& p, std::string& err) {
+    hvl_tune* ht = hvl_open(path, g_opts.sample_rate);
+    if (!ht) {
+        err = "not an AHX/HVL tune";
+        return false;
+    }
+    for (int i = 0; i <= ht->ht_SubsongNr; ++i) p.subsongs.push_back({i, "", 0});
+    p.format = upper(extension_of(path));
+    p.title = trim(ht->ht_Name);
+    p.channels = ht->ht_Channels;
+    hvl_FreeTune(ht);
+    return true;
+}
+
+// ---- ST-Sound (YM) -----------------------------------------------------
+
+const double kYmClock = 2000000.0;  // Atari ST YM2149
+
+class YmSong : public Song {
+public:
+    YmSong(YMMUSIC* m, const std::string& path) : m_(m) {
+        ymMusicInfo_t info;
+        ymMusicGetInfo(m, &info);
+        format = "YM";
+        title = latin1(info.pSongName);
+        if (title.empty() || title == "Unknown") title = stem_of(path);
+        author = latin1(info.pSongAuthor);
+        if (author == "Unknown") author.clear();
+        duration = info.musicTimeInMs / 1000.0;
+        channel_names = {"A", "B", "C"};
+    }
+    ~YmSong() override { ymMusicDestroy(m_); }
+
+    int render(int16_t* out, int frames) override {
+        if (ymMusicIsOver(m_)) return 0;
+        mono_.resize(static_cast<size_t>(frames));
+        if (!ymMusicCompute(m_, mono_.data(), frames)) return 0;
+        for (int i = 0; i < frames; ++i) out[2 * i] = out[2 * i + 1] = mono_[i];
+        return frames;
+    }
+
+    double position() override { return ymMusicGetPos(m_) / 1000.0; }
+    void seek(double s) override {
+        if (ymMusicIsSeekable(m_)) ymMusicSeek(m_, static_cast<ymu32>(std::max(0.0, s) * 1000));
+    }
+
+    void channel_levels(std::vector<float>& out) override {
+        out.resize(3);
+        for (int c = 0; c < 3; ++c) {
+            int v = ymMusicGetRegister(m_, 8 + c);
+            out[c] = (v & 0x10) ? 1.0f : (v & 0x0F) / 15.0f;
+        }
+    }
+
+    bool channel_notes(std::vector<std::string>& out) override {
+        out.clear();
+        int mixer = ymMusicGetRegister(m_, 7);
+        for (int c = 0; c < 3; ++c) {
+            int period = ymMusicGetRegister(m_, c * 2) | ((ymMusicGetRegister(m_, c * 2 + 1) & 0x0F) << 8);
+            int vol = ymMusicGetRegister(m_, 8 + c);
+            bool tone = !(mixer & (1 << c));
+            out.push_back(tone && period && (vol & 0x1F) ? note_name(kYmClock / (16.0 * period)) : "---");
+        }
+        return true;
+    }
+
+private:
+    YMMUSIC* m_;
+    std::vector<ymsample> mono_;
+};
+
+YMMUSIC* ym_open(const std::string& path, int rate, std::string& err) {
+    YMMUSIC* m = ymMusicCreateWithRate(rate);
+    if (!ymMusicLoad(m, path.c_str())) {
+        err = std::string("ST-Sound could not open ") + basename_of(path) + ": " + ymMusicGetLastError(m);
+        ymMusicDestroy(m);
         return nullptr;
     }
-    // 0 = reSIDfp (accurate, what the Pi build uses), 1 = reSIDfp with fast
-    // sampling, 2 = the older reSID engine, 3 = reSID with fast sampling.
-    bool fast = variant == 1 || variant == 3;
-    if (variant >= 2) {
-        auto* b = new ReSIDBuilder("trackerpals");
-        t->builder.reset(b);
-    } else {
-        auto* b = new ReSIDfpBuilder("trackerpals");
-        t->builder.reset(b);
-    }
-    t->builder->create(t->engine.info().maxsids());
-    if (!t->builder->getStatus()) {
-        err = t->builder->error();
-        return nullptr;
-    }
-    SidConfig cfg = t->engine.config();
-    cfg.frequency = static_cast<uint_least32_t>(rate);
-    cfg.samplingMethod = SidConfig::INTERPOLATE;
-    cfg.fastSampling = fast;
-    cfg.playback = SidConfig::STEREO;
-    cfg.sidEmulation = t->builder.get();
-    if (!t->engine.config(cfg)) {
-        err = t->engine.error();
-        return nullptr;
-    }
-    t->tune->selectSong(0);  // 0 = the tune's own start song
-    if (!t->engine.load(t->tune.get())) {
-        err = t->engine.error();
-        return nullptr;
-    }
-    return std::unique_ptr<Track>(t.release());
+    return m;
+}
+
+std::unique_ptr<Song> open_ym(const std::string& path, const EngineOptions& opts, std::string& err) {
+    YMMUSIC* m = ym_open(path, opts.sample_rate, err);
+    if (!m) return nullptr;
+    ymMusicSetLoopMode(m, 0);
+    ymMusicPlay(m);
+    return std::unique_ptr<Song>(new YmSong(m, path));
+}
+
+bool probe_ym(const std::string& path, Probe& p, std::string& err) {
+    YMMUSIC* m = ym_open(path, g_opts.sample_rate, err);
+    if (!m) return false;
+    ymMusicInfo_t info;
+    ymMusicGetInfo(m, &info);
+    p.format = "YM";
+    p.title = latin1(info.pSongName);
+    p.author = latin1(info.pSongAuthor);
+    if (p.title == "Unknown") p.title.clear();
+    if (p.author == "Unknown") p.author.clear();
+    p.channels = 3;
+    p.subsongs.push_back({0, "", info.musicTimeInMs / 1000.0});
+    ymMusicDestroy(m);
+    return true;
 }
 
 }  // namespace
 
-const char* family_name(Family f) {
-    switch (f) {
-        case Family::Openmpt: return "openmpt";
-        case Family::Gme: return "gme";
-        case Family::Sid: return "sid";
-        default: return "none";
-    }
+void engines_init(const EngineOptions& opts) { g_opts = opts; }
+const EngineOptions& engine_options() { return g_opts; }
+
+std::string basename_of(const std::string& path) {
+    size_t slash = path.find_last_of('/');
+    return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
+std::string stem_of(const std::string& path) {
+    std::string name = basename_of(path);
+    size_t dot = name.find_last_of('.');
+    return dot == std::string::npos || dot == 0 ? name : name.substr(0, dot);
 }
 
 std::string extension_of(const std::string& path) {
     std::string name = basename_of(path);
     size_t dot = name.find_last_of('.');
-    std::string ext = dot == std::string::npos ? "" : name.substr(dot + 1);
-    std::transform(ext.begin(), ext.end(), ext.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return ext;
+    return dot == std::string::npos ? "" : lower(name.substr(dot + 1));
 }
 
 Family family_of(const std::string& path) {
     std::string ext = extension_of(path);
-    if (ext.empty()) return Family::None;
-    if (ext == "sid" || ext == "psid" || ext == "rsid") return Family::Sid;
-    if (gme_identify_extension(ext.c_str())) return Family::Gme;
-    if (openmpt_extensions().count(ext)) return Family::Openmpt;
-    // Amiga-style prefixes such as "mod.songname".
-    std::string name = basename_of(path);
-    size_t dot = name.find('.');
-    if (dot != std::string::npos) {
-        std::string pre = name.substr(0, dot);
-        std::transform(pre.begin(), pre.end(), pre.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        if (openmpt_extensions().count(pre)) return Family::Openmpt;
+    if (!ext.empty()) {
+        if (ext == "sid" || ext == "psid" || ext == "rsid") return Family::Sid;
+        if (ext == "ahx" || ext == "hvl") return Family::Hvl;
+        if (ext == "ym") return Family::Ym;
+        if (gme_extensions().count(ext)) return Family::Gme;
+        if (openmpt_extensions().count(ext)) return Family::Openmpt;
     }
+    std::string pre = amiga_prefix(path);
+    if (!pre.empty() && openmpt_extensions().count(pre)) return Family::Openmpt;
     return Family::None;
 }
 
-const std::vector<std::string>& variants_of(Family f) {
-    static const std::vector<std::string> mpt = {"8-tap sinc", "cubic", "linear", "none"};
-    static const std::vector<std::string> gme = {"default"};
-    static const std::vector<std::string> sid = {"reSIDfp", "reSIDfp fast", "reSID", "reSID fast"};
-    static const std::vector<std::string> none = {};
-    switch (f) {
-        case Family::Openmpt: return mpt;
-        case Family::Gme: return gme;
-        case Family::Sid: return sid;
-        default: return none;
-    }
+std::string label_for(const std::string& path) {
+    std::string ext = extension_of(path);
+    if (family_of(path) == Family::Openmpt && !openmpt_extensions().count(ext)) return upper(amiga_prefix(path));
+    return upper(ext);
 }
 
-std::unique_ptr<Track> open_track(const std::string& path, int sample_rate, int variant,
-                                  std::string& err) {
+std::unique_ptr<Song> open_song(const std::string& path, int subsong, const EngineOptions& opts, std::string& err) {
     switch (family_of(path)) {
-        case Family::Openmpt: return open_openmpt(path, sample_rate, variant, err);
-        case Family::Gme: return open_gme(path, sample_rate, variant, err);
-        case Family::Sid: return open_sid(path, sample_rate, variant, err);
+        case Family::Openmpt: {
+            openmpt_module* mod = open_module(path, err);
+            return mod ? std::unique_ptr<Song>(new OpenmptSong(mod, path, subsong, opts)) : nullptr;
+        }
+        case Family::Gme: return open_gme(path, subsong, opts, err);
+        case Family::Sid: return open_sid(path, subsong, opts, err);
+        case Family::Hvl: {
+            hvl_tune* ht = hvl_open(path, opts.sample_rate);
+            if (!ht) err = "HivelyTracker could not open " + basename_of(path);
+            return ht ? std::unique_ptr<Song>(new HvlSong(ht, path, subsong, opts)) : nullptr;
+        }
+        case Family::Ym: return open_ym(path, opts, err);
         default:
             err = "unsupported format";
             return nullptr;
     }
 }
 
-void set_sid_rom_dir(const std::string& dir) { g_rom_dir = dir; }
+std::unique_ptr<Song> open_song(const std::string& path, int subsong, std::string& err) {
+    return open_song(path, subsong, g_opts, err);
+}
+
+bool probe(const std::string& path, Probe& out, std::string& err) {
+    out = Probe();
+    switch (family_of(path)) {
+        case Family::Openmpt: return probe_openmpt(path, out, err);
+        case Family::Gme: return probe_gme(path, out, err);
+        case Family::Sid: return probe_sid(path, out, err);
+        case Family::Hvl: return probe_hvl(path, out, err);
+        case Family::Ym: return probe_ym(path, out, err);
+        default:
+            err = "unsupported format";
+            return false;
+    }
+}
+
+const std::vector<std::string>& variants_of(Family f) {
+    static const std::vector<std::string> mpt = {"8-tap sinc", "cubic", "linear", "none"};
+    static const std::vector<std::string> gme = {"default"};
+    static const std::vector<std::string> one = {"default"};
+    static const std::vector<std::string> sid = {"reSIDfp", "reSIDfp fast", "reSID", "reSID fast"};
+    static const std::vector<std::string> none = {};
+    switch (f) {
+        case Family::Openmpt: return mpt;
+        case Family::Gme: return gme;
+        case Family::Sid: return sid;
+        case Family::Hvl: case Family::Ym: return one;
+        default: return none;
+    }
+}
+
+EngineOptions options_for_variant(Family f, int variant) {
+    EngineOptions o = g_opts;
+    static const int taps[] = {8, 4, 2, 1};
+    if (f == Family::Openmpt) o.mpt_taps = taps[std::min(std::max(variant, 0), 3)];
+    if (f == Family::Sid) o.sid_engine = std::min(std::max(variant, 0), 3);
+    return o;
+}
+
+std::string note_name(double freq) {
+    static const char* names[] = {"C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-"};
+    if (freq <= 0) return "---";
+    int midi = static_cast<int>(std::lround(69 + 12 * std::log2(freq / 440.0)));
+    if (midi < 0 || midi > 127) return "---";
+    return std::string(names[midi % 12]) + std::to_string(midi / 12 - 1);
+}
 
 }  // namespace tp

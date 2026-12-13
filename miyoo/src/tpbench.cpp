@@ -298,13 +298,13 @@ private:
     void play(const std::string& path) {
         stop_playback();
         std::string err;
-        std::unique_ptr<Track> t = open_track(path, kRate, variant_, err);
+        std::unique_ptr<Song> t = open_song(path, -1, options_for_variant(family_of(path), variant_), err);
         playing_path_ = path;
         if (!t) {
             status_ = "Cannot open: " + err;
             return;
         }
-        now_title_ = t->title();
+        now_title_ = t->title;
         {
             std::lock_guard<std::mutex> lock(track_mu_);
             track_ = std::move(t);
@@ -389,7 +389,7 @@ private:
             const auto& vars = variants_of(fam);
             for (size_t v = 0; v < vars.size() && !bench_cancel_; ++v) {
                 std::string err;
-                std::unique_ptr<Track> t = open_track(f.path, kRate, static_cast<int>(v), err);
+                std::unique_ptr<Song> t = open_song(f.path, -1, options_for_variant(fam, static_cast<int>(v)), err);
                 if (!t) {
                     log("  " + fit(f.name, 24) + ": " + err);
                     break;
@@ -551,7 +551,7 @@ private:
 
     std::unique_ptr<AudioOut> outs_[2];
     std::mutex track_mu_;
-    std::unique_ptr<Track> track_;
+    std::unique_ptr<Song> track_;
     std::atomic<bool> ended_{false};
 
     std::thread bench_thread_;
@@ -566,7 +566,10 @@ int main(int argc, char** argv) {
     std::vector<std::string> roots;
     for (int i = 1; i < argc; ++i) roots.push_back(argv[i]);
     if (roots.empty()) roots = {"/mnt/SDCARD/Media/Music", "/mnt/SDCARD/Music", "samples"};
-    set_sid_rom_dir("roms");
+    EngineOptions opts;
+    opts.sample_rate = kRate;
+    opts.rom_dir = "roms";
+    engines_init(opts);
 
     App app(roots);
     std::string err;

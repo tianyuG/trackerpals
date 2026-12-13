@@ -40,7 +40,19 @@ jobs:
           export PATH=/opt/miyoomini-toolchain/usr/bin:$PATH
           make -C miyoo deps zip
 
+      - name: Build the desktop version
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libsdl1.2-dev libsdl-ttf2.0-dev \
+            libsqlite3-dev libopenmpt-dev libgme-dev libsidplayfp-dev pkg-config
+          make -C miyoo desktop
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TrackerPals
+          path: miyoo/build/App/TrackerPals
+
       - uses: actions/upload-artifact@v4
         with:
           name: TrackerPalsBench
-          path: miyoo/build/App
+          path: miyoo/build/App/TrackerPalsBench
