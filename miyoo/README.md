@@ -1,19 +1,14 @@
-# TrackerPals on the Miyoo Mini Plus (Onion)
+# TrackerPals on the TrimUI Brick Pro (stock firmware)
 
-The same player also builds for the **TrimUI Brick Pro**: see
-[BRICK-PRO.md](BRICK-PRO.md).
+The native C++ handheld player, drawn at the Brick Pro's full 1024x768: a
+D-pad file browser, Now Playing with pattern view and channel meters, ratings,
+play history, a queue, playlists and random play. It runs as an app on the
+stock firmware, so nothing needs flashing, and uses the same database layout
+as the Raspberry Pi version.
 
-This folder holds the native C++ port of TrackerPals for the Miyoo Mini Plus
-running [Onion](https://github.com/OnionUI/Onion). It builds two Onion apps:
-
-- **TrackerPals**, the player: a D-pad file browser, Now Playing with pattern
-  view and channel meters, ratings, play history, a queue, playlists and
-  random play. It uses the same database layout as the Raspberry Pi version.
-- **TrackerPals Bench**, the speed and hardware test used to pick the defaults
-  (see [the benchmark](#trackerpals-bench) below).
-
-![Browser](docs/screenshots/browser-folders.png)
-![Now Playing](docs/screenshots/now-playing-mod.png)
+![Browser](docs/screenshots/brick-pro-browser.png)
+![Now Playing](docs/screenshots/brick-pro-now-playing.png)
+![Info](docs/screenshots/brick-pro-info.png)
 
 ## Formats
 
@@ -36,28 +31,32 @@ that need UADE and MSX-native formats are not.
 
 ## Install
 
-1. Get `TrackerPals.zip`, from the thread or from the **miyoo** workflow run
-   on GitHub (Actions → miyoo → the latest run → Artifacts).
-2. Unzip it and copy the `App/TrackerPals` folder into `App/` on the SD card,
-   so you have `/mnt/SDCARD/App/TrackerPals/launch.sh`.
-3. Put your music in `/mnt/SDCARD/Media/Music/` or `/mnt/SDCARD/Music/`.
-   Subfolders are fine; the browser shows them as they are.
-4. Optional: copy `Songlengths.md5` from the HVSC `DOCUMENTS` folder into the
-   `TrackerPals` folder, so SID tunes stop at their real length. Copy the C64
-   ROMs into `TrackerPals/roms/` for the few RSID tunes that need them.
-5. On the Miyoo, open **Apps → TrackerPals**.
+1. Turn the Brick Pro off and put its SD card in your computer.
+2. Unzip `TrackerPals-BrickPro.zip` and copy `Apps/TrackerPals` into the
+   card's `Apps` folder, so you have `Apps/TrackerPals/launch.sh`.
+3. Put music in a `Music` folder at the top of the card. Subfolders and zips
+   are fine. `Media/Music` is read too.
+4. Optional: copy `Songlengths.md5` from the HVSC `DOCUMENTS` folder into
+   `Apps/TrackerPals`, so SID tunes stop at their real length. Copy the C64
+   ROMs into `Apps/TrackerPals/roms/` for the few RSID tunes that need them.
+5. Put the card back, turn the Brick Pro on and open **Apps → TrackerPals**.
 
 The first start indexes the library in the background (the header says how
-far it has got); you can browse and play while it runs. To index other
-folders, add them as arguments on the `./trackerpals` line in `launch.sh`.
+far it has got); you can browse and play while it runs.
 
-The database, settings and `log.txt` live in `TrackerPals/data/`. Delete that
-folder to start over.
+To update, copy the new `Apps/TrackerPals` over the old one. Keep its `data`
+folder: it holds the database, settings and log. Delete it to start over.
+
+If it doesn't start or misbehaves, `Apps/TrackerPals/data/log.txt` says what
+happened.
 
 ## Buttons
 
-Everywhere: **Menu** asks to quit, **Power** turns the screen off (music keeps
-playing; any button wakes it), Up / Down move, L1 / R1 page through lists.
+Everywhere: **Menu** asks to quit, Up / Down move, L1 / R1 page through lists.
+The left stick works like the D-pad. **Clicking either stick** turns the
+screen off while the music keeps playing; any button wakes it. **Power**
+belongs to the firmware and probably puts the whole device to sleep, which
+stops the music.
 The bottom line always lists what the buttons do on the current screen.
 
 **Browser**
@@ -97,11 +96,11 @@ switch between them:
 - **Info:** title, artist, format, the program it was made with, length, where
   it loops, file size, file date, date added, last played (and the plays before
   that), rating and folder. Date added is when TrackerPals first indexed the
-  tune. Tunes indexed before this screen existed have no
-  recorded date, and it says so.
+  tune. Tunes indexed before this screen existed have no recorded date, and it
+  says so.
 - **Artist notes:** the text the artist left in the file, in its own layout.
 
-![Artist notes](docs/screenshots/info-notes.png)
+![Artist notes](docs/screenshots/brick-pro-notes.png)
 
 | Format | Artist notes | Loop point |
 |---|---|---|
@@ -113,8 +112,8 @@ switch between them:
 | SID | Comment, when present | No, the format has no place for it |
 | MP3 | ID3 comment | No |
 
-**Settings** (Y in the browser): the SID engine (reSID fast by default; the
-accurate engines are too slow on this CPU), tracker interpolation (8-tap sinc
+**Settings** (Y in the browser): the SID engine (reSID fast by default; see
+[SID quality](#sid-quality)), tracker interpolation (8-tap sinc
 by default), screen-off delay, and how long tunes without an end play.
 
 ## Library and database
@@ -138,97 +137,32 @@ counts and offers:
   archived) and **Export missing files.** Each writes a text file to
   `data/exports/`, archived tunes included.
 
-## TrackerPals Bench
+## Bluetooth
 
-TrackerPals Bench answers three questions on the real device:
+Pair and connect the headset or speaker in the stock settings **before**
+opening TrackerPals. The app picks its output when it starts, so if you
+connect one later, quit and open it again.
 
-1. How fast can its CPU (two Cortex-A7 cores, 128 MB of RAM) render each format,
-   and at which quality setting?
-2. Does audio come out of the 3.5 mm jack and the speaker, and through which
-   backend (SDL 1.2, or the SigmaStar `MI_AO` API directly)?
-3. Do the buttons send the keys Onion's own apps expect?
+## SID quality
 
-Results on a Miyoo Mini Plus: SDL 1.2 audio hangs, `MI_AO` works, so the
-player uses `MI_AO` only. libopenmpt with 8-tap sinc renders the heaviest IT
-tested at 17.8x real time. SID is the hard case: reSIDfp manages about 1.1x
-and reSID 1.25x, while reSID with fast sampling reaches about 3.8x, so that is
-the player's default.
-
-### Install the bench
-
-1. Unzip `TrackerPalsBench.zip` and copy `App/TrackerPalsBench` into `App/` on
-   the SD card.
-2. Put some music in `/mnt/SDCARD/Media/Music/`, including your heaviest
-   modules and a few SIDs.
-3. On the Miyoo, open **Apps → TrackerPals Bench**.
-
-The app also lists `/mnt/SDCARD/Music/` and three tiny test files in its own
-`samples/` folder.
-
-### Use the bench
-| Button | Does |
-|---|---|
-| Up / Down, L1 / R1 | Move through the list, a page at a time with L1 / R1 |
-| A | Play the selected file |
-| Left / Right | While playing, step through the quality settings |
-| X | Switch the audio output between SDL and MI_AO |
-| B | Stop playback, or cancel the benchmark |
-| Y | Run the benchmark |
-| Select | Show or hide the results and log |
-| Menu | Quit |
-
-While a file plays, the panel shows:
-
-- **load**: how much of one CPU core the engine needs to keep up. Under 50% is
-  comfortable, and 80% or more will stutter once the real UI is drawing too.
-- **peak**: the worst single buffer.
-- **late**: how many buffers arrived late. Anything above 0 while nothing else
-  is happening means audible gaps.
-
-The bottom line names every button you press, with its SDL key code.
-
-#### The benchmark
-
-**Y** picks the three largest files of each extension and renders 10 seconds
-of each one with every quality setting, as fast as it can. It reports the speed
-as seconds of audio per second of CPU:
-
-- **OK**, 2.0x or more: fine with the UI running.
-- **TIGHT**, 1.25x to 2.0x: plays, but there's little room to spare.
-- **SLOW**, under 1.25x: will stutter.
-
-The quality settings are:
-
-- **Tracker modules (libopenmpt):** 8-tap sinc (the default, as on the Pi),
-  cubic, linear, and none.
-- **SID (libsidplayfp):** reSIDfp (accurate, as on the Pi), reSIDfp with fast
-  sampling, the older reSID engine, and reSID with fast sampling.
-- **Console formats (Game_Music_Emu):** NSF, SPC, VGM, GBS and the rest have one
-  setting.
-
-The results are saved to `results.txt` in the app folder. Send that file back,
-along with `log.txt` if anything failed.
+The default is the lightest SID engine.
+The Brick Pro may manage the accurate ones. In **Settings** (Y in the
+browser), pick another SID engine, play a new SID tune, then return to
+Settings: the line at the bottom shows the audio load. Under about 50% with
+no new late buffers is comfortable.
 
 ## Build
 
-The device build uses the [Miyoo Mini toolchain](https://github.com/shauninman/miyoomini-toolchain-buildroot)
-(GCC 8.3, glibc 2.28), which also brings SDL 1.2, SDL_ttf and the `MI_*` headers:
+Needs Python, `binutils-aarch64-linux-gnu`, CMake and Zig from PyPI:
 
 ```sh
-curl -sSfL -o /tmp/tc.tar.xz \
-  https://github.com/shauninman/miyoomini-toolchain-buildroot/releases/download/v0.0.3/miyoomini-toolchain.tar.xz
-sudo tar xf /tmp/tc.tar.xz -C /opt
-export PATH=/opt/miyoomini-toolchain/usr/bin:$PATH
-
-make -C miyoo deps   # libopenmpt, GME, libsidplayfp, HivelyTracker, ST-Sound, dr_mp3, miniz, SQLite
-make -C miyoo zip    # build/TrackerPals.zip and build/TrackerPalsBench.zip
+pip install ziglang==0.14.1
+make -C miyoo trimui      # build/TrackerPals-BrickPro.zip
 ```
 
-The playback libraries, SQLite and libstdc++ are linked in statically. SDL
-1.2, SDL_ttf and the `MI_*` libraries come from the device; `TrackerPals/lib`
-carries fallback copies of SDL_ttf and FreeType from the toolchain, used only
-if the device has none. GitHub Actions runs the same steps in
-`.github/workflows/miyoo.yml`.
+Zig targets glibc 2.17, and everything but SDL2 is linked in statically. SDL2
+comes from the firmware, because only that build has the TrimUI display
+driver. GitHub Actions runs the same steps in `.github/workflows/handheld.yml`.
 
 ### Desktop build
 
@@ -248,9 +182,8 @@ made-up demo library.
 
 The engines, database, library and zip layer, player and screens are plain
 C++17. The device-specific parts are `src/audio_out.cpp`, `src/gfx.cpp`,
-`src/ui.cpp` and, for the TrimUI Brick Pro, `src/pad.cpp`:
+`src/ui.cpp` and `src/pad.cpp`:
 
-- `TP_DEVICE` and `TP_HAVE_MIAO`: Miyoo Mini Plus, SDL 1.2 and `MI_AO`.
 - `TP_SDL2`: SDL2 video and audio. The 640x480 layout is drawn at the
   screen's own resolution.
 - `TP_TRIMUI`: the Brick Pro's buttons, backlight and battery.
@@ -258,13 +191,17 @@ C++17. The device-specific parts are `src/audio_out.cpp`, `src/gfx.cpp`,
 A Linux handheld with SDL2 (Knulli, muOS, ROCKNIX) can start from `TP_SDL2`
 and needs its own buttons, backlight and launcher.
 
-## How it fits Onion
+## How it fits the firmware
 
-- Onion lists any folder in `/mnt/SDCARD/App/` that has a `config.json`, and
-  runs its `launch.sh` after MainUI exits. Onion brings MainUI back afterwards.
-- `launch.sh` stops Onion's `audioserver` first, using Onion's own
-  `stop_audioserver.sh`, the way Onion's GMU music player package does, and
-  touches `/tmp/stay_awake` so the device doesn't sleep while music plays.
-- Screen off uses the same backlight GPIO and PWM steps as Onion's
-  `display_setScreen`. The battery level comes from Onion's `/tmp/percBat`.
-- Button mapping follows Onion's `src/common/system/keymap_sw.h`.
+- The menu lists folders in `Apps/` that have a `config.json` and runs their
+  `launch.sh`.
+- Buttons are read from the input device the firmware calls `TRIMUI Player1`.
+- Screen off sets the brightness to 0 through `/dev/disp` and puts the old
+  value back.
+- `launch.sh` sets `AUDIODEV=bluealsa` when a Bluetooth output is connected,
+  and creates `/tmp/stay_awake` and `/tmp/stay_alive` against the idle timer.
+
+The key codes, brightness calls and Bluetooth route come from open-source
+Brick Pro projects: [spruceOS](https://github.com/spruceUI/spruceOS),
+[NextUI](https://github.com/LoveRetro/NextUI) and
+[Music-Player](https://github.com/nlkcodenew/Music-Player).

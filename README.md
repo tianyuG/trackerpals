@@ -12,8 +12,8 @@ by handing each one to the library that knows its format.
 
 Run `python -m trackerpals formats` to see the exact list on your machine.
 
-A native port for the **Miyoo Mini Plus** handheld running Onion is under way in
-[miyoo/](miyoo/README.md). Its first piece is a benchmark and hardware-check app.
+A native version for the **TrimUI Brick Pro** handheld, with its own D-pad
+interface, is in [its own folder](miyoo/README.md).
 
 | Library | Now Playing |
 | --- | --- |
