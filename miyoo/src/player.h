@@ -1,0 +1,108 @@
+// Playback control: the queue, random play, play counting, and the snapshots
+// the Now Playing screen draws. A port of trackerpals/player.py.
+//
+// The audio thread calls fill(); everything else runs on the UI thread. A lock
+// keeps them from touching the current song at the same time.
+#pragma once
+
+#include <atomic>
+#include <deque>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "audio_out.h"
+#include "db.h"
+#include "engines.h"
+#include "library.h"
+
+namespace tp {
+
+struct Snapshot {
+    double audible_at = 0;  // monotonic seconds when this audio reaches the speaker
+    double position = 0;
+    std::vector<float> levels;
+    float master = 0;
+    bool has_pattern = false;
+    PatternWindow pattern;
+    bool has_notes = false;
+    std::vector<std::string> notes;
+    std::vector<float> wave;  // mono mix, -1..1, for the oscilloscope
+};
+
+struct NowPlaying {
+    std::string path;
+    int subsong = 0;
+    long subsong_id = 0;
+    std::unique_ptr<Song> song;
+};
+
+class Player {
+public:
+    Player(Database& db, Scanner& scanner, AudioOut* out, int sample_rate, int block);
+    ~Player();
+
+    // what the UI reads (UI thread)
+    bool has_current() const { return current_ != nullptr; }
+    const NowPlaying* current() const { return current_.get(); }
+    bool paused() const { return paused_; }
+    bool playing() const { return current_ && !paused_ && !ended_; }
+    bool shuffling() const { return shuffler_ != nullptr; }
+    std::string shuffle_folder() const { return shuffler_ ? shuffler_->folder() : ""; }
+    bool snapshot(Snapshot& out);  // newest snapshot that should be audible by now
+    double position();
+    const std::string& error() const { return error_; }
+    void clear_error() { error_.clear(); }
+    AudioOut& output() { return *out_; }
+
+    // starting playback
+    bool play_now(const std::string& path, int subsong = -1);
+    bool play_queue_index(int index);
+    void enqueue(const std::vector<long>& ids, bool next_up);
+    std::vector<long> ids_for(const std::vector<std::pair<std::string, int>>& items);  // subsong -1 = all
+    void clear_queue();
+    bool start_shuffle(const std::string& folder);
+    void stop_shuffle() { shuffler_.reset(); }
+
+    // transport
+    void toggle_pause();
+    void stop();
+    bool next();
+    bool previous();
+    void seek(double seconds);
+    bool select_subsong(int index);
+    void set_rating(int rating);
+    int rating();
+
+    // once per UI frame: counts plays and moves on when a track ends
+    void update();
+
+    double play_count_seconds = 30;
+    double visual_delay = 0;
+
+private:
+    void fill(int16_t* out, int frames);
+    bool start(const std::string& path, int subsong);
+    bool next_shuffle();
+    long subsong_id_for(const std::string& path, int subsong);
+
+    Database& db_;
+    Scanner& scanner_;
+    std::unique_ptr<AudioOut> out_;
+    int rate_, block_;
+    double latency_;
+
+    std::mutex mu_;
+    std::unique_ptr<NowPlaying> current_;
+    std::atomic<bool> paused_{false}, ended_{false};
+    bool counted_ = false;
+    std::unique_ptr<Shuffler> shuffler_;
+    std::string error_;
+    std::deque<Snapshot> snaps_;
+    std::vector<float> levels_scratch_;
+};
+
+double monotonic_seconds();
+
+}  // namespace tp

@@ -12,6 +12,9 @@ by handing each one to the library that knows its format.
 
 Run `python -m trackerpals formats` to see the exact list on your machine.
 
+A native port for the **Miyoo Mini Plus** handheld running Onion is under way in
+[miyoo/](miyoo/README.md). Its first piece is a benchmark and hardware-check app.
+
 | Library | Now Playing |
 | --- | --- |
 | ![Browsing a folder sorted by most recently played](docs/screenshots/browser-recent.png) | ![Now Playing a MOD: oscilloscope, channel meters and scrolling patterns](docs/screenshots/now-playing-mod.png) |

@@ -1,0 +1,58 @@
+name: miyoo
+
+on:
+  push:
+    branches: [main]
+    paths: ["miyoo/**", ".github/workflows/miyoo.yml"]
+  pull_request:
+    paths: ["miyoo/**", ".github/workflows/miyoo.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache the Miyoo Mini toolchain
+        id: toolchain
+        uses: actions/cache@v4
+        with:
+          path: /opt/miyoomini-toolchain
+          key: miyoomini-toolchain-v0.0.3
+
+      - name: Download the Miyoo Mini toolchain
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        run: |
+          curl -sSfL -o /tmp/tc.tar.xz \
+            https://github.com/shauninman/miyoomini-toolchain-buildroot/releases/download/v0.0.3/miyoomini-toolchain.tar.xz
+          sudo tar xf /tmp/tc.tar.xz -C /opt
+          sudo chown -R "$USER" /opt/miyoomini-toolchain
+
+      - name: Cache the playback libraries
+        uses: actions/cache@v4
+        with:
+          path: miyoo/build/deps
+          key: miyoo-deps-${{ hashFiles('miyoo/deps/build-deps.sh') }}
+
+      - name: Build
+        run: |
+          export PATH=/opt/miyoomini-toolchain/usr/bin:$PATH
+          make -C miyoo deps zip
+
+      - name: Build the desktop version
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libsdl1.2-dev libsdl-ttf2.0-dev \
+            libsqlite3-dev libopenmpt-dev libgme-dev libsidplayfp-dev pkg-config
+          make -C miyoo desktop
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TrackerPals
+          path: miyoo/build/App/TrackerPals
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TrackerPalsBench
+          path: miyoo/build/App/TrackerPalsBench

@@ -1,0 +1,47 @@
+// TrackerPals for the Miyoo Mini Plus (Onion).
+//
+//   trackerpals [music folder ...]
+//
+// Environment, mostly for the desktop build:
+//   TP_DATA        where the database goes (default: ./data)
+//   TP_FONTS       folder with the DejaVu fonts (default: ./fonts)
+//   TP_SCREENSHOT  save the screen to this BMP after TP_KEYS, then quit
+//   TP_KEYS        buttons to press at start, e.g. "DOWN,A,START"
+//   TP_FRAMES      frames to wait after TP_KEYS before the screenshot
+
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+#include "engines.h"
+#include "ui.h"
+
+int main(int argc, char** argv) {
+    tp::AppConfig cfg;
+    for (int i = 1; i < argc; ++i) cfg.roots.push_back(argv[i]);
+    if (cfg.roots.empty()) cfg.roots = {"/mnt/SDCARD/Media/Music", "/mnt/SDCARD/Music"};
+    for (auto& r : cfg.roots)
+        while (r.size() > 1 && r.back() == '/') r.pop_back();
+    const char* data = getenv("TP_DATA");
+    const char* fonts = getenv("TP_FONTS");
+    cfg.data_dir = data ? data : "data";
+    cfg.font_dir = fonts ? fonts : "fonts";
+    if (const char* s = getenv("TP_SCREENSHOT")) cfg.screenshot = s;
+    if (const char* k = getenv("TP_KEYS")) cfg.script = k;
+    if (const char* f = getenv("TP_FRAMES")) cfg.extra_frames = atoi(f);
+
+    tp::EngineOptions opts;
+    opts.rom_dir = "roms";
+    opts.songlengths = "Songlengths.md5";
+    tp::engines_init(opts);
+
+    tp::App app(cfg);
+    std::string err;
+    if (!app.init(err)) {
+        fprintf(stderr, "trackerpals: %s\n", err.c_str());
+        return 1;
+    }
+    app.run();
+    return 0;
+}
