@@ -273,6 +273,9 @@ public:
 
     void main_menu() {
         std::vector<MenuItem> items;
+        Item* it = current();
+        if (it && (it->kind == ItemKind::File || it->kind == ItemKind::Subsong))
+            items.push_back({"Info and artist notes  (R2)", [this] { show_info(); }});
         items.push_back({std::string("Sort: ") + sort_label(sort_) + "  (Select)", [this] { cycle_sort(); }});
         items.push_back({std::string("Show: ") + show_label(current_show()) + "  (L2)", [this] { cycle_show(); }});
         if (!folder_.empty())
@@ -289,6 +292,12 @@ public:
         items.push_back({"Settings", [this] { app.push(make_settings(app)); }});
         items.push_back({"Quit", [this] { app.confirm("Quit TrackerPals? The music stops.", [this] { app.quit(); }); }});
         app.menu("TrackerPals", items);
+    }
+
+    void show_info() {
+        Item* it = current();
+        if (it && (it->kind == ItemKind::File || it->kind == ItemKind::Subsong))
+            app.push(make_info(app, it->path, it->kind == ItemKind::Subsong ? it->subsong : -1, false));
     }
 
     void cycle_sort() {
@@ -368,6 +377,7 @@ public:
                 break;
             case Btn::Select: cycle_sort(); break;
             case Btn::L2: cycle_show(); break;
+            case Btn::R2: show_info(); break;
             case Btn::Start:
                 if (app.player().has_current()) app.show_now_playing();
                 else app.push(make_queue(app));
@@ -485,7 +495,8 @@ public:
         Item* it = current();
         std::string a = !it ? "" : (it->kind == ItemKind::Dir || it->kind == ItemKind::Root) ? "A Open" : "A Play";
         std::string extra = it && it->kind == ItemKind::File && it->subsong_count > 1 ? "   \xe2\x96\xb6 Tunes" : "";
-        return a + extra + "   B Back   X Tick   Y Menu   START Playing";
+        bool file = it && (it->kind == ItemKind::File || it->kind == ItemKind::Subsong);
+        return a + extra + "   B Back   X Tick   Y Menu   " + (file ? "R2 Info   " : "") + "START Playing";
     }
 
 private:
@@ -546,6 +557,10 @@ public:
     void menu() {
         Player& p = app.player();
         std::vector<MenuItem> items;
+        if (p.current()) {
+            items.push_back({"Info", [this] { show_info(false); }});
+            items.push_back({"Artist notes", [this] { show_info(true); }});
+        }
         if (p.shuffling()) items.push_back({"Stop random play", [this] { app.player().stop_shuffle(); }});
         if (p.current() && p.current()->subsong_id) {
             items.push_back({"Add to playlist...", [this] {
@@ -561,6 +576,11 @@ public:
         items.push_back({"Screen off", [this] { app.screen_off(); }});
         items.push_back({"Stop", [this] { app.player().stop(); app.pop(); }});
         app.menu("Now Playing", items);
+    }
+
+    void show_info(bool notes) {
+        const NowPlaying* now = app.player().current();
+        if (now) app.push(make_info(app, now->path, now->subsong, notes));
     }
 
     static std::string cell_text(const std::string& cell, int chars) {
@@ -639,6 +659,14 @@ public:
         int bx = 80, bw = g.w() - 160, by = fy + 13;
         g.fill(bx, by, bw, 8, theme::PANEL_HI);
         if (song.duration > 0) g.fill(bx, by, static_cast<int>(bw * std::max(0.0, std::min(1.0, pos / song.duration))), 8, theme::ACCENT);
+        if (song.duration > 0 && song.loop_start > 0.5) {
+            // The part that repeats: a line under the bar, with a post at each end.
+            auto at = [&](double s) { return bx + static_cast<int>(bw * std::max(0.0, std::min(1.0, s / song.duration))); };
+            int a = at(song.loop_start), b = at(song.loop_end);
+            g.fill(a, by + 11, std::max(2, b - a), 2, theme::GOOD);
+            g.fill(a, by - 4, 2, 17, theme::GOOD);
+            g.fill(b - 2, by - 4, 2, 17, theme::GOOD);
+        }
         g.text(bx - 10, fy + 8, fmt_time(pos), 15, theme::TEXT_DIM, Align::Right);
         g.text(bx + bw + 10, fy + 8, fmt_time(song.duration), 15, theme::TEXT_DIM);
         if (p.paused()) {
@@ -1052,6 +1080,204 @@ private:
     ListView list_;
 };
 
+// ---- info and artist notes ----------------------------------------------
+
+std::string fmt_size(long bytes) {
+    char buf[48];
+    if (bytes < 1024) snprintf(buf, sizeof buf, "%ld bytes", bytes);
+    else if (bytes < 1024 * 1024) snprintf(buf, sizeof buf, "%.1f KB", bytes / 1024.0);
+    else snprintf(buf, sizeof buf, "%.1f MB", bytes / (1024.0 * 1024.0));
+    return buf;
+}
+
+std::string fmt_date(double ts) {
+    time_t t = static_cast<time_t>(ts);
+    tm lt;
+    localtime_r(&t, &lt);
+    char buf[24];
+    strftime(buf, sizeof buf, "%Y-%m-%d %H:%M", &lt);
+    return buf;
+}
+
+// Breaks a line into pieces of at most `columns` characters, at spaces where
+// it can. Never splits a UTF-8 character.
+std::vector<std::string> wrap(const std::string& line, int columns) {
+    std::vector<std::string> out;
+    size_t start = 0;
+    while (true) {
+        size_t i = start, space = std::string::npos;
+        int n = 0;
+        while (i < line.size() && n < columns) {
+            if (line[i] == ' ' && i > start) space = i;
+            ++i;
+            while (i < line.size() && (static_cast<unsigned char>(line[i]) & 0xC0) == 0x80) ++i;
+            ++n;
+        }
+        if (i >= line.size()) {
+            out.push_back(line.substr(start));
+            return out;
+        }
+        if (line[i] == ' ') space = i;
+        size_t end = space == std::string::npos ? i : space;
+        out.push_back(line.substr(start, end - start));
+        start = space == std::string::npos ? end : end + 1;
+    }
+}
+
+class InfoScreen : public Screen {
+public:
+    InfoScreen(App& app, std::string path, int subsong, bool notes)
+        : Screen(app), path_(std::move(path)), subsong_(subsong), notes_tab_(notes) {
+        load();
+    }
+
+    void key(Btn b) override {
+        int page = rows() - 1;
+        switch (b) {
+            case Btn::Left: case Btn::Right: notes_tab_ = !notes_tab_; top_ = 0; break;
+            case Btn::Up: --top_; break;
+            case Btn::Down: ++top_; break;
+            case Btn::L1: top_ -= page; break;
+            case Btn::R1: top_ += page; break;
+            case Btn::B: case Btn::R2: app.pop(); return;
+            default: break;
+        }
+    }
+
+    void draw(Gfx& g, double t) override {
+        app.draw_header(g, basename_of(path_));
+        // tabs
+        const char* names[] = {"Info", "Artist notes"};
+        for (int i = 0; i < 2; ++i) {
+            bool on = (i == 1) == notes_tab_;
+            int x = i * g.w() / 2, w = g.w() / 2;
+            g.fill(x, kHeaderH, w, kTabH, on ? theme::PANEL_HI : theme::BG);
+            if (on) g.fill(x, kHeaderH + kTabH - 2, w, 2, theme::ACCENT);
+            g.text(x + w / 2, kHeaderH + 6, names[i], 16, on ? theme::TEXT : theme::TEXT_DIM, Align::Center, on);
+        }
+        if (notes_tab_ && !wrapped_) {
+            layout_notes(g.mono_columns(kNoteSize, g.w() - 30));
+            wrapped_ = true;
+        }
+        const std::vector<Line>& lines = notes_tab_ ? notes_ : facts_;
+        int n = static_cast<int>(lines.size()), r = rows();
+        top_ = std::max(0, std::min(top_, n - r));
+        if (n == 0) draw_empty(g, kBodyY + 60, err_.empty() ? "This file has no notes in it" : err_);
+        for (int i = top_, row = 0; i < n && row < r; ++i, ++row) {
+            int y = kBodyY + row * row_h();
+            const Line& l = lines[i];
+            if (!notes_tab_) {
+                if (row % 2) g.fill(0, y, g.w(), row_h(), theme::ROW_ALT);
+                g.text(20, y + 5, l.label, 15, theme::TEXT_DIM);
+                g.text_fit(170, y + 4, g.w() - 190, l.text, 16, theme::TEXT, t);
+            } else if (!l.label.empty()) {
+                g.text(15, y + 1, l.label, 14, theme::ACCENT, Align::Left, true);
+            } else {
+                g.mono_text(15, y + 1, l.text, kNoteSize, theme::TEXT);
+            }
+        }
+        if (n > r) {
+            ListView bar;
+            bar.top = top_;
+            bar.draw_scrollbar(g, kBodyY, r * row_h(), n, r);
+        }
+    }
+
+    bool animated() const override { return true; }
+    std::string hints() override { return "\xe2\x86\x90\xe2\x86\x92 Info / Artist notes   \xe2\x86\x91\xe2\x86\x93 Scroll   L1/R1 Page   B Back"; }
+
+private:
+    struct Line {
+        std::string label, text;
+    };
+    static const int kTabH = 30, kBodyY = kHeaderH + kTabH + 6, kNoteSize = 13;
+
+    int row_h() const { return notes_tab_ ? 18 : 27; }
+    int rows() const { return (kScreenH - kBodyY - kHintsH) / row_h(); }
+
+    void fact(const std::string& label, const std::string& text) {
+        if (!text.empty()) facts_.push_back({label, text});
+    }
+
+    static std::string loop_text(const Details& d) {
+        if (d.loop_start >= 0 && d.loop_start <= 0.5) return "Back to the start";
+        if (d.loop_start > 0) {
+            std::string s = "Back to " + fmt_time(d.loop_start);
+            if (d.loop_end > 0 && d.loop_end < d.duration - 0.5) s += ", from " + fmt_time(d.loop_end);
+            return s;
+        }
+        if (d.family == Family::Sid) return "Not stored in SID files";
+        if (d.family == Family::Mp3) return "";
+        return "The file doesn't say";
+    }
+
+    void load() {
+        long track = app.scanner().index_file(path_);
+        std::string local = vfs_local(path_, &err_);
+        bool ok = !local.empty() && read_details(local, subsong_ >= 0 || !track ? subsong_ : app.db().default_subsong(track), d_, err_);
+        if (ok) {
+            fact("Title", d_.title);
+            fact("Artist", d_.author);
+            fact(d_.system.empty() ? "Released" : "Copyright", d_.copyright);
+            fact("System", d_.system);
+            fact("Format", d_.format);
+            fact("Made with", d_.made_with);
+            fact("Last saved", d_.saved);
+            fact("Channels", d_.channels ? std::to_string(d_.channels) : "");
+            if (d_.subsong_count > 1)
+                fact("Subsong", std::to_string(d_.subsong + 1) + " of " + std::to_string(d_.subsong_count));
+            fact("Length", d_.duration > 0 ? fmt_time(d_.duration) : "");
+            fact("Loops", loop_text(d_));
+        } else if (!err_.empty()) {
+            fact("Problem", err_);
+        }
+        FileFacts f;
+        if (app.db().file_facts(path_, f)) {
+            fact("File size", fmt_size(f.size));
+            fact("File date", f.mtime > 0 ? fmt_date(f.mtime) : "");
+            fact("Date added", f.added_at > 0 ? fmt_date(f.added_at) : "Before TrackerPals kept track of this");
+        }
+        // Plays: of this subsong, or of any subsong when the whole file is shown.
+        std::vector<double> plays;
+        int rating = 0;
+        for (auto& r : app.db().subsongs_for_path(path_)) {
+            if (subsong_ >= 0 && r.subsong != subsong_) continue;
+            rating = std::max(rating, r.rating);
+            for (double p : app.db().last_plays(r.id)) plays.push_back(p);
+        }
+        std::sort(plays.rbegin(), plays.rend());
+        if (plays.size() > 10) plays.resize(10);
+        std::string last = plays.empty() ? "Never" : fmt_date(plays[0]);
+        if (!plays.empty()) {
+            std::string ago = fmt_played(plays[0]);  // an old play gives the date again
+            if (last.compare(0, ago.size(), ago) != 0) last += "  (" + ago + ")";
+        }
+        fact("Last played", last);
+        for (size_t i = 1; i < plays.size(); ++i) facts_.push_back({i == 1 ? "Before that" : "", fmt_date(plays[i])});
+        std::string stars;
+        for (int i = 0; i < rating; ++i) stars += "\xe2\x98\x85";
+        fact("Rating", rating ? stars : "Not rated");
+        size_t slash = path_.find_last_of('/');
+        fact("Folder", slash == std::string::npos ? "" : path_.substr(0, slash));
+    }
+
+    void layout_notes(int columns) {
+        for (auto& s : d_.notes) {
+            if (!notes_.empty()) notes_.push_back({"", ""});
+            notes_.push_back({s.heading, ""});
+            for (auto& line : s.lines)
+                for (auto& piece : wrap(line, columns)) notes_.push_back({"", piece});
+        }
+    }
+
+    std::string path_, err_;
+    int subsong_;
+    bool notes_tab_, wrapped_ = false;
+    int top_ = 0;
+    Details d_;
+    std::vector<Line> facts_, notes_;
+};
+
 // ---- library and database ---------------------------------------------
 
 class LibraryScreen : public Screen {
@@ -1140,6 +1366,9 @@ private:
 
 }  // namespace
 
+std::unique_ptr<Screen> make_info(App& app, const std::string& path, int subsong, bool notes) {
+    return std::unique_ptr<Screen>(new InfoScreen(app, path, subsong, notes));
+}
 std::unique_ptr<Screen> make_library(App& app) { return std::unique_ptr<Screen>(new LibraryScreen(app)); }
 std::unique_ptr<Screen> make_browser(App& app) { return std::unique_ptr<Screen>(new BrowserScreen(app)); }
 std::unique_ptr<Screen> make_now_playing(App& app) { return std::unique_ptr<Screen>(new NowPlayingScreen(app)); }

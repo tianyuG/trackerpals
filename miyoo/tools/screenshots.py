@@ -35,7 +35,7 @@ PERIODS = [856, 808, 762, 720, 678, 640, 604, 570, 538, 508, 480, 453,
            214, 202, 190, 180, 170, 160, 151, 143, 135, 127, 120, 113]
 
 
-def demo_mod(path: Path, title: str, seed: int) -> Path:
+def demo_mod(path: Path, title: str, seed: int, notes: tuple[str, ...] = ()) -> Path:
     """A busier 4-channel module than the test fixture, so the pattern view has something to show."""
     rng = random.Random(seed)
     waves = [bytes([0x50] * 16 + [0xB0] * 16), bytes(int(60 * ((i % 32) / 16 - 1)) & 0xFF for i in range(32)),
@@ -43,11 +43,12 @@ def demo_mod(path: Path, title: str, seed: int) -> Path:
     head = title.encode()[:20].ljust(20, b"\0")
     samples = b""
     for i in range(31):
+        name = (notes[i] if i < len(notes) else "").encode()
         if i < len(waves):
             n = len(waves[i]) // 2
-            samples += f"inst{i + 1}".encode().ljust(22, b"\0") + struct.pack(">HBBHH", n, 0, 48, 0, n)
+            samples += (name if notes else f"inst{i + 1}".encode()).ljust(22, b"\0") + struct.pack(">HBBHH", n, 0, 48, 0, n)
         else:
-            samples += bytes(22) + struct.pack(">HBBHH", 0, 0, 0, 0, 1)
+            samples += name.ljust(22, b"\0") + struct.pack(">HBBHH", 0, 0, 0, 0, 1)
     song = bytes([2, 127]) + bytes([0, 1] + [0] * 126) + b"M.K."
     patterns = b""
     for pat in range(2):
@@ -71,6 +72,10 @@ FONTS = MIYOO / "app" / "TrackerPals" / "fonts"
 OUT = Path(os.environ.get("TP_OUT", MIYOO / "docs" / "screenshots"))
 
 
+NOTES = ("aurora over the", "      harbour", "", "made in one evening", "while it rained", "",
+         "play it LOUD, and", "say hello if you use", "any of these samples!", "", "thanks to everyone", "on the late night bbs")
+
+
 def build_library(music: Path) -> None:
     amiga = music / "Amiga" / "Demoscene"
     c64 = music / "C64"
@@ -81,7 +86,7 @@ def build_library(music: Path) -> None:
              "dust_on_the_floppy_disk_label_extended_mix.mod", "echoes_of_a_copper_bar.mod",
              "first_light.mod", "glass_rain.mod", "hyperdrive_intro.mod", "late_night_bbs.mod"]
     for i, n in enumerate(names):
-        demo_mod(amiga / n, n.split(".")[0].replace("_", " ")[:20], seed=i)
+        demo_mod(amiga / n, n.split(".")[0].replace("_", " ")[:20], seed=i, notes=NOTES if i == 0 else ())
     fixtures.make_sid(c64 / "lighthouse_keeper.sid", songs=4, title="Lighthouse Keeper")
     fixtures.make_sid(c64 / "rasterline.sid", songs=1, title="Rasterline")
     fixtures.make_nsf(nes / "pixel_quest.nsf", songs=6, title="Pixel Quest")
@@ -173,7 +178,9 @@ def main() -> None:
     shot("now-playing-mod", amiga, "A", frames=240)
     shot("now-playing-sid", music / "C64", "RIGHT,DOWN,DOWN,A", frames=120)
     shot("now-playing-ahx", music / "AHX", "A", frames=200)
-    shot("now-playing-ym", music / "Atari ST", "A", frames=200)
+    shot("now-playing-ym", music / "Atari ST", "DOWN,A", frames=200)
+    shot("info", amiga, "R2")
+    shot("info-notes", amiga, "R2,RIGHT")
     shot("playlists", music, "Y,DOWN,DOWN,DOWN,DOWN,A")
     shot("browser-show-mp3", music / "NES", "L2")
     shot("now-playing-mp3", music / "NES", "L2,A", frames=120)

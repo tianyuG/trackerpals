@@ -237,26 +237,26 @@ void Gfx::clip(int x, int y, int w, int h) {
 
 void Gfx::unclip() { SDL_SetClipRect(screen_, nullptr); }
 
-TTF_Font* Gfx::font(int size, bool bold) {
-    auto key = std::make_pair(size, bold);
+TTF_Font* Gfx::font(int size, int face) {
+    auto key = std::make_pair(size, face);
     auto it = fonts_.find(key);
     if (it != fonts_.end()) return it->second;
-    std::string path = font_dir_ + (bold ? "/DejaVuSans-Bold.ttf" : "/DejaVuSans.ttf");
+    std::string path = font_dir_ + (face == 2 ? "/DejaVuSansMono.ttf" : face == 1 ? "/DejaVuSans-Bold.ttf" : "/DejaVuSans.ttf");
     TTF_Font* f = TTF_OpenFont(path.c_str(), font_px(size));
     fonts_[key] = f;
     return f;
 }
 
-SDL_Surface* Gfx::rendered(const std::string& s, int size, Color c, bool bold) {
+SDL_Surface* Gfx::rendered(const std::string& s, int size, Color c, int face) {
     char head[32];
-    snprintf(head, sizeof head, "%d/%d/%d/%d/%d|", size, bold, c.r, c.g, c.b);
+    snprintf(head, sizeof head, "%d/%d/%d/%d/%d|", size, face, c.r, c.g, c.b);
     Key key = head + s;
     auto it = cache_.find(key);
     if (it != cache_.end()) {
         lru_.splice(lru_.begin(), lru_, it->second.second);
         return it->second.first;
     }
-    TTF_Font* f = font(size, bold);
+    TTF_Font* f = font(size, face);
     if (!f) return nullptr;
     SDL_Color col = {c.r, c.g, c.b, 255};
     SDL_Surface* surf = TTF_RenderUTF8_Blended(f, s.c_str(), col);
@@ -282,6 +282,21 @@ int Gfx::text(int x, int y, const std::string& s, int size, Color c, Align a, bo
     SDL_Rect dst = {static_cast<Sint16>(sx), static_cast<Sint16>(px(y)), 0, 0};
     SDL_BlitSurface(surf, nullptr, screen_, &dst);
     return units(surf->w);
+}
+
+void Gfx::mono_text(int x, int y, const std::string& s, int size, Color c) {
+    if (s.empty()) return;
+    SDL_Surface* surf = rendered(s, size, c, 2);
+    if (!surf) return;
+    SDL_Rect dst = {static_cast<Sint16>(px(x)), static_cast<Sint16>(px(y)), 0, 0};
+    SDL_BlitSurface(surf, nullptr, screen_, &dst);
+}
+
+int Gfx::mono_columns(int size, int w) {
+    int cw = 0, ch = 0;
+    TTF_Font* f = font(size, 2);
+    if (f) TTF_SizeUTF8(f, "0000000000", &cw, &ch);
+    return cw > 0 ? std::max(1, px(w) * 10 / cw) : 40;
 }
 
 int Gfx::text_width(const std::string& s, int size, bool bold) {

@@ -47,6 +47,9 @@ jobs:
             libsqlite3-dev libopenmpt-dev libgme-dev libsidplayfp-dev pkg-config
           make -C miyoo desktop
 
+      - name: Check notes and loop points
+        run: python3 miyoo/tests/test_info.py
+
       - uses: actions/upload-artifact@v4
         with:
           name: TrackerPals

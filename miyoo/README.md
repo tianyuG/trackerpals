@@ -71,6 +71,7 @@ The bottom line always lists what the buttons do on the current screen.
 | Y | Menu: sort, show, random play from this folder, queue, playlists, library and database, settings |
 | Select | Change the sort: A-Z, Z-A, recently played, least played |
 | L2 | Change what's shown: trackers and chip only (the default), MP3 only, or all |
+| R2 | Info about the highlighted tune, and the artist's notes |
 | Start | Go to Now Playing |
 
 **Now Playing**
@@ -84,8 +85,33 @@ The bottom line always lists what the buttons do on the current screen.
 | L2 / R2 | Previous or next subsong |
 | Select | Next page of channels, for modules with more than fit |
 | X | Queue |
-| Y | Menu: add to a playlist, clear the rating, stop random play, stop |
+| Y | Menu: info, artist notes, add to a playlist, clear the rating, stop random play, stop |
 | B / Start | Back to the browser |
+
+A green bracket around the progress bar marks the part that repeats, when the
+tune loops back to somewhere other than its start.
+
+**Info** (R2 in the browser, Y in Now Playing) has two pages; Left and Right
+switch between them:
+
+- **Info:** title, artist, format, the program it was made with, length, where
+  it loops, file size, file date, date added, last played (and the plays before
+  that), rating and folder. Date added is when TrackerPals first indexed the
+  tune. Tunes indexed before this screen existed have no
+  recorded date, and it says so.
+- **Artist notes:** the text the artist left in the file, in its own layout.
+
+![Artist notes](docs/screenshots/info-notes.png)
+
+| Format | Artist notes | Loop point |
+|---|---|---|
+| MOD, XM, IT, S3M and other modules | Song message, instrument names, sample names | Yes |
+| AHX, HVL | Instrument names | Yes |
+| YM | Comment | Yes |
+| VGM, VGZ, GYM, some SPC | Comment, ripper | When the file states it |
+| NSF, GBS, HES, KSS, SAP, AY | Comment and ripper, when present | Rarely stated |
+| SID | Comment, when present | No, the format has no place for it |
+| MP3 | ID3 comment | No |
 
 **Settings** (Y in the browser): the SID engine (reSID fast by default; the
 accurate engines are too slow on this CPU), tracker interpolation (8-tap sinc

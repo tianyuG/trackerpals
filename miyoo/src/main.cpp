@@ -42,6 +42,23 @@ int main(int argc, char** argv) {
     opts.songlengths = "Songlengths.md5";
     tp::engines_init(opts);
 
+    // trackerpals --info FILE [SUBSONG]: print what the Info screen reads from a file.
+    if (argc >= 3 && std::string(argv[1]) == "--info") {
+        tp::Details d;
+        std::string err;
+        if (!tp::read_details(argv[2], argc > 3 ? atoi(argv[3]) : -1, d, err)) {
+            fprintf(stderr, "%s\n", err.c_str());
+            return 1;
+        }
+        printf("title=%s\nartist=%s\nformat=%s\nduration=%.2f\nloop_start=%.2f\nloop_end=%.2f\n", d.title.c_str(),
+               d.author.c_str(), d.format.c_str(), d.duration, d.loop_start, d.loop_end);
+        for (auto& s : d.notes) {
+            printf("[%s]\n", s.heading.c_str());
+            for (auto& l : s.lines) printf("%s\n", l.c_str());
+        }
+        return 0;
+    }
+
     tp::App app(cfg);
     std::string err;
     if (!app.init(err)) {

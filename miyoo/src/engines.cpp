@@ -26,6 +26,7 @@
 extern "C" {
 #include <hvl/types.h>
 #include <hvl/replay.h>
+void hvl_play_irq(struct hvl_tune* ht);  // in replay.c, not in its header
 }
 #include <stsound/StSoundLibrary.h>
 
@@ -70,7 +71,7 @@ std::string trim(const std::string& s) {
 }
 
 // Latin-1 strings from SID and GME headers, turned into UTF-8 for the UI.
-std::string latin1(const char* s) {
+std::string latin1(const char* s, bool trimmed = true) {
     std::string out;
     if (!s) return out;
     for (const unsigned char* p = reinterpret_cast<const unsigned char*>(s); *p; ++p) {
@@ -81,7 +82,7 @@ std::string latin1(const char* s) {
             out += static_cast<char>(0x80 | (*p & 0x3F));
         }
     }
-    return trim(out);
+    return trimmed ? trim(out) : out;
 }
 
 std::string take(const char* s) {  // libopenmpt strings must be freed
@@ -206,6 +207,15 @@ public:
         if (subsong_count > 1 && !sub_name.empty()) title += ": " + sub_name;
         author = take(openmpt_module_get_metadata(mod, "artist"));
         duration = openmpt_module_get_duration_seconds(mod);
+#if OPENMPT_API_VERSION_AT_LEAST(0, 8, 0)
+        int order = openmpt_module_get_restart_order(mod, subsong);
+        int row = openmpt_module_get_restart_row(mod, subsong);
+        double restart = order >= 0 && row >= 0 ? openmpt_module_get_time_at_position(mod, order, row) : -1;
+        if (std::isfinite(duration) && restart >= 0 && restart < duration) {
+            loop_start = restart;
+            loop_end = duration;
+        }
+#endif
         int n = openmpt_module_get_num_channels(mod);
         for (int i = 0; i < n; ++i) {
             std::string name = take(openmpt_module_get_channel_name(mod, i));
@@ -357,6 +367,10 @@ std::unique_ptr<Song> open_gme(const std::string& path, int sub, const EngineOpt
     double secs = gme_seconds(info, opts.default_seconds, &known);
     gme_set_fade(emu, static_cast<int>(secs * 1000));
     s->duration = secs + kFadeSeconds;
+    if (info.loop > 0 && info.intro >= 0) {
+        s->loop_start = info.intro / 1000.0;
+        s->loop_end = (info.intro + info.loop) / 1000.0;
+    }
     s->format = gme_format(emu, path);
     std::string base = info.game.empty() ? stem_of(path) : info.game;
     if (!info.song.empty()) s->title = info.song != base ? base + ": " + info.song : base;
@@ -584,19 +598,48 @@ hvl_tune* hvl_open(const std::string& path, int rate) {
     return hvl_LoadTune(name.data(), static_cast<uint32>(rate), 2);
 }
 
+// Plays the tune's sequence without mixing any sound, to find how long it
+// lasts and where it loops back to. Leaves the tune at its end.
+void hvl_measure(hvl_tune* ht, int subsong, double cap, double& length, double& loop_start) {
+    length = 0;
+    loop_start = -1;
+    if (!hvl_InitSubsong(ht, static_cast<uint32>(subsong))) return;
+    double per_second = 50.0 * std::max<int>(1, ht->ht_SpeedMultiplier);
+    std::vector<long> entered(ht->ht_PositionNr, -1);  // when each position first played
+    if (ht->ht_PosNr < ht->ht_PositionNr) entered[ht->ht_PosNr] = 0;
+    long limit = static_cast<long>(cap * per_second);
+    for (long tick = 1; tick <= limit; ++tick) {
+        hvl_play_irq(ht);
+        if (ht->ht_Tempo == 0 && ht->ht_SongEndReached) {  // "speed 0" stops for good
+            length = tick / per_second;
+            return;
+        }
+        if (ht->ht_StepWaitFrames != 0 || !ht->ht_GetNewPosition) continue;
+        int pos = ht->ht_PosNr;
+        if (pos < 0 || pos >= ht->ht_PositionNr) return;
+        if (ht->ht_SongEndReached) {
+            length = tick / per_second;
+            if (entered[pos] >= 0) loop_start = entered[pos] / per_second;
+            return;
+        }
+        if (entered[pos] < 0) entered[pos] = tick;
+    }
+}
+
 class HvlSong : public Song {
 public:
     HvlSong(hvl_tune* ht, const std::string& path, int sub, const EngineOptions& opts) : ht_(ht), rate_(opts.sample_rate) {
         subsong_count = ht->ht_SubsongNr + 1;
         subsong = sub >= 0 && sub < subsong_count ? sub : 0;
-        hvl_InitSubsong(ht_, static_cast<uint32>(subsong));
         format = upper(extension_of(path));
         title = trim(ht->ht_Name);
         if (title.empty()) title = stem_of(path);
         if (subsong_count > 1) title += " #" + std::to_string(subsong + 1);
         // Songs loop forever; play until the song says it has ended, with a cap.
-        duration = 0;
         cap_ = std::max(opts.default_seconds, 60.0) * 3;
+        hvl_measure(ht_, subsong, cap_, duration, loop_start);
+        if (loop_start >= 0) loop_end = duration;
+        hvl_InitSubsong(ht_, static_cast<uint32>(subsong));
         for (int i = 0; i < ht->ht_Channels; ++i) channel_names.push_back(std::to_string(i + 1));
         frame_.resize(static_cast<size_t>(rate_ / 50) * 2);
     }
@@ -773,12 +816,44 @@ YMMUSIC* ym_open(const std::string& path, int rate, std::string& err) {
     return m;
 }
 
+// ST-Sound keeps the loop frame to itself, so let a second copy of the tune
+// run past its end and see where it lands.
+double ym_loop_start(const std::string& path, int rate) {
+    std::string err;
+    YMMUSIC* m = ym_open(path, rate, err);
+    if (!m) return -1;
+    double found = -1;
+    ymMusicInfo_t info;
+    ymMusicGetInfo(m, &info);
+    ymMusicSetLoopMode(m, 1);
+    ymMusicPlay(m);
+    if (ymMusicIsSeekable(m) && info.musicTimeInMs > 200) {
+        ymMusicSeek(m, info.musicTimeInMs - 100);
+        std::vector<ymsample> frame(static_cast<size_t>(rate / 50));  // one 50 Hz player frame
+        ymu32 last = ymMusicGetPos(m);
+        for (int i = 0; i < 20; ++i) {
+            ymMusicCompute(m, frame.data(), static_cast<ymint>(frame.size()));
+            ymu32 pos = ymMusicGetPos(m);
+            if (pos < last) {  // this frame has played, so the loop starts one before
+                found = pos > 20 ? (pos - 20) / 1000.0 : 0;
+                break;
+            }
+            last = pos;
+        }
+    }
+    ymMusicDestroy(m);
+    return found;
+}
+
 std::unique_ptr<Song> open_ym(const std::string& path, const EngineOptions& opts, std::string& err) {
     YMMUSIC* m = ym_open(path, opts.sample_rate, err);
     if (!m) return nullptr;
     ymMusicSetLoopMode(m, 0);
     ymMusicPlay(m);
-    return std::unique_ptr<Song>(new YmSong(m, path));
+    std::unique_ptr<Song> s(new YmSong(m, path));
+    s->loop_start = ym_loop_start(path, opts.sample_rate);
+    if (s->loop_start >= 0) s->loop_end = s->duration;
+    return s;
 }
 
 bool probe_ym(const std::string& path, Probe& p, std::string& err) {
@@ -835,7 +910,7 @@ std::string id3_text(const uint8_t* p, size_t n) {
     return trim(out);
 }
 
-void read_id3(const std::string& path, std::string& title, std::string& artist) {
+void read_id3(const std::string& path, std::string& title, std::string& artist, std::string* comment = nullptr) {
     std::ifstream f(path, std::ios::binary);
     if (!f) return;
     uint8_t h[10];
@@ -853,15 +928,28 @@ void read_id3(const std::string& path, std::string& title, std::string& artist) 
             if (pos + 10 + len > tag.size()) break;
             if (id == "TIT2" && title.empty()) title = id3_text(&tag[pos + 10], len);
             if (id == "TPE1" && artist.empty()) artist = id3_text(&tag[pos + 10], len);
+            if (comment && comment->empty() && id == "COMM" && len > 5) {
+                // encoding, language (3), description, terminator, then the text
+                const uint8_t* d = &tag[pos + 10];
+                size_t wide = d[0] == 1 || d[0] == 2 ? 2 : 1, i = 4;
+                while (i + wide <= len && (d[i] || (wide == 2 && d[i + 1]))) i += wide;
+                i += wide;
+                if (i < len) {
+                    std::vector<uint8_t> text(d + i, d + len);
+                    text.insert(text.begin(), d[0]);
+                    *comment = id3_text(text.data(), text.size());
+                }
+            }
             pos += 10 + len;
         }
     }
-    if (!title.empty()) return;
+    if (!title.empty() && !(comment && comment->empty())) return;
     f.clear();
     f.seekg(-128, std::ios::end);
     char v1[128];
     if (f.read(v1, 128) && v1[0] == 'T' && v1[1] == 'A' && v1[2] == 'G') {
-        title = latin1(std::string(v1 + 3, 30).c_str());
+        if (title.empty()) title = latin1(std::string(v1 + 3, 30).c_str());
+        if (comment && comment->empty()) *comment = latin1(std::string(v1 + 97, 30).c_str());
         if (artist.empty()) artist = latin1(std::string(v1 + 33, 30).c_str());
     }
 }
@@ -1062,6 +1150,144 @@ bool probe(const std::string& path, Probe& out, std::string& err) {
             err = "unsupported format";
             return false;
     }
+}
+
+// ---- the Info screen ---------------------------------------------------
+
+namespace {
+
+// Splits into lines, drops control characters and trailing spaces, trims blank
+// lines at both ends and shortens long runs of them (unused samples). Leading spaces stay: people drew with them.
+std::vector<std::string> note_lines(const std::string& text) {
+    std::vector<std::string> out(1);
+    for (size_t i = 0; i < text.size(); ++i) {
+        unsigned char c = static_cast<unsigned char>(text[i]);
+        if (c == '\r' || c == '\n') {
+            if (c == '\r' && i + 1 < text.size() && text[i + 1] == '\n') ++i;
+            out.emplace_back();
+        } else if (c == '\t') {
+            out.back() += "    ";
+        } else {
+            out.back() += c < 32 || c == 127 ? ' ' : text[i];
+        }
+    }
+    for (auto& l : out) l.erase(l.find_last_not_of(' ') + 1);
+    std::vector<std::string> kept;
+    int blank = 0;
+    for (auto& l : out) {
+        blank = l.empty() ? blank + 1 : 0;
+        if (blank > 2 || (l.empty() && kept.empty())) continue;
+        kept.push_back(std::move(l));
+    }
+    while (!kept.empty() && kept.back().empty()) kept.pop_back();
+    return kept;
+}
+
+void add_note(Details& d, const std::string& heading, const std::string& text) {
+    auto lines = note_lines(text);
+    if (!lines.empty()) d.notes.push_back({heading, std::move(lines)});
+}
+
+}  // namespace
+
+bool read_details(const std::string& path, int subsong, Details& d, std::string& err) {
+    d = Details();
+    d.family = family_of(path);
+    {
+        std::unique_ptr<Song> song = open_song(path, subsong, err);
+        if (!song) return false;
+        d.title = song->title;
+        d.author = song->author;
+        d.format = song->format;
+        d.subsong = song->subsong;
+        d.subsong_count = song->subsong_count;
+        d.channels = static_cast<int>(song->channel_names.size());
+        d.duration = song->duration;
+        d.loop_start = song->loop_start;
+        d.loop_end = song->loop_end;
+    }
+    switch (d.family) {
+        case Family::Openmpt: {
+            openmpt_module* mod = open_module(path, err);
+            if (!mod) return false;
+            auto meta = [mod](const char* key) { return take(openmpt_module_get_metadata(mod, key)); };
+            auto raw = [](const char* text) {  // take(), but keeping the spaces artists lined things up with
+                std::string out = text ? text : "";
+                openmpt_free_string(text);
+                return out;
+            };
+            std::string name = meta("type_long");
+            if (!name.empty()) d.format = name;
+            d.made_with = meta("tracker");
+            d.saved = meta("date").substr(0, 10);
+            add_note(d, "Song message", raw(openmpt_module_get_metadata(mod, "message_raw")));
+            std::string names;
+            for (int i = 0; i < openmpt_module_get_num_instruments(mod); ++i)
+                names += raw(openmpt_module_get_instrument_name(mod, i)) + "\n";
+            add_note(d, "Instrument names", names);
+            names.clear();
+            for (int i = 0; i < openmpt_module_get_num_samples(mod); ++i)
+                names += raw(openmpt_module_get_sample_name(mod, i)) + "\n";
+            add_note(d, "Sample names", names);
+            openmpt_module_destroy(mod);
+            break;
+        }
+        case Family::Gme: {
+            Music_Emu* emu = nullptr;
+            if (gme_open_file(path.c_str(), &emu, gme_info_only)) break;
+            gme_info_t* i = nullptr;
+            if (!gme_track_info(emu, &i, d.subsong) && i) {
+                d.system = latin1(i->system);
+                d.copyright = latin1(i->copyright);
+                add_note(d, "Comment", latin1(i->comment, false));
+                add_note(d, "Ripped by", latin1(i->dumper));
+                gme_free_info(i);
+            }
+            gme_delete(emu);
+            break;
+        }
+        case Family::Sid: {
+            SidTune tune(path.c_str());
+            if (!tune.getStatus()) break;
+            const SidTuneInfo* info = tune.getInfo();
+            if (info->numberOfInfoStrings() > 2) d.copyright = latin1(info->infoString(2));
+            std::string text;
+            for (unsigned i = 0; i < info->numberOfCommentStrings(); ++i) text += latin1(info->commentString(i), false) + "\n";
+            add_note(d, "Comment", text);
+            break;
+        }
+        case Family::Hvl: {
+            hvl_tune* ht = hvl_open(path, g_opts.sample_rate);
+            if (!ht) break;
+            std::string names;
+            for (int i = 1; i <= ht->ht_InstrumentNr; ++i) {
+                ht->ht_Instruments[i].ins_Name[127] = 0;
+                names += latin1(ht->ht_Instruments[i].ins_Name, false) + "\n";
+            }
+            add_note(d, "Instrument names", names);
+            hvl_FreeTune(ht);
+            break;
+        }
+        case Family::Ym: {
+            YMMUSIC* m = ym_open(path, g_opts.sample_rate, err);
+            if (!m) break;
+            ymMusicInfo_t info;
+            ymMusicGetInfo(m, &info);
+            d.made_with = latin1(info.pSongPlayer);
+            add_note(d, "Comment", latin1(info.pSongComment, false));
+            ymMusicDestroy(m);
+            break;
+        }
+        case Family::Mp3: {
+            std::string title, artist, comment;
+            read_id3(path, title, artist, &comment);
+            add_note(d, "Comment", comment);
+            break;
+        }
+        default: break;
+    }
+    err.clear();
+    return true;
 }
 
 const std::vector<std::string>& variants_of(Family f) {

@@ -8,6 +8,7 @@ flashing.
 
 ![Browser](docs/screenshots/brick-pro-browser.png)
 ![Now Playing](docs/screenshots/brick-pro-now-playing.png)
+![Info](docs/screenshots/brick-pro-info.png)
 
 ## Install
 

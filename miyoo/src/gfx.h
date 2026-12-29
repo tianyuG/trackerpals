@@ -73,18 +73,21 @@ public:
     // Monospace text from a glyph atlas (fast for pattern data). ASCII only.
     int mono(int x, int y, const std::string& s, int size, Color c, Align a = Align::Left);
     int mono_width(int size) const;
+    // Monospace text in any script, through the text cache: for artists' notes.
+    void mono_text(int x, int y, const std::string& s, int size, Color c);
+    int mono_columns(int size, int w);  // how many characters fit in a width
 
     // The screen backlight, for screen-off while music plays.
     void set_backlight(bool on);
 
 private:
-    TTF_Font* font(int size, bool bold);
+    TTF_Font* font(int size, int face);  // 0 regular, 1 bold, 2 monospace
     // Layout units to screen pixels, and back (rounded up).
     int px(double v) const { return static_cast<int>(std::floor(v * scale_)); }
     int units(int pixels) const { return static_cast<int>(std::ceil(pixels / scale_)); }
     int font_px(int size) const { return static_cast<int>(size * scale_ + 0.5); }
     void fill_px(int x, int y, int w, int h, Color c);
-    SDL_Surface* rendered(const std::string& s, int size, Color c, bool bold);
+    SDL_Surface* rendered(const std::string& s, int size, Color c, int face);
     struct Atlas {
         SDL_Surface* glyphs = nullptr;  // 95 printable ASCII chars in a row
         int w = 0, h = 0;
@@ -102,7 +105,7 @@ private:
     int backlight_level_ = 128;  // of 255; read from the device before it is turned off
     SDL_Surface* screen_ = nullptr;
     std::string font_dir_;
-    std::map<std::pair<int, bool>, TTF_Font*> fonts_;
+    std::map<std::pair<int, int>, TTF_Font*> fonts_;
     std::map<int, TTF_Font*> mono_fonts_;
     std::map<std::tuple<int, Uint8, Uint8, Uint8>, Atlas> atlases_;
     std::map<int, int> mono_w_;

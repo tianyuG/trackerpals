@@ -62,6 +62,10 @@ public:
     int subsong = 0;
     int subsong_count = 1;
     double duration = 0;
+    // Where the music goes back to when it loops, and where it jumps from, in
+    // seconds. -1 when the format or file doesn't say; a start of 0 means the
+    // whole tune repeats.
+    double loop_start = -1, loop_end = -1;
     std::vector<std::string> channel_names;
 };
 
@@ -80,6 +84,22 @@ std::string label_for(const std::string& path);
 std::unique_ptr<Song> open_song(const std::string& path, int subsong, std::string& err);
 std::unique_ptr<Song> open_song(const std::string& path, int subsong, const EngineOptions& opts, std::string& err);
 bool probe(const std::string& path, Probe& out, std::string& err);
+
+// What the Info screen shows about a file, beyond what the database holds.
+struct NoteSection {
+    std::string heading;             // "Song message", "Sample names", ...
+    std::vector<std::string> lines;  // UTF-8, as the artist laid them out
+};
+
+struct Details {
+    std::string title, author, format;
+    std::string made_with, saved, copyright, system;  // empty when unknown
+    int subsong = 0, subsong_count = 1, channels = 0;
+    double duration = 0, loop_start = -1, loop_end = -1;
+    Family family = Family::None;
+    std::vector<NoteSection> notes;
+};
+bool read_details(const std::string& path, int subsong, Details& out, std::string& err);
 
 // The quality settings the benchmark compares, per family.
 const std::vector<std::string>& variants_of(Family f);

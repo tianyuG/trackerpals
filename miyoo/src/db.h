@@ -49,6 +49,12 @@ struct Described {
     double duration = 0;
 };
 
+struct FileFacts {
+    long size = 0;
+    double mtime = 0;     // the file's own date
+    double added_at = 0;  // when TrackerPals first indexed it; 0 = before that was recorded
+};
+
 struct LibraryCounts {
     long tracks = 0;    // in the main database
     long missing = 0;   // of those, with no file on the card
@@ -89,6 +95,7 @@ public:
     int default_subsong(long track_id);
     bool resolve(long subsong_id, std::string& path, int& subsong);  // a playable path right now
     bool describe(long subsong_id, Described& out);
+    bool file_facts(const std::string& path, FileFacts& out);
     std::map<std::string, FileStats> folder_stats(const std::string& folder);
 
     // missing files, the archive database, exports

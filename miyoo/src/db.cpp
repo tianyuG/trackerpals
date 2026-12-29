@@ -105,17 +105,23 @@ std::string like_prefix(const std::string& prefix) {
 bool exists(const std::string& path) { return vfs_exists(path); }
 
 // Columns added after the Pi build's schema. Older databases get them here.
-void migrate(sqlite3* db) {
-    bool has_missing = false;
+void add_column(sqlite3* db, const std::string& table, const std::string& column, const std::string& type) {
+    bool found = false;
     sqlite3_stmt* s = nullptr;
-    sqlite3_prepare_v2(db, "PRAGMA table_info(locations)", -1, &s, nullptr);
+    sqlite3_prepare_v2(db, ("PRAGMA table_info(" + table + ")").c_str(), -1, &s, nullptr);
     while (s && sqlite3_step(s) == SQLITE_ROW) {
         const unsigned char* name = sqlite3_column_text(s, 1);
-        if (name && std::string(reinterpret_cast<const char*>(name)) == "missing") has_missing = true;
+        if (name && column == reinterpret_cast<const char*>(name)) found = true;
     }
     sqlite3_finalize(s);
-    if (!has_missing)
-        sqlite3_exec(db, "ALTER TABLE locations ADD COLUMN missing INTEGER NOT NULL DEFAULT 0", nullptr, nullptr, nullptr);
+    if (!found)
+        sqlite3_exec(db, ("ALTER TABLE " + table + " ADD COLUMN " + column + " " + type).c_str(), nullptr, nullptr, nullptr);
+}
+
+void migrate(sqlite3* db) {
+    add_column(db, "locations", "missing", "INTEGER NOT NULL DEFAULT 0");
+    // Stays NULL for tracks indexed before this column existed.
+    add_column(db, "tracks", "added_at", "REAL");
 }
 
 }  // namespace
@@ -213,9 +219,9 @@ long Database::upsert_file(const std::string& path, const std::string& root, lon
         s.bind(1, probe.format).bind(2, probe.title).bind(3, probe.author).bind(4, probe.channels)
             .bind(5, count).bind(6, probe.default_subsong).bind(7, track_id).run();
     } else {
-        Stmt s(db_, "INSERT INTO tracks(content_hash, format, title, author, channels, subsong_count, default_subsong) VALUES (?,?,?,?,?,?,?)");
+        Stmt s(db_, "INSERT INTO tracks(content_hash, format, title, author, channels, subsong_count, default_subsong, added_at) VALUES (?,?,?,?,?,?,?,?)");
         s.bind(1, content_hash).bind(2, probe.format).bind(3, probe.title).bind(4, probe.author)
-            .bind(5, probe.channels).bind(6, count).bind(7, probe.default_subsong).run();
+            .bind(5, probe.channels).bind(6, count).bind(7, probe.default_subsong).bind(8, now_seconds()).run();
         track_id = static_cast<long>(sqlite3_last_insert_rowid(db_));
         restore = true;
     }
@@ -385,6 +391,17 @@ bool Database::describe(long subsong_id, Described& out) {
     return true;
 }
 
+bool Database::file_facts(const std::string& path, FileFacts& out) {
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+    Stmt s(db_, "SELECT l.size, l.mtime, t.added_at FROM locations l JOIN tracks t ON t.id = l.track_id WHERE l.path = ?");
+    s.bind(1, path);
+    if (!s.step()) return false;
+    out.size = s.i64(0);
+    out.mtime = s.dbl(1);
+    out.added_at = s.null(2) ? 0 : s.dbl(2);
+    return true;
+}
+
 std::map<std::string, FileStats> Database::folder_stats(const std::string& folder) {
     std::lock_guard<std::recursive_mutex> lock(mu_);
     Stmt s(db_, "SELECT l.path, MAX(p.played_at), MAX(s.rating), t.subsong_count FROM locations l "
@@ -473,8 +490,8 @@ int Database::archive_missing(int* kept) {
     if (ids.empty()) return 0;
     exec("BEGIN");
     for (long id : ids) {
-        Stmt t(db_, "INSERT INTO archive.tracks(content_hash, format, title, author, channels, subsong_count, default_subsong) "
-                    "SELECT content_hash, format, title, author, channels, subsong_count, default_subsong FROM main.tracks WHERE id = ? "
+        Stmt t(db_, "INSERT INTO archive.tracks(content_hash, format, title, author, channels, subsong_count, default_subsong, added_at) "
+                    "SELECT content_hash, format, title, author, channels, subsong_count, default_subsong, added_at FROM main.tracks WHERE id = ? "
                     "ON CONFLICT(content_hash) DO NOTHING");
         t.bind(1, id).run();
         long aid = 0;
@@ -535,6 +552,11 @@ void Database::restore_from_archive(const std::string& content_hash, long track_
     }
     if (!aid) return;
     copy_track(aid, track_id, "archive", "main");
+    {
+        // It was first added back then, not now.
+        Stmt u(db_, "UPDATE main.tracks SET added_at = (SELECT added_at FROM archive.tracks WHERE id = ?) WHERE id = ?");
+        u.bind(1, aid).bind(2, track_id).run();
+    }
     Stmt d(db_, "DELETE FROM archive.tracks WHERE id = ?");
     d.bind(1, aid).run();
 }
