@@ -3,9 +3,9 @@ name: handheld
 on:
   push:
     branches: [main]
-    paths: ["miyoo/**", ".github/workflows/handheld.yml"]
+    paths: ["handheld/**", ".github/workflows/handheld.yml"]
   pull_request:
-    paths: ["miyoo/**", ".github/workflows/handheld.yml"]
+    paths: ["handheld/**", ".github/workflows/handheld.yml"]
   workflow_dispatch:
 
 jobs:
@@ -17,12 +17,12 @@ jobs:
       - name: Build the desktop version
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libsdl1.2-dev libsdl-ttf2.0-dev \
+          sudo apt-get install -y --no-install-recommends libsdl2-dev libsdl2-ttf-dev \
             libsqlite3-dev libopenmpt-dev libgme-dev libsidplayfp-dev pkg-config
-          make -C miyoo desktop
+          make -C handheld desktop
 
       - name: Check notes and loop points
-        run: python3 miyoo/tests/test_info.py
+        run: python3 handheld/tests/test_info.py
 
   brick-pro:
     runs-on: ubuntu-24.04
@@ -39,15 +39,15 @@ jobs:
       - name: Cache the playback libraries
         uses: actions/cache@v4
         with:
-          path: miyoo/build/trimui/deps
-          key: trimui-deps-${{ hashFiles('miyoo/deps/**') }}
+          path: handheld/build/trimui/deps
+          key: trimui-deps-${{ hashFiles('handheld/deps/**') }}
 
       - name: Build
         run: |
           export PATH=/tmp/zig/bin:$PATH
-          make -C miyoo trimui
+          make -C handheld trimui
 
       - uses: actions/upload-artifact@v4
         with:
           name: TrackerPals-BrickPro
-          path: miyoo/build/trimui/Apps
+          path: handheld/build/trimui/Apps

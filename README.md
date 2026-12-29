@@ -13,7 +13,7 @@ by handing each one to the library that knows its format.
 Run `python -m trackerpals formats` to see the exact list on your machine.
 
 A native version for the **TrimUI Brick Pro** handheld, with its own D-pad
-interface, is in [its own folder](miyoo/README.md).
+interface, is in [handheld/](handheld/README.md).
 
 | Library | Now Playing |
 | --- | --- |
