@@ -3,6 +3,8 @@
 
 #include <sys/stat.h>
 
+#include <strings.h>
+
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -11,6 +13,15 @@ namespace tp {
 
 namespace {
 
+#ifdef TP_SDL2
+const char* const kMusicHint = "Put music in the Music folder on the SD card";
+const std::vector<std::string> kSidNames = {"reSIDfp (most accurate, heaviest)", "reSIDfp fast", "reSID", "reSID fast (lightest)"};
+#else
+const char* const kMusicHint = "Put music in /mnt/SDCARD/Media/Music";
+const std::vector<std::string> kSidNames = {"reSIDfp (too slow here)", "reSIDfp fast (too slow here)", "reSID (borderline)",
+                                            "reSID fast (recommended)"};
+#endif
+const int kScreenH = 480;
 const int kHeaderH = 34;
 const int kHintsH = 24;
 const int kMiniH = 38;
@@ -128,7 +139,7 @@ public:
     void on_show() override { refresh(); }
 
     int rows() const {
-        int h = 480 - kHeaderH - kHintsH - (app.player().has_current() ? kMiniH : 0);
+        int h = kScreenH - kHeaderH - kHintsH - (app.player().has_current() ? kMiniH : 0);
         return h / kRowH;
     }
 
@@ -427,7 +438,12 @@ public:
             g.text(right - w / 2, y + 10, pill, 14, theme::TEXT, Align::Center);
             right -= w + 8;
         }
-        std::string name = it.kind == ItemKind::Subsong ? it.name : it.name;
+        std::string name = it.name;
+        if (it.kind == ItemKind::File) {  // the chip already shows the extension
+            size_t dot = name.rfind('.');
+            // Compared with the label, so Amiga-style names ("mod.title") stay whole.
+            if (dot != std::string::npos && dot > 0 && strcasecmp(name.c_str() + dot + 1, it.label.c_str()) == 0) name.erase(dot);
+        }
         g.text_fit(x, y + 8, right - x, name, 18, sel ? theme::TEXT : Color{200, 205, 216}, sel ? t - scroll_t0(t) : -1);
     }
 
@@ -453,7 +469,7 @@ public:
         if (n == 0) {
             draw_empty(g, y0, folder_.empty() ? "No music folder found" : "Nothing playable here");
             if (folder_.empty())
-                g.text(g.w() / 2, y0 + 90, "Put music in /mnt/SDCARD/Media/Music", 15, theme::TEXT_DIM, Align::Center);
+                g.text(g.w() / 2, y0 + 90, kMusicHint, 15, theme::TEXT_DIM, Align::Center);
         }
         for (int i = list_.top, row = 0; i < n && row < r; ++i, ++row) {
             int y = y0 + row * kRowH;
@@ -461,7 +477,7 @@ public:
             draw_row(g, items_[i], y, i == list_.sel, t);
         }
         list_.draw_scrollbar(g, y0, r * kRowH, n, r);
-        if (app.player().has_current()) app.draw_mini_player(g, 480 - kHintsH - kMiniH, t);
+        if (app.player().has_current()) app.draw_mini_player(g, kScreenH - kHintsH - kMiniH, t);
     }
 
     std::string hints() override {
@@ -613,11 +629,11 @@ public:
 
         // channel lanes
         int footer_h = 34;
-        int lanes_h = 480 - kHintsH - footer_h - y;
+        int lanes_h = kScreenH - kHintsH - footer_h - y;
         draw_lanes(g, 0, y, g.w(), lanes_h, song, has ? &snap : nullptr);
 
         // progress
-        int fy = 480 - kHintsH - footer_h;
+        int fy = kScreenH - kHintsH - footer_h;
         g.fill(0, fy, g.w(), footer_h, theme::PANEL);
         double pos = has ? snap.position : 0;
         int bx = 80, bw = g.w() - 160, by = fy + 13;
@@ -733,7 +749,7 @@ class TuneListScreen : public Screen {
 public:
     using Screen::Screen;
 
-    int rows() const { return (480 - kHeaderH - kHintsH) / kRowH; }
+    int rows() const { return (kScreenH - kHeaderH - kHintsH) / kRowH; }
 
     void draw_tunes(Gfx& g, const std::vector<long>& ids, int marker, double t) {
         int n = static_cast<int>(ids.size());
@@ -894,7 +910,7 @@ public:
     PlaylistsScreen(App& app, std::function<void(long)> on_pick)
         : Screen(app), on_pick_(std::move(on_pick)) {}
 
-    int rows() const { return (480 - kHeaderH - kHintsH) / kRowH; }
+    int rows() const { return (kScreenH - kHeaderH - kHintsH) / kRowH; }
     void on_show() override { lists_ = app.db().playlists(); }
     int count() const { return static_cast<int>(lists_.size()) + (on_pick_ ? 1 : 0); }
 
@@ -977,7 +993,7 @@ public:
 
     std::vector<Option> options() const {
         return {
-            {"SID engine", "sid_engine", {"reSIDfp (too slow here)", "reSIDfp fast (too slow here)", "reSID (borderline)", "reSID fast (recommended)"}, {0, 1, 2, 3}, 3},
+            {"SID engine", "sid_engine", kSidNames, {0, 1, 2, 3}, 3},
             {"Tracker interpolation", "mpt_taps", {"8-tap sinc (best)", "Cubic", "Linear", "None"}, {8, 4, 2, 1}, 8},
             {"Screen off while playing", "screen_off_min", {"Never", "After 1 minute", "After 2 minutes", "After 5 minutes", "After 10 minutes"}, {0, 1, 2, 5, 10}, 2},
             {"Tunes that never end play for", "default_seconds", {"2 minutes", "3 minutes", "5 minutes", "10 minutes"}, {120, 180, 300, 600}, 180},
@@ -1021,7 +1037,13 @@ public:
             g.text(20, y + 26, "\xe2\x97\x82  " + name + "  \xe2\x96\xb8", 18, sel ? theme::ACCENT : theme::TEXT);
             y += h + 4;
         }
-        g.text(20, 480 - kHintsH - 26, "Engine changes apply from the next tune.", 14, theme::TEXT_DIM);
+#ifdef TP_SDL2
+        // How hard the current tune is on the CPU, for choosing an engine.
+        const AudioStats& st = app.player().output().stats;
+        g.text(20, kScreenH - kHintsH - 48, "Audio load " + std::to_string(st.load_pct) + "% of the time available, peak " +
+               std::to_string(st.peak_load_pct) + "%, late buffers " + std::to_string(st.late), 14, theme::TEXT_DIM);
+#endif
+        g.text(20, kScreenH - kHintsH - 26, "Engine changes apply from the next tune.", 14, theme::TEXT_DIM);
     }
 
     std::string hints() override { return "\xe2\x86\x90\xe2\x86\x92 Change   A Choose   B Back"; }
@@ -1092,7 +1114,7 @@ public:
             g.text(20, y + 29, acts[i].detail, 14, theme::TEXT_DIM);
             y += 56;
         }
-        g.text(20, 480 - kHintsH - 26, "Exports go to TrackerPals/data/exports on the SD card.", 14, theme::TEXT_DIM);
+        g.text(20, kScreenH - kHintsH - 26, "Exports go to TrackerPals/data/exports on the SD card.", 14, theme::TEXT_DIM);
     }
 
     std::string hints() override { return "A Choose   B Back"; }

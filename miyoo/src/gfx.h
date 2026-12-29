@@ -1,9 +1,22 @@
-// Drawing for the Miyoo UI: SDL 1.2 surfaces, SDL_ttf text with a cache, a
-// monospace glyph atlas for pattern data, and a few shapes.
+// Drawing for the handheld UI: SDL surfaces, SDL_ttf text with a cache, a
+// monospace glyph atlas for pattern data, and a few shapes. SDL 1.2 on the
+// Miyoo, SDL2 (TP_SDL2) on the TrimUI Brick Pro.
+//
+// Every coordinate and font size here is in a 640x480 layout. On a bigger
+// screen the shapes and fonts are drawn at the panel's own resolution, so
+// text stays sharp.
 #pragma once
 
+#ifdef TP_SDL2
+#include <SDL2/SDL.h>
+#include <SDL2/SDL_ttf.h>
+using SDLKey = SDL_Keycode;
+#else
 #include <SDL/SDL.h>
 #include <SDL/SDL_ttf.h>
+#endif
+
+#include <cmath>
 
 #include <list>
 #include <map>
@@ -24,6 +37,9 @@ const Color GOOD{96, 206, 140}, DANGER{232, 96, 96}, STAR{255, 200, 64}, STAR_OF
 const Color METER{64, 156, 255}, METER_HOT{255, 120, 80}, CURRENT_ROW{52, 44, 28}, SELECTED{44, 56, 86};
 Color chip_color(const std::string& label);
 }  // namespace theme
+
+// Brick Pro: sets the brightness (1-255) and forgets the crash-recovery file.
+void restore_backlight(int level);
 
 enum class Align { Left, Center, Right };
 
@@ -63,6 +79,11 @@ public:
 
 private:
     TTF_Font* font(int size, bool bold);
+    // Layout units to screen pixels, and back (rounded up).
+    int px(double v) const { return static_cast<int>(std::floor(v * scale_)); }
+    int units(int pixels) const { return static_cast<int>(std::ceil(pixels / scale_)); }
+    int font_px(int size) const { return static_cast<int>(size * scale_ + 0.5); }
+    void fill_px(int x, int y, int w, int h, Color c);
     SDL_Surface* rendered(const std::string& s, int size, Color c, bool bold);
     struct Atlas {
         SDL_Surface* glyphs = nullptr;  // 95 printable ASCII chars in a row
@@ -70,7 +91,15 @@ private:
     };
     Atlas& atlas(int size, Color c);
 
+#ifdef TP_SDL2
+    SDL_Window* window_ = nullptr;
+    SDL_Renderer* renderer_ = nullptr;
+    SDL_Texture* texture_ = nullptr;
+#else
     SDL_Surface* video_ = nullptr;
+#endif
+    double scale_ = 1.0;
+    int backlight_level_ = 128;  // of 255; read from the device before it is turned off
     SDL_Surface* screen_ = nullptr;
     std::string font_dir_;
     std::map<std::pair<int, bool>, TTF_Font*> fonts_;

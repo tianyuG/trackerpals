@@ -1,4 +1,4 @@
-// TrackerPals for the Miyoo Mini Plus (Onion).
+// TrackerPals for the Miyoo Mini Plus (Onion) and the TrimUI Brick Pro.
 //
 //   trackerpals [music folder ...]
 //
@@ -18,6 +18,12 @@
 #include "ui.h"
 
 int main(int argc, char** argv) {
+#ifdef TP_TRIMUI
+    if (argc == 3 && std::string(argv[1]) == "--backlight") {
+        tp::restore_backlight(atoi(argv[2]));
+        return 0;
+    }
+#endif
     tp::AppConfig cfg;
     for (int i = 1; i < argc; ++i) cfg.roots.push_back(argv[i]);
     if (cfg.roots.empty()) cfg.roots = {"/mnt/SDCARD/Media/Music", "/mnt/SDCARD/Music"};

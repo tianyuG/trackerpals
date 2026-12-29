@@ -4,6 +4,9 @@ tones with invented names, plus the sample songs that ship with the
 HivelyTracker and ST-Sound sources if the dependency build fetched them.
 
     python miyoo/tools/screenshots.py
+
+TP_BIN and TP_OUT pick another build and folder, for example the Brick Pro's
+1024x768 layout: TP_BIN=miyoo/build/trackerpals-sdl2 TP_OUT=/tmp/shots.
 """
 
 from __future__ import annotations
@@ -63,9 +66,9 @@ def demo_mod(path: Path, title: str, seed: int) -> Path:
 
 
 
-BIN = MIYOO / "build" / "trackerpals-desktop"
+BIN = Path(os.environ.get("TP_BIN", MIYOO / "build" / "trackerpals-desktop"))
 FONTS = MIYOO / "app" / "TrackerPals" / "fonts"
-OUT = MIYOO / "docs" / "screenshots"
+OUT = Path(os.environ.get("TP_OUT", MIYOO / "docs" / "screenshots"))
 
 
 def build_library(music: Path) -> None:
