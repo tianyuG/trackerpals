@@ -1,0 +1,53 @@
+name: handheld
+
+on:
+  push:
+    branches: [main]
+    paths: ["handheld/**", ".github/workflows/handheld.yml"]
+  pull_request:
+    paths: ["handheld/**", ".github/workflows/handheld.yml"]
+  workflow_dispatch:
+
+jobs:
+  desktop:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the desktop version
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libsdl2-dev libsdl2-ttf-dev \
+            libsqlite3-dev libopenmpt-dev libgme-dev libsidplayfp-dev pkg-config
+          make -C handheld desktop
+
+      - name: Check notes and loop points
+        run: python3 handheld/tests/test_info.py
+
+  brick-pro:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends binutils-aarch64-linux-gnu
+          python3 -m venv /tmp/zig
+          /tmp/zig/bin/pip install ziglang==0.14.1
+
+      - name: Cache the playback libraries
+        uses: actions/cache@v4
+        with:
+          path: handheld/build/trimui/deps
+          key: trimui-deps-${{ hashFiles('handheld/deps/**') }}
+
+      - name: Build
+        run: |
+          export PATH=/tmp/zig/bin:$PATH
+          make -C handheld trimui
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TrackerPals-BrickPro
+          path: handheld/build/trimui/Apps

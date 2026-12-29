@@ -1,6 +1,0 @@
-{
-  "label": "TrackerPals Bench",
-  "icon": "icon.png",
-  "launch": "launch.sh",
-  "description": "Tracker music speed and hardware test"
-}

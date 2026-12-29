@@ -1,0 +1,205 @@
+# TrackerPals on the TrimUI Brick Pro (stock firmware)
+
+The native C++ handheld player, drawn at the Brick Pro's full 1024x768: a
+D-pad file browser, Now Playing with pattern view and channel meters, ratings,
+play history, a queue, playlists and random play. It runs as an app on the
+stock firmware, so nothing needs flashing, and uses the same database layout
+as the Raspberry Pi version.
+
+![Browser](docs/screenshots/browser-folders.png)
+![Now Playing](docs/screenshots/now-playing-mod.png)
+![Info](docs/screenshots/info.png)
+
+## Formats
+
+| Engine | Formats |
+|---|---|
+| libopenmpt 0.8 | MOD, XM, IT, S3M, MPTM, MTM, MED, OKT, 669, FAR, DBM, AMF, PTM, STM, ULT, DMF and the other libopenmpt formats |
+| Game_Music_Emu 0.6.4 | NSF/NSFE, SPC, GBS, VGM/VGZ, GYM, HES, KSS, SAP, AY |
+| libsidplayfp 2.16 | SID, PSID, RSID (each subsong is its own entry) |
+| HivelyTracker replayer | AHX, HVL |
+| ST-Sound | YM (YM2 to YM6) |
+| dr_mp3 | MP3 (hidden until the Show setting allows it) |
+
+Zip files open like folders: the browser lists what's inside, and the
+database keeps each file in a zip as its own entry (for example
+`.../collection.zip/Purple Motion/fishy.mod`). A tune is extracted to `/tmp`
+when it plays.
+
+VTX and AdLib formats (through AdPlug) are planned. Amiga custom formats
+that need UADE and MSX-native formats are not.
+
+## Install
+
+1. Turn the Brick Pro off and put its SD card in your computer.
+2. Unzip `TrackerPals-BrickPro.zip` and copy `Apps/TrackerPals` into the
+   card's `Apps` folder, so you have `Apps/TrackerPals/launch.sh`.
+3. Put music in a `Music` folder at the top of the card. Subfolders and zips
+   are fine. `Media/Music` is read too.
+4. Optional: copy `Songlengths.md5` from the HVSC `DOCUMENTS` folder into
+   `Apps/TrackerPals`, so SID tunes stop at their real length. Copy the C64
+   ROMs into `Apps/TrackerPals/roms/` for the few RSID tunes that need them.
+5. Put the card back, turn the Brick Pro on and open **Apps → TrackerPals**.
+
+The first start indexes the library in the background (the header says how
+far it has got); you can browse and play while it runs.
+
+To update, copy the new `Apps/TrackerPals` over the old one. Keep its `data`
+folder: it holds the database, settings and log. Delete it to start over.
+
+If it doesn't start or misbehaves, `Apps/TrackerPals/data/log.txt` says what
+happened.
+
+## Buttons
+
+Everywhere: **Menu** asks to quit, Up / Down move, L1 / R1 page through lists.
+The left stick works like the D-pad. **Clicking either stick** turns the
+screen off while the music keeps playing; any button wakes it. **Power**
+belongs to the firmware and probably puts the whole device to sleep, which
+stops the music.
+The bottom line always lists what the buttons do on the current screen.
+
+**Browser**
+
+| Button | Does |
+|---|---|
+| A | Open the folder, or play the tune |
+| B / Left | Go up a folder (Left also folds subsongs away) |
+| Right | Show a file's subsongs |
+| X | Tick tunes for the queue or a playlist; Y then opens the actions |
+| Y | Menu: sort, show, random play from this folder, queue, playlists, library and database, settings |
+| Select | Change the sort: A-Z, Z-A, recently played, least played |
+| L2 | Change what's shown: trackers and chip only (the default), MP3 only, or all |
+| R2 | Info about the highlighted tune, and the artist's notes |
+| Start | Go to Now Playing |
+
+**Now Playing**
+
+| Button | Does |
+|---|---|
+| A | Pause or resume |
+| Up / Down | Rate the tune, 1 to 5 stars (the menu clears it) |
+| Left / Right | Seek 10 s back or forward (SID tunes can only go back to the start) |
+| L1 / R1 | Previous or next tune in the queue |
+| L2 / R2 | Previous or next subsong |
+| Select | Next page of channels, for modules with more than fit |
+| X | Queue |
+| Y | Menu: info, artist notes, add to a playlist, clear the rating, stop random play, stop |
+| B / Start | Back to the browser |
+
+A green bracket around the progress bar marks the part that repeats, when the
+tune loops back to somewhere other than its start.
+
+**Info** (R2 in the browser, Y in Now Playing) has two pages; Left and Right
+switch between them:
+
+- **Info:** title, artist, format, the program it was made with, length, where
+  it loops, file size, file date, date added, last played (and the plays before
+  that), rating and folder. Date added is when TrackerPals first indexed the
+  tune. Tunes indexed before this screen existed have no recorded date, and it
+  says so.
+- **Artist notes:** the text the artist left in the file, in its own layout.
+
+![Artist notes](docs/screenshots/info-notes.png)
+
+| Format | Artist notes | Loop point |
+|---|---|---|
+| MOD, XM, IT, S3M and other modules | Song message, instrument names, sample names | Yes |
+| AHX, HVL | Instrument names | Yes |
+| YM | Comment | Yes |
+| VGM, VGZ, GYM, some SPC | Comment, ripper | When the file states it |
+| NSF, GBS, HES, KSS, SAP, AY | Comment and ripper, when present | Rarely stated |
+| SID | Comment, when present | No, the format has no place for it |
+| MP3 | ID3 comment | No |
+
+**Settings** (Y in the browser): the SID engine (reSID fast by default; see
+[SID quality](#sid-quality)), tracker interpolation (8-tap sinc
+by default), screen-off delay, and how long tunes without an end play.
+
+## Library and database
+
+The database (`TrackerPals/data/trackerpals.db`) records every tune's path,
+rating and last 10 plays. Ratings follow the file's contents, so they survive
+renames and moves.
+
+When a file is no longer on the card, it stays in the database marked
+*missing*, with its ratings and history, so swapping collections on and off a
+card loses nothing. **Library and database** (Y in the browser) shows the
+counts and offers:
+
+- **Rescan the library.**
+- **Move missing files to the archive:** moves them, with ratings, history
+  and last known paths, into `data/archive.db`, which keeps the main database
+  small. Tunes still in a playlist or the queue stay. When an archived file
+  turns up again (same contents, any path), its ratings and history come back.
+- **Export paths of 4-5 star tunes**, **Export all ratings** (tab-separated:
+  stars, path, subsong, title, format, and whether it is present, missing or
+  archived) and **Export missing files.** Each writes a text file to
+  `data/exports/`, archived tunes included.
+
+## Bluetooth
+
+Pair and connect the headset or speaker in the stock settings **before**
+opening TrackerPals. The app picks its output when it starts, so if you
+connect one later, quit and open it again.
+
+## SID quality
+
+The default is the lightest SID engine.
+The Brick Pro may manage the accurate ones. In **Settings** (Y in the
+browser), pick another SID engine, play a new SID tune, then return to
+Settings: the line at the bottom shows the audio load. Under about 50% with
+no new late buffers is comfortable.
+
+## Build
+
+Needs Python, `binutils-aarch64-linux-gnu`, CMake and Zig from PyPI:
+
+```sh
+pip install ziglang==0.14.1
+make -C handheld trimui      # build/TrackerPals-BrickPro.zip
+```
+
+Zig targets glibc 2.17, and everything but SDL2 is linked in statically. SDL2
+comes from the firmware, because only that build has the TrimUI display
+driver. GitHub Actions runs the same steps in `.github/workflows/handheld.yml`.
+
+### Desktop build
+
+To try the UI on a desktop, install `libsdl2-dev`, `libsdl2-ttf-dev`,
+`libsqlite3-dev`, `libopenmpt-dev`, `libgme-dev` and `libsidplayfp-dev`, then
+run `make -C handheld desktop` (it also builds the HivelyTracker and ST-Sound
+replayers for the host). Run it from `handheld/` with
+`TP_FONTS=app/TrackerPals/fonts build/trackerpals-desktop ~/Music`. The keyboard
+stands in for the buttons: Space is A, Left Ctrl is B, Left Shift is X, Left
+Alt is Y, E and T are L1 and R1, Tab and Backspace are L2 and R2, Right Ctrl is
+Select, Return is Start and Esc is Menu.
+
+`python handheld/tools/screenshots.py` regenerates `docs/screenshots/` from a
+made-up demo library.
+
+## Porting to other handhelds
+
+The engines, database, library and zip layer, player and screens are plain
+C++17. The device-specific parts are `src/audio_out.cpp`, `src/gfx.cpp`,
+`src/ui.cpp` and `src/pad.cpp`.
+
+`TP_TRIMUI` turns on the Brick Pro's buttons, backlight and battery. Another
+Linux handheld with SDL2 (Knulli, muOS, ROCKNIX) needs its own versions of
+those and its own launcher. The 640x480 layout is drawn at the screen's own
+resolution.
+
+## How it fits the firmware
+
+- The menu lists folders in `Apps/` that have a `config.json` and runs their
+  `launch.sh`.
+- Buttons are read from the input device the firmware calls `TRIMUI Player1`.
+- Screen off sets the brightness to 0 through `/dev/disp` and puts the old
+  value back.
+- `launch.sh` sets `AUDIODEV=bluealsa` when a Bluetooth output is connected,
+  and creates `/tmp/stay_awake` and `/tmp/stay_alive` against the idle timer.
+
+The key codes, brightness calls and Bluetooth route come from open-source
+Brick Pro projects: [spruceOS](https://github.com/spruceUI/spruceOS),
+[NextUI](https://github.com/LoveRetro/NextUI) and
+[Music-Player](https://github.com/nlkcodenew/Music-Player).
