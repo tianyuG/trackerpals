@@ -5,6 +5,12 @@
 #include <cstdio>
 #include <cstring>
 
+#ifdef TP_TRIMUI
+#include <fcntl.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+#endif
+
 namespace tp {
 
 namespace {
@@ -16,7 +22,30 @@ void write_file(const char* path, const char* value) {
     fputs(value, f);
     fclose(f);
 }
+
+#ifdef TP_TRIMUI
+// Allwinner's display driver.
+const unsigned long kDispSetBrightness = 0x102, kDispGetBrightness = 0x103;
+const char* const kBacklightFile = "/tmp/trackerpals-backlight";
+
+int disp_ioctl(unsigned long request, int value) {
+    int fd = open("/dev/disp", O_RDWR | O_CLOEXEC);
+    if (fd < 0) return -1;
+    unsigned long args[4] = {0, static_cast<unsigned long>(value), 0, 0};
+    int result = ioctl(fd, request, args);
+    if (result < 0) perror("backlight");
+    close(fd);
+    return result;
+}
+#endif
 }  // namespace
+
+#ifdef TP_TRIMUI
+void restore_backlight(int level) {
+    disp_ioctl(kDispSetBrightness, std::min(255, std::max(1, level)));
+    unlink(kBacklightFile);
+}
+#endif
 
 Color theme::chip_color(const std::string& l) {
     if (l == "MOD") return {70, 130, 220};
@@ -41,6 +70,37 @@ bool Gfx::init(const std::string& font_dir, std::string& err) {
         return false;
     }
     SDL_ShowCursor(SDL_DISABLE);
+#ifdef TP_SDL2
+    int sw = 1024, sh = 768;
+    Uint32 flags = SDL_WINDOW_SHOWN;
+#ifdef TP_TRIMUI
+    SDL_DisplayMode mode;
+    if (SDL_GetCurrentDisplayMode(0, &mode) == 0 && mode.w > 0 && mode.h > 0) {
+        sw = mode.w;
+        sh = mode.h;
+    }
+    flags |= SDL_WINDOW_FULLSCREEN;
+#endif
+    window_ = SDL_CreateWindow("TrackerPals", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, sw, sh, flags);
+    if (window_) renderer_ = SDL_CreateRenderer(window_, -1, 0);
+    if (window_ && !renderer_) renderer_ = SDL_CreateRenderer(window_, -1, SDL_RENDERER_SOFTWARE);
+    if (!renderer_) {
+        err = SDL_GetError();
+        return false;
+    }
+    SDL_GetRendererOutputSize(renderer_, &sw, &sh);
+    scale_ = std::min(sw / 640.0, sh / 480.0);
+    int w = px(640), h = px(480);
+    SDL_RendererInfo info = {};
+    SDL_GetRendererInfo(renderer_, &info);
+    fprintf(stderr, "video: %s, %s renderer, %dx%d, drawing %dx%d\n", SDL_GetCurrentVideoDriver(), info.name, sw, sh, w, h);
+    screen_ = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_RGB888);
+    texture_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGB888, SDL_TEXTUREACCESS_STREAMING, w, h);
+    if (!screen_ || !texture_) {
+        err = SDL_GetError();
+        return false;
+    }
+#else
     SDL_EnableKeyRepeat(300, 70);
     video_ = SDL_SetVideoMode(640, 480, 32, SDL_HWSURFACE);
     if (!video_) {
@@ -48,6 +108,7 @@ bool Gfx::init(const std::string& font_dir, std::string& err) {
         return false;
     }
     screen_ = SDL_CreateRGBSurface(SDL_HWSURFACE, 640, 480, 32, 0, 0, 0, 0);
+#endif
     if (TTF_Init() < 0) {
         err = TTF_GetError();
         return false;
@@ -65,16 +126,39 @@ void Gfx::shutdown() {
     for (auto& kv : atlases_) SDL_FreeSurface(kv.second.glyphs);
     for (auto& kv : fonts_) TTF_CloseFont(kv.second);
     for (auto& kv : mono_fonts_) TTF_CloseFont(kv.second);
-    TTF_Quit();
+    if (TTF_WasInit()) TTF_Quit();
+#ifdef TP_SDL2
+    if (texture_) SDL_DestroyTexture(texture_);
+    if (renderer_) SDL_DestroyRenderer(renderer_);
+    if (window_) SDL_DestroyWindow(window_);
+#endif
     SDL_Quit();
 }
 
 void Gfx::present() {
+#ifdef TP_SDL2
+    int w = 0, h = 0;
+    SDL_GetRendererOutputSize(renderer_, &w, &h);
+    SDL_Rect dst = {(w - screen_->w) / 2, (h - screen_->h) / 2, screen_->w, screen_->h};
+    SDL_UpdateTexture(texture_, nullptr, screen_->pixels, screen_->pitch);
+    SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 255);
+    SDL_RenderClear(renderer_);
+    SDL_RenderCopy(renderer_, texture_, nullptr, &dst);
+    SDL_RenderPresent(renderer_);
+#else
     SDL_BlitSurface(screen_, nullptr, video_, nullptr);
     SDL_Flip(video_);
+#endif
 }
 
 void Gfx::fill(int x, int y, int w, int h, Color c) {
+    if (w <= 0 || h <= 0) return;
+    // Scale both edges, so neighbouring shapes meet without gaps.
+    int x0 = px(x), y0 = px(y);
+    fill_px(x0, y0, std::max(1, px(x + w) - x0), std::max(1, px(y + h) - y0), c);
+}
+
+void Gfx::fill_px(int x, int y, int w, int h, Color c) {
     if (w <= 0 || h <= 0) return;
     SDL_Rect r = {static_cast<Sint16>(x), static_cast<Sint16>(y), static_cast<Uint16>(w), static_cast<Uint16>(h)};
     SDL_FillRect(screen_, &r, SDL_MapRGB(screen_->format, c.r, c.g, c.b));
@@ -83,10 +167,22 @@ void Gfx::fill(int x, int y, int w, int h, Color c) {
 void Gfx::blend(int x, int y, int w, int h, Color c, int alpha) {
     SDL_Rect clip;
     SDL_GetClipRect(screen_, &clip);
-    int x0 = std::max<int>(x, clip.x), y0 = std::max<int>(y, clip.y);
-    int x1 = std::min<int>(x + w, clip.x + clip.w), y1 = std::min<int>(y + h, clip.y + clip.h);
+    int x0 = std::max<int>(px(x), clip.x), y0 = std::max<int>(px(y), clip.y);
+    int x1 = std::min<int>(px(x + w), clip.x + clip.w), y1 = std::min<int>(px(y + h), clip.y + clip.h);
     if (x0 >= x1 || y0 >= y1) return;
     SDL_LockSurface(screen_);
+#ifdef TP_SDL2
+    // The surface is always 0x00RRGGBB here; blend red+blue and green together.
+    const Uint32 rb = (Uint32(c.r) << 16 | c.b) * alpha, gg = (Uint32(c.g) << 8) * alpha;
+    for (int yy = y0; yy < y1; ++yy) {
+        Uint32* row = reinterpret_cast<Uint32*>(static_cast<Uint8*>(screen_->pixels) + yy * screen_->pitch);
+        for (int xx = x0; xx < x1; ++xx) {
+            Uint32 p = row[xx];
+            row[xx] = (((p & 0xFF00FF) * (256 - alpha) + rb) >> 8 & 0xFF00FF) |
+                      (((p & 0x00FF00) * (256 - alpha) + gg) >> 8 & 0x00FF00);
+        }
+    }
+#else
     const SDL_PixelFormat* f = screen_->format;
     for (int yy = y0; yy < y1; ++yy) {
         Uint32* row = reinterpret_cast<Uint32*>(static_cast<Uint8*>(screen_->pixels) + yy * screen_->pitch);
@@ -99,20 +195,24 @@ void Gfx::blend(int x, int y, int w, int h, Color c, int alpha) {
             row[xx] = SDL_MapRGB(f, r, g, b);
         }
     }
+#endif
     SDL_UnlockSurface(screen_);
 }
 
 void Gfx::line(int x0, int y0, int x1, int y1, Color c, int thick) {
+    x0 = px(x0), y0 = px(y0), x1 = px(x1), y1 = px(y1);
+    thick = std::max(1, px(thick));
     int dx = std::abs(x1 - x0), dy = std::abs(y1 - y0);
     int steps = std::max(dx, dy);
     for (int i = 0; i <= steps; ++i) {
         int x = steps ? x0 + (x1 - x0) * i / steps : x0;
         int y = steps ? y0 + (y1 - y0) * i / steps : y0;
-        fill(x - thick / 2, y - thick / 2, thick, thick, c);
+        fill_px(x - thick / 2, y - thick / 2, thick, thick, c);
     }
 }
 
 void Gfx::triangle(int x0, int y0, int x1, int y1, int x2, int y2, Color c) {
+    x0 = px(x0), y0 = px(y0), x1 = px(x1), y1 = px(y1), x2 = px(x2), y2 = px(y2);
     int ymin = std::min({y0, y1, y2}), ymax = std::max({y0, y1, y2});
     for (int y = ymin; y <= ymax; ++y) {
         int xs[3], n = 0;
@@ -123,14 +223,15 @@ void Gfx::triangle(int x0, int y0, int x1, int y1, int x2, int y2, Color c) {
         }
         if (n >= 2) {
             int a = std::min(xs[0], xs[1]), b = std::max(xs[0], xs[1]);
-            fill(a, y, b - a + 1, 1, c);
+            fill_px(a, y, b - a + 1, 1, c);
         }
     }
 }
 
 void Gfx::clip(int x, int y, int w, int h) {
-    SDL_Rect r = {static_cast<Sint16>(x), static_cast<Sint16>(y), static_cast<Uint16>(std::max(0, w)),
-                  static_cast<Uint16>(std::max(0, h))};
+    int x0 = px(x), y0 = px(y);
+    SDL_Rect r = {static_cast<Sint16>(x0), static_cast<Sint16>(y0), static_cast<Uint16>(std::max(0, px(x + w) - x0)),
+                  static_cast<Uint16>(std::max(0, px(y + h) - y0))};
     SDL_SetClipRect(screen_, &r);
 }
 
@@ -141,7 +242,7 @@ TTF_Font* Gfx::font(int size, bool bold) {
     auto it = fonts_.find(key);
     if (it != fonts_.end()) return it->second;
     std::string path = font_dir_ + (bold ? "/DejaVuSans-Bold.ttf" : "/DejaVuSans.ttf");
-    TTF_Font* f = TTF_OpenFont(path.c_str(), size);
+    TTF_Font* f = TTF_OpenFont(path.c_str(), font_px(size));
     fonts_[key] = f;
     return f;
 }
@@ -157,7 +258,7 @@ SDL_Surface* Gfx::rendered(const std::string& s, int size, Color c, bool bold) {
     }
     TTF_Font* f = font(size, bold);
     if (!f) return nullptr;
-    SDL_Color col = {c.r, c.g, c.b, 0};
+    SDL_Color col = {c.r, c.g, c.b, 255};
     SDL_Surface* surf = TTF_RenderUTF8_Blended(f, s.c_str(), col);
     if (!surf) return nullptr;
     lru_.push_front(key);
@@ -175,23 +276,24 @@ int Gfx::text(int x, int y, const std::string& s, int size, Color c, Align a, bo
     if (s.empty()) return 0;
     SDL_Surface* surf = rendered(s, size, c, bold);
     if (!surf) return 0;
-    if (a == Align::Center) x -= surf->w / 2;
-    if (a == Align::Right) x -= surf->w;
-    SDL_Rect dst = {static_cast<Sint16>(x), static_cast<Sint16>(y), 0, 0};
+    int sx = px(x);
+    if (a == Align::Center) sx -= surf->w / 2;
+    if (a == Align::Right) sx -= surf->w;
+    SDL_Rect dst = {static_cast<Sint16>(sx), static_cast<Sint16>(px(y)), 0, 0};
     SDL_BlitSurface(surf, nullptr, screen_, &dst);
-    return surf->w;
+    return units(surf->w);
 }
 
 int Gfx::text_width(const std::string& s, int size, bool bold) {
     int w = 0, h = 0;
     TTF_Font* f = font(size, bold);
     if (f && !s.empty()) TTF_SizeUTF8(f, s.c_str(), &w, &h);
-    return w;
+    return units(w);
 }
 
 int Gfx::line_height(int size, bool bold) {
     TTF_Font* f = font(size, bold);
-    return f ? TTF_FontHeight(f) : size;
+    return f ? units(TTF_FontHeight(f)) : size;
 }
 
 std::string Gfx::ellipsize(const std::string& s, int size, int max_w, bool bold) {
@@ -220,8 +322,8 @@ void Gfx::text_fit(int x, int y, int max_w, const std::string& s, int size, Colo
     int offset = t < 1.5 ? 0 : t < 1.5 + travel / 40.0 ? static_cast<int>((t - 1.5) * 40) : static_cast<int>(travel);
     SDL_Rect old;
     SDL_GetClipRect(screen_, &old);
-    SDL_Rect r = {static_cast<Sint16>(x), static_cast<Sint16>(y - 2), static_cast<Uint16>(max_w),
-                  static_cast<Uint16>(line_height(size, bold) + 4)};
+    SDL_Rect r = {static_cast<Sint16>(px(x)), static_cast<Sint16>(px(y - 2)), static_cast<Uint16>(px(max_w)),
+                  static_cast<Uint16>(px(line_height(size, bold) + 4))};
     SDL_Rect inter;
     // intersect with the current clip
     int x0 = std::max<int>(r.x, old.x), y0 = std::max<int>(r.y, old.y);
@@ -240,18 +342,18 @@ Gfx::Atlas& Gfx::atlas(int size, Color c) {
     Atlas& a = atlases_[key];
     TTF_Font* f = mono_fonts_[size];
     if (!f) {
-        f = TTF_OpenFont((font_dir_ + "/DejaVuSansMono.ttf").c_str(), size);
+        f = TTF_OpenFont((font_dir_ + "/DejaVuSansMono.ttf").c_str(), font_px(size));
         mono_fonts_[size] = f;
     }
     if (!f) return a;
     std::string chars;
     for (char ch = 32; ch < 127; ++ch) chars += ch;
-    SDL_Color col = {c.r, c.g, c.b, 0};
+    SDL_Color col = {c.r, c.g, c.b, 255};
     a.glyphs = TTF_RenderText_Blended(f, chars.c_str(), col);
     if (a.glyphs) {
         a.w = a.glyphs->w / 95;
         a.h = a.glyphs->h;
-        mono_w_[size] = a.w;
+        mono_w_[size] = units(a.w);
     }
     return a;
 }
@@ -265,17 +367,18 @@ int Gfx::mono(int x, int y, const std::string& s, int size, Color c, Align al) {
     Atlas& a = atlas(size, c);
     if (!a.glyphs) return 0;
     int total = a.w * static_cast<int>(s.size());
-    if (al == Align::Center) x -= total / 2;
-    if (al == Align::Right) x -= total;
+    int sx = px(x), sy = px(y);
+    if (al == Align::Center) sx -= total / 2;
+    if (al == Align::Right) sx -= total;
     for (size_t i = 0; i < s.size(); ++i) {
         unsigned char ch = static_cast<unsigned char>(s[i]);
         if (ch < 32 || ch > 126) ch = '?';
         if (ch == ' ') continue;
         SDL_Rect src = {static_cast<Sint16>((ch - 32) * a.w), 0, static_cast<Uint16>(a.w), static_cast<Uint16>(a.h)};
-        SDL_Rect dst = {static_cast<Sint16>(x + static_cast<int>(i) * a.w), static_cast<Sint16>(y), 0, 0};
+        SDL_Rect dst = {static_cast<Sint16>(sx + static_cast<int>(i) * a.w), static_cast<Sint16>(sy), 0, 0};
         SDL_BlitSurface(a.glyphs, &src, screen_, &dst);
     }
-    return total;
+    return units(total);
 }
 
 void Gfx::set_backlight(bool on) {
@@ -291,6 +394,16 @@ void Gfx::set_backlight(bool on) {
         write_file((std::string(pwm) + "pwm0/enable").c_str(), "0");
         write_file((std::string(pwm) + "pwm0/enable").c_str(), "1");
     }
+#elif defined(TP_TRIMUI)
+    if (on) {
+        restore_backlight(backlight_level_);
+        return;
+    }
+    int level = disp_ioctl(kDispGetBrightness, 0);
+    if (level > 0) backlight_level_ = level;
+    // launch.sh turns the light back on from this file if the app crashes.
+    write_file(kBacklightFile, std::to_string(backlight_level_).c_str());
+    disp_ioctl(kDispSetBrightness, 0);
 #else
     (void)on;
     (void)write_file;

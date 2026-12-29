@@ -1,0 +1,7 @@
+{
+  "label": "TrackerPals",
+  "icon": "icon.png",
+  "iconsel": "icon.png",
+  "launch": "launch.sh",
+  "description": "Tracker and chiptune music player"
+}

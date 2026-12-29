@@ -4,6 +4,11 @@
 #
 #   miyoo/deps/build-deps.sh [build dir] [install prefix]
 #
+# With TP_TARGET=trimui it builds them for the TrimUI Brick Pro instead, using
+# the zig-* compiler wrappers in this folder (needs `pip install ziglang==0.14.1`
+# and binutils-aarch64-linux-gnu), plus a static SDL2_ttf and an import stub
+# for SDL2, which itself comes from the device.
+#
 # With TP_HOST_EXTRAS=1 it builds only the two small replayers (HivelyTracker
 # and ST-Sound) with the host compiler, for the desktop build; the other
 # libraries come from the distribution there.
@@ -18,12 +23,25 @@ STSOUND_COMMIT=a27c29339bed5076cd3342cae8270d2e813b914c
 MINIZ_COMMIT=293d4db1b7d0ffee9756d035b9ac6f7431ef8492  # 3.0.2
 DRLIBS_COMMIT=dfbebc36e7a17a0f9511798c1bd77d96f0e74413  # dr_mp3 0.7.5
 
+SDL2_VER=2.26.1  # what the Brick Pro's stock firmware ships
+SDL2_SHA=02537cc7ebd74071631038b237ec4bfbb3f4830ba019e569434da33f42373e04
+SDL2_TTF_VER=2.20.2
+SDL2_TTF_SHA=9dc71ed93487521b107a2c4a9ca6bf43fb62f6bddd5c26b055e6b91418a22053
+
+HERE=$(cd "$(dirname "$0")" && pwd)
 HOST=arm-linux-gnueabihf
+CPU=arm
 BUILD=$(realpath -m "${1:-$(dirname "$0")/../build/deps-src}")
 PREFIX=$(realpath -m "${2:-$(dirname "$0")/../build/deps}")
 JOBS=$(nproc 2>/dev/null || echo 4)
 # Cortex-A7 with NEON and hard float, the SSD202D's CPU.
 ARCH_FLAGS="-marm -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -O2"
+if [ "${TP_TARGET:-miyoo}" = trimui ]; then
+  HOST=aarch64-linux-gnu
+  CPU=aarch64
+  ARCH_FLAGS="-O2"  # the wrappers set the CPU (Cortex-A53) and the glibc version
+  PATH="$HERE/zig:$PATH"
+fi
 
 mkdir -p "$BUILD" "$PREFIX/lib" "$PREFIX/include"
 cd "$BUILD"
@@ -116,7 +134,7 @@ fi
 if [ ! -f "$PREFIX/lib/libgme.a" ]; then
   [ -d game-music-emu ] || git clone -q --depth 1 -b "$GME_TAG" https://github.com/libgme/game-music-emu
   cmake -S game-music-emu -B gme-build -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=arm \
+    -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=$CPU \
     -DCMAKE_C_COMPILER="$HOST-gcc" -DCMAKE_CXX_COMPILER="$HOST-g++" \
     -DCMAKE_C_FLAGS="$ARCH_FLAGS" -DCMAKE_CXX_FLAGS="$ARCH_FLAGS" \
     -DBUILD_SHARED_LIBS=OFF -DENABLE_UBSAN=OFF -DGME_ZLIB=OFF -DGME_BUILD_EXAMPLES=OFF \
@@ -147,6 +165,42 @@ if [ ! -f "$PREFIX/lib/libsqlite3.a" ]; then
     -c sqlite-amalg/sqlite3.c -o sqlite-amalg/sqlite3.o
   $HOST-ar rcs "$PREFIX/lib/libsqlite3.a" sqlite-amalg/sqlite3.o
   cp sqlite-amalg/sqlite3.h "$PREFIX/include/"
+fi
+
+if [ "${TP_TARGET:-miyoo}" = trimui ]; then
+  fetch_tar() {  # url, sha256, file
+    [ -f "$3" ] || curl -sSfL -o "$3" "$1"
+    echo "$2  $3" | sha256sum -c - >/dev/null
+    tar xzf "$3"
+  }
+  # SDL2: headers, and a stub library to link against that names every SDL
+  # function and does nothing. The device's own SDL2 is used at run time,
+  # because only that one has TrimUI's display driver.
+  if [ ! -f "$PREFIX/lib/libSDL2.so" ]; then
+    T=SDL2-$SDL2_VER
+    fetch_tar "https://github.com/libsdl-org/SDL/releases/download/release-$SDL2_VER/$T.tar.gz" "$SDL2_SHA" "$T.tar.gz"
+    mkdir -p "$PREFIX/include/SDL2"
+    cp "$T"/include/*.h "$PREFIX/include/SDL2/"
+    sed -n 's/^#define \(SDL_[A-Za-z0-9_]*\) \1_REAL$/void \1(void) {}/p' "$T/src/dynapi/SDL_dynapi_overrides.h" \
+      | grep -v 'SDL_DYNAPI_entry' > sdl2-stub.c
+    $HOST-gcc -shared -fPIC -Wl,-soname,libSDL2-2.0.so.0 -w -fno-builtin -o "$PREFIX/lib/libSDL2.so" sdl2-stub.c
+  fi
+  # SDL2_ttf and the FreeType it bundles, static, without HarfBuzz.
+  if [ ! -f "$PREFIX/lib/libSDL2_ttf.a" ]; then
+    T=SDL2_ttf-$SDL2_TTF_VER
+    fetch_tar "https://github.com/libsdl-org/SDL_ttf/releases/download/release-$SDL2_TTF_VER/$T.tar.gz" "$SDL2_TTF_SHA" "$T.tar.gz"
+    cmake -S "$T/external/freetype" -B ft-build -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=$CPU \
+      -DCMAKE_C_COMPILER="$HOST-gcc" -DCMAKE_AR="$(command -v $HOST-ar)" -DBUILD_SHARED_LIBS=OFF \
+      -DFT_DISABLE_ZLIB=ON -DFT_DISABLE_BZIP2=ON -DFT_DISABLE_PNG=ON -DFT_DISABLE_HARFBUZZ=ON \
+      -DFT_DISABLE_BROTLI=ON -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib >/dev/null
+    cmake --build ft-build -j"$JOBS" >/dev/null
+    cmake --install ft-build >/dev/null
+    $HOST-gcc $ARCH_FLAGS -w -DTTF_USE_HARFBUZZ=0 -I"$PREFIX/include/SDL2" -I"$PREFIX/include/freetype2" \
+      -c "$T/SDL_ttf.c" -o SDL_ttf.o
+    $HOST-ar rcs "$PREFIX/lib/libSDL2_ttf.a" SDL_ttf.o
+    cp "$T/SDL_ttf.h" "$PREFIX/include/SDL2/"
+  fi
 fi
 
 ls -la "$PREFIX/lib"

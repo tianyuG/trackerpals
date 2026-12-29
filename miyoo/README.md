@@ -1,5 +1,8 @@
 # TrackerPals on the Miyoo Mini Plus (Onion)
 
+The same player also builds for the **TrimUI Brick Pro**: see
+[BRICK-PRO.md](BRICK-PRO.md).
+
 This folder holds the native C++ port of TrackerPals for the Miyoo Mini Plus
 running [Onion](https://github.com/OnionUI/Onion). It builds two Onion apps:
 
@@ -217,17 +220,17 @@ made-up demo library.
 
 ## Porting to other handhelds
 
-Everything except three files (and their headers) is plain C++17 with no Miyoo dependency: the
-engines, the database, the library and zip layer, the player and the screens.
-The Miyoo-specific parts are:
+The engines, database, library and zip layer, player and screens are plain
+C++17. The device-specific parts are `src/audio_out.cpp`, `src/gfx.cpp`,
+`src/ui.cpp` and, for the TrimUI Brick Pro, `src/pad.cpp`:
 
-- `src/audio_out.cpp`: the `MI_AO` backend (an SDL backend is already there).
-- `src/gfx.cpp`: SDL 1.2 drawing at 640x480, plus the backlight GPIO.
-- `src/ui.cpp`: the Onion key map and battery file.
+- `TP_DEVICE` and `TP_HAVE_MIAO`: Miyoo Mini Plus, SDL 1.2 and `MI_AO`.
+- `TP_SDL2`: SDL2 video and audio. The 640x480 layout is drawn at the
+  screen's own resolution.
+- `TP_TRIMUI`: the Brick Pro's buttons, backlight and battery.
 
-A Linux handheld with SDL2 (Knulli, muOS, ROCKNIX) needs an SDL2 version of
-those three and its own toolchain; the dependency script builds the same
-libraries for any target.
+A Linux handheld with SDL2 (Knulli, muOS, ROCKNIX) can start from `TP_SDL2`
+and needs its own buttons, backlight and launcher.
 
 ## How it fits Onion
 

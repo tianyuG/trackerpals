@@ -1,9 +1,16 @@
 #include "audio_out.h"
 
+#ifdef TP_SDL2
+#include <SDL2/SDL.h>
+#else
 #include <SDL/SDL.h>
+#endif
 #include <pthread.h>
 #include <time.h>
 #include <unistd.h>
+
+#include <cstdio>
+#include <cstdlib>
 
 #include <algorithm>
 #include <vector>
@@ -45,7 +52,7 @@ struct Meter {
     }
 };
 
-// ---- SDL 1.2 -----------------------------------------------------------
+// ---- SDL -----------------------------------------------------------
 
 class SdlAudio : public AudioOut {
 public:
@@ -67,6 +74,21 @@ public:
         want.samples = static_cast<Uint16>(block);
         want.callback = &SdlAudio::callback;
         want.userdata = this;
+#ifdef TP_SDL2
+        // No changes allowed: SDL converts if the output (a Bluetooth headset,
+        // say) runs at another rate.
+        dev_ = SDL_OpenAudioDevice(nullptr, 0, &want, &got, 0);
+        if (!dev_) {
+            err = SDL_GetError();
+            return false;
+        }
+        const char* where = getenv("AUDIODEV");
+        fprintf(stderr, "audio: %s, device %s, %d Hz, %d frames\n", SDL_GetCurrentAudioDriver(),
+                where ? where : "default", got.freq, got.samples);
+        open_ = true;
+        SDL_PauseAudioDevice(dev_, 0);
+        return true;
+#else
         if (SDL_OpenAudio(&want, &got) < 0) {
             err = SDL_GetError();
             return false;
@@ -80,12 +102,17 @@ public:
         open_ = true;
         SDL_PauseAudio(0);
         return true;
+#endif
     }
 
     void stop() override {
         if (open_) {
+#ifdef TP_SDL2
+            SDL_CloseAudioDevice(dev_);
+#else
             SDL_PauseAudio(1);
             SDL_CloseAudio();
+#endif
             open_ = false;
         }
     }
@@ -99,6 +126,9 @@ private:
     }
 
     Meter meter_;
+#ifdef TP_SDL2
+    SDL_AudioDeviceID dev_ = 0;
+#endif
     bool open_ = false;
 };
 
@@ -177,9 +207,11 @@ private:
     pthread_t thread_{};
     int block_ = 1024;
 #endif
+#ifdef TP_HAVE_MIAO
     Meter meter_;
     std::atomic<bool> running_{false};
     bool open_ = false;
+#endif
 };
 
 }  // namespace

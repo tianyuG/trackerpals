@@ -10,6 +10,11 @@
 #include <sstream>
 
 #include "screens.h"
+#ifdef TP_TRIMUI
+#include <signal.h>
+
+#include "pad.h"
+#endif
 
 namespace tp {
 
@@ -17,7 +22,15 @@ namespace {
 const int kHeaderH = 34;
 const int kHintsH = 24;
 const int kSampleRate = 48000;
+#ifdef TP_TRIMUI
+const int kBlock = 2048;  // Bluetooth headsets need the longer buffer
+const char* kBatteryFile = "/sys/class/power_supply/axp2202-battery/capacity";
+volatile sig_atomic_t g_terminated = 0;
+void on_term(int) { g_terminated = 1; }
+#else
 const int kBlock = 1024;
+const char* kBatteryFile = "/tmp/percBat";  // Onion keeps the battery level here
+#endif
 
 std::string clock_text() {
     time_t now = time(nullptr);
@@ -29,7 +42,7 @@ std::string clock_text() {
 }
 
 std::string battery_text() {
-    std::ifstream f("/tmp/percBat");  // Onion keeps the battery level here
+    std::ifstream f(kBatteryFile);
     int pct;
     if (f >> pct && pct >= 0 && pct <= 100) return std::to_string(pct) + "%";
     return "";
@@ -54,7 +67,9 @@ Btn map_key(SDLKey k) {
         case SDLK_RCTRL: return Btn::Select;
         case SDLK_RETURN: return Btn::Start;
         case SDLK_ESCAPE: return Btn::Menu;
+#ifndef TP_TRIMUI  // there the firmware handles the power button
         case SDLK_POWER: return Btn::Power;
+#endif
         default: return Btn::None;
     }
 }
@@ -85,6 +100,7 @@ std::string fmt_played(double ts) {
 App::App(AppConfig cfg) : cfg_(std::move(cfg)) {}
 
 App::~App() {
+    if (!screen_on_) gfx_.set_backlight(true);
     stack_.clear();
     graveyard_.clear();
     player_.reset();
@@ -120,6 +136,11 @@ bool App::init(std::string& err) {
     player_.reset(new Player(*db_, *scanner_, out, kSampleRate, kBlock));
     if (!player_->error().empty()) toast(player_->error(), 6);
     bg_->start();
+#ifdef TP_TRIMUI
+    pad_.reset(new Pad());
+    signal(SIGTERM, on_term);
+    signal(SIGINT, on_term);
+#endif
     push(make_browser(*this));
     last_input_ = monotonic_seconds();
     return true;
@@ -321,6 +342,10 @@ void App::run() {
                 if (b != Btn::None) handle(b);
             }
         }
+#ifdef TP_TRIMUI
+        pad_->poll(monotonic_seconds(), [this](Btn b) { handle(b); });
+        if (g_terminated) quit_ = true;
+#endif
         if (script_pos < script.size() && frame % 3 == 2 && !bg_->busy()) handle(script[script_pos++]);
         graveyard_.clear();
         player_->update();

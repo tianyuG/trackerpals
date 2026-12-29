@@ -4,6 +4,9 @@
 #   make            build build/trackerpals and build/tpbench for the device
 #   make app        assemble build/App/TrackerPals and build/App/TrackerPalsBench
 #   make zip        ...and zip them as build/TrackerPals.zip and build/TrackerPalsBench.zip
+#   make trimui     cross-compile the player for the TrimUI Brick Pro (stock
+#                   firmware) and zip it as build/TrackerPals-BrickPro.zip
+#   make desktop-sdl2  build the player against the host's SDL2, at 1024x768
 #   make desktop    build both against the host's SDL 1.2, for trying the UI
 #
 # The device build expects the Miyoo Mini toolchain's bin folder on PATH
@@ -78,4 +81,38 @@ $(BUILD)/trackerpals-desktop: $(PLAYER) $(ENGINES) $(HDR) $(HOSTDEPS)/lib/libmin
 $(BUILD)/tpbench-desktop: $(BENCH) $(ENGINES) $(HDR) $(HOSTDEPS)/lib/libminiz.a
 	g++ $(CXXFLAGS) -I$(HOSTDEPS)/include $$(pkg-config --cflags $(HOST_PKG)) -o $@ $(BENCH) $(ENGINES) $(HOST_LIBS)
 
-.PHONY: all deps app zip desktop
+# TrimUI Brick Pro: aarch64, SDL2 from the device, everything else static.
+# Needs `pip install ziglang==0.14.1` and binutils-aarch64-linux-gnu.
+TU       = $(BUILD)/trimui
+TU_DEPS  = $(TU)/deps
+TU_CXX   = deps/zig/aarch64-linux-gnu-g++
+TU_LIBS  = -L$(TU_DEPS)/lib -lopenmpt -lsidplayfp -lgme -lhvl -lstsound -lminiz -lsqlite3 \
+           -lSDL2_ttf -lfreetype -lSDL2 -lpthread -ldl -lm
+TU_APP   = $(TU)/Apps/TrackerPals
+
+$(TU_DEPS)/lib/libSDL2_ttf.a: deps/build-deps.sh
+	TP_TARGET=trimui deps/build-deps.sh $(TU)/deps-src $(TU_DEPS)
+	touch $@
+
+trimui-deps: $(TU_DEPS)/lib/libSDL2_ttf.a
+
+$(TU)/trackerpals: $(PLAYER) src/pad.cpp $(ENGINES) $(HDR) $(TU_DEPS)/lib/libSDL2_ttf.a
+	$(TU_CXX) $(CXXFLAGS) -DTP_SDL2 -DTP_TRIMUI -I$(TU_DEPS)/include -I$(TU_DEPS)/include/SDL2 -o $@ \
+	  $(PLAYER) src/pad.cpp $(ENGINES) $(TU_LIBS)
+	aarch64-linux-gnu-strip $@
+
+trimui: $(TU)/trackerpals
+	rm -rf $(TU)/Apps && mkdir -p $(TU_APP)
+	cp -r app/TrackerPals/fonts app/TrackerPals/roms $(TU_APP)/
+	cp app/TrackerPals-trimui/* $(TU)/trackerpals $(TU_APP)/
+	chmod +x $(TU_APP)/launch.sh $(TU_APP)/trackerpals
+	rm -f $(BUILD)/TrackerPals-BrickPro.zip
+	cd $(TU) && zip -qr ../TrackerPals-BrickPro.zip Apps
+
+HOST2_PKG = libopenmpt libgme libsidplayfp sqlite3 sdl2 SDL2_ttf
+desktop-sdl2: $(BUILD)/trackerpals-sdl2
+$(BUILD)/trackerpals-sdl2: $(PLAYER) $(ENGINES) $(HDR) $(HOSTDEPS)/lib/libminiz.a
+	g++ $(CXXFLAGS) -DTP_SDL2 -I$(HOSTDEPS)/include $$(pkg-config --cflags $(HOST2_PKG)) -o $@ $(PLAYER) $(ENGINES) \
+	  -L$(HOSTDEPS)/lib -lhvl -lstsound -lminiz $$(pkg-config --libs $(HOST2_PKG)) -lpthread
+
+.PHONY: all deps app zip desktop desktop-sdl2 trimui trimui-deps

@@ -1,8 +1,6 @@
-// The button-driven UI for the Miyoo Mini Plus: library browser, Now Playing,
+// The button-driven UI for the handhelds: library browser, Now Playing,
 // queue, playlists and settings. The Pi build's touch UI, redone for a D-pad.
 #pragma once
-
-#include <SDL/SDL.h>
 
 #include <functional>
 #include <memory>
@@ -22,6 +20,7 @@ enum class Btn { Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Select, Star
 Btn map_key(SDLKey k);
 
 class App;
+class Pad;
 
 class Screen {
 public:
@@ -102,6 +101,9 @@ private:
     std::unique_ptr<Scanner> scanner_;
     std::unique_ptr<BackgroundScanner> bg_;
     std::unique_ptr<Player> player_;
+#ifdef TP_TRIMUI
+    std::unique_ptr<Pad> pad_;
+#endif
     std::vector<std::unique_ptr<Screen>> stack_;
     std::vector<std::unique_ptr<Screen>> graveyard_;  // popped screens, freed after the event
     std::string toast_;
