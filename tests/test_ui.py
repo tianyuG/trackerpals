@@ -48,7 +48,7 @@ def test_browse_and_play(app, library):
     assert [i.kind for i in browser.list.items] == ["root"]
     tap(app, row_centre(browser, 0))
     assert browser.folder == library
-    assert [i.name for i in browser.list.items] == ["Amiga", "C64", "game.nsf"]  # folders first
+    assert [i.name for i in browser.list.items] == ["Amiga", "C64", "game"]  # folders first, no extensions
     tap(app, row_centre(browser, 0))
     frames(app)
     tap(app, row_centre(browser, 1))
@@ -125,10 +125,10 @@ def test_sort_modes(app, library, registry):
     sid_first = app.db.subsong_id(folder / "first.mod", 0)
     app.db.record_play(sid_first, at=5000.0)
     names = lambda sort: [i.name for i in list_folder(folder, registry, app.db, sort)]  # noqa: E731
-    assert names("az") == ["first.mod", "second.mod"]
-    assert names("za") == ["second.mod", "first.mod"]
-    assert names("recent") == ["first.mod", "second.mod"]
-    assert names("least") == ["second.mod", "first.mod"]
+    assert names("az") == ["first", "second"]
+    assert names("za") == ["second", "first"]
+    assert names("recent") == ["first", "second"]
+    assert names("least") == ["second", "first"]
     browser = app.top
     browser.open_folder(folder)
     for _ in range(4):

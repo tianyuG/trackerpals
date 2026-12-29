@@ -63,3 +63,11 @@ def test_amiga_prefix_names(tmp_path, registry):
     path = fixtures.make_mod(tmp_path / "mod.amigatune")
     assert registry.is_playable(path)
     assert registry.label_for(path) == "MOD"
+
+
+def test_display_name_hides_format(registry):
+    assert registry.display_name("/m/space tune.mod") == "space tune"
+    assert registry.display_name("/m/song.v2.xm") == "song.v2"
+    assert registry.display_name("/m/mod.amigatune") == "amigatune"
+    assert registry.display_name("/m/readme.txt") == "readme.txt"
+    assert registry.display_name("/m/.mod") == ".mod"

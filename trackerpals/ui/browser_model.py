@@ -68,7 +68,7 @@ def list_folder(folder: Path, registry: Registry, db: Database, sort: str) -> li
             dirs.append(Item("dir", path, entry.name))
         elif registry.is_playable(path):
             last, rating, count = stats.get(entry.path, (None, None, 1))
-            files.append(Item("file", path, entry.name, registry.label_for(path),
+            files.append(Item("file", path, registry.display_name(path), registry.label_for(path),
                               subsong_count=count or 1, last_played=last, rating=rating))
 
     reverse_names = sort == "za"
