@@ -19,6 +19,7 @@ const int kScreenH = 480;
 const int kHeaderH = 34;
 const int kHintsH = 24;
 const int kMiniH = 38;
+const int kChipW = 40;  // the coloured file format label
 const int kRowH = 36;
 
 
@@ -363,11 +364,16 @@ public:
                 } else if (it->kind == ItemKind::Dir || it->kind == ItemKind::Root) {
                     open_folder(it->path);
                 } else {
-                    if (app.player().shuffling()) app.player().stop_shuffle();
-                    if (app.player().play_now(it->path, it->kind == ItemKind::Subsong ? it->subsong : -1))
+                    std::vector<std::string> files;
+                    for (auto& i : items_)
+                        if (i.kind == ItemKind::File) files.push_back(i.path);
+                    int left_out = 0;
+                    if (app.player().play_from(it->path, it->kind == ItemKind::Subsong ? it->subsong : -1, folder_, files, &left_out)) {
                         app.show_now_playing();
-                    else
+                        if (left_out) app.toast(std::to_string(left_out) + " files of this folder aren't in the queue", 3);
+                    } else {
                         app.toast(app.player().error(), 4);
+                    }
                 }
                 break;
             case Btn::B:
@@ -413,10 +419,6 @@ public:
                 if (it && is_folder(*it)) app.play_folder(it->path);
                 else show_info();
                 break;
-            case Btn::Start:
-                if (app.player().has_current()) app.show_now_playing();
-                else app.push(make_queue(app));
-                break;
             default: break;
         }
         remember();
@@ -451,8 +453,8 @@ public:
             x += 50;
             std::string name = it.kind == ItemKind::Root ? it.path : it.name;
             if (!it.label.empty()) {  // a zip, browsed like a folder
-                app.draw_chip(g, right - 46, y + 7, 46, 22, it.label);
-                right -= 56;
+                app.draw_chip(g, right - kChipW, y + 7, kChipW, 22, it.label);
+                right -= kChipW + 10;
             }
             g.text_fit(x, y + 8, right - x, name, 18, theme::TEXT, sel ? t - scroll_t0(t) : -1);
             return;
@@ -462,8 +464,8 @@ public:
             g.text(x, y + 9, "#" + std::to_string(it.subsong + 1), 16, theme::TEXT_DIM);
             x += 44;
         } else {
-            app.draw_chip(g, x, y + 7, 46, 22, it.label);
-            x += 56;
+            app.draw_chip(g, x, y + 7, kChipW, 22, it.label);
+            x += kChipW + 10;
         }
         // right side: rating, last played, subsong pill
         if (it.rating) {
@@ -477,7 +479,7 @@ public:
             right -= w + 10;
         }
         if (it.kind == ItemKind::File && it.subsong_count > 1) {
-            std::string pill = std::to_string(it.subsong_count) + (it.expanded ? " \xe2\x96\xbe" : " \xe2\x96\xb8");
+            std::string pill = std::to_string(it.subsong_count) + (it.expanded ? " \xe2\x96\xbc" : " \xe2\x96\xb6");
             int w = g.text_width(pill, 14) + 14;
             g.fill(right - w, y + 8, w, 20, theme::PANEL_HI);
             g.text(right - w / 2, y + 10, pill, 14, theme::TEXT, Align::Center);
@@ -503,10 +505,10 @@ public:
         std::string right = app.bg().status();
         if (right.empty()) {
             right = std::string("Sort: ") + sort_label(sort_);
-            if (current_show() == Show::Mp3) right = "MP3 only   " + right;
-            else if (current_show() == Show::All) right = "With MP3   " + right;
+            if (current_show() == Show::Mp3) right += "   MP3 only";
+            else if (current_show() == Show::All) right += "   With MP3";
         }
-        app.draw_header(g, title, right);
+        app.draw_header(g, title, right, app.bg().status().empty());
         int y0 = kHeaderH;
         int n = static_cast<int>(items_.size());
         int r = rows();
@@ -526,12 +528,11 @@ public:
     }
 
     std::string hints() override {
-        if (selecting_) return "A Tick   X Tick   Y Actions   B Cancel";
+        if (selecting_) return "X Tick   Y Actions   L2 Show   START Playing";
         Item* it = current();
-        std::string a = !it ? "" : (it->kind == ItemKind::Dir || it->kind == ItemKind::Root) ? "A Open" : "A Play";
-        std::string extra = it && it->kind == ItemKind::File && it->subsong_count > 1 ? "   \xe2\x96\xb6 Tunes" : "";
+        std::string extra = it && it->kind == ItemKind::File && it->subsong_count > 1 ? "\xe2\x96\xb6 Tunes   " : "";
         std::string r2 = !it ? "" : is_folder(*it) ? "R2 Play folder   " : "R2 Info   ";
-        return a + extra + "   B Back   X Tick   Y Menu   " + r2 + "L2 Show   SELECT Sort   START Playing";
+        return extra + "X Tick   Y Menu   " + r2 + "L2 Show   START Playing";
     }
 
 private:
@@ -562,8 +563,11 @@ public:
     void key(Btn b) override {
         Player& p = app.player();
         switch (b) {
-            case Btn::A: p.toggle_pause(); break;
-            case Btn::B: case Btn::Start: app.pop(); break;
+            case Btn::A: case Btn::Start:
+                p.toggle_pause();
+                if (!p.has_current()) app.toast("The queue is empty");
+                break;
+            case Btn::B: app.pop(); break;
             case Btn::Up: rate(+1); break;
             case Btn::Down: rate(-1); break;
             case Btn::Left: p.seek(std::max(0.0, p.position() - 10)); break;
@@ -576,7 +580,6 @@ public:
             case Btn::L2: if (p.current()) p.select_subsong(p.current()->subsong - 1); break;
             case Btn::R2: if (p.current()) p.select_subsong(p.current()->subsong + 1); break;
             case Btn::X: app.push(make_queue(app)); break;
-            case Btn::Select: ++page_; break;
             case Btn::Y: menu(); break;
             default: break;
         }
@@ -596,6 +599,8 @@ public:
             items.push_back({"Info", [this] { show_info(false); }});
             items.push_back({"Artist notes", [this] { show_info(true); }});
         }
+        if (p.current() && pages_ > 1)
+            items.push_back({"Next channels  (" + std::to_string(page_ + 1) + "/" + std::to_string(pages_) + ")", [this] { ++page_; }});
         if (p.shuffling()) items.push_back({"Stop random play", [this] { app.player().stop_shuffle(); }});
         if (p.current() && p.current()->subsong_id) {
             items.push_back({"Add to playlist...", [this] {
@@ -652,15 +657,15 @@ public:
         int y = kHeaderH + 6;
         int sub_w = 0;
         if (song.subsong_count > 1) {
-            std::string s = "\xe2\x97\x82 " + std::to_string(now->subsong + 1) + "/" + std::to_string(song.subsong_count) + " \xe2\x96\xb8";
+            std::string s = "\xe2\x97\x80 " + std::to_string(now->subsong + 1) + "/" + std::to_string(song.subsong_count) + " \xe2\x96\xb6";
             sub_w = g.text_width(s, 16) + 12;
             g.text(g.w() - 10, y + 4, s, 16, theme::TEXT_DIM, Align::Right);
         }
         g.text_fit(10, y, g.w() - 20 - sub_w, song.title, 22, theme::TEXT, t, true);
         y += 32;
-        app.draw_chip(g, 10, y, 46, 20, label_for(now->path));
+        app.draw_chip(g, 10, y, kChipW, 20, label_for(now->path));
         std::string who = song.author.empty() ? basename_of(now->path) : song.author;
-        g.text_fit(66, y + 1, g.w() - 66 - 110, who, 16, theme::TEXT_DIM);
+        g.text_fit(kChipW + 20, y + 1, g.w() - kChipW - 130, who, 16, theme::TEXT_DIM, -1, 2);
         app.draw_stars(g, g.w() - 104, y + 1, p.rating(), 17);
         y += 28;
 
@@ -733,6 +738,7 @@ public:
         }
         int pages = std::max(1, (nch + per_page - 1) / per_page);
         page_ %= pages;
+        pages_ = pages;
         int first = page_ * per_page;
         int shown = std::min(per_page, nch - first);
         int lane_w = w / std::max(1, shown);
@@ -789,7 +795,7 @@ public:
         }
         if (pages > 1) {
             std::string s = "Channels " + std::to_string(first + 1) + "-" + std::to_string(first + shown) + " of " +
-                            std::to_string(nch) + "  (Select)";
+                            std::to_string(nch) + "  (Y)";
             int tw = g.text_width(s, 12) + 10;
             g.fill(x0 + w - tw - 4, y0 + h - 18, tw, 16, theme::BG);
             g.text(x0 + w - 8, y0 + h - 17, s, 12, theme::TEXT_DIM, Align::Right);
@@ -797,11 +803,11 @@ public:
     }
 
     std::string hints() override {
-        return "A Pause   \xe2\x86\x91\xe2\x86\x93 Rate   \xe2\x86\x90\xe2\x86\x92 Seek   L1/R1 Track   L2/R2 Tune   X Queue   Y Menu";
+        return "\xe2\x86\x91\xe2\x86\x93 Rate   \xe2\x86\x90\xe2\x86\x92 Seek   L1/R1 Track   L2/R2 Tune   X Queue   Y Menu";
     }
 
 private:
-    int page_ = 0;
+    int page_ = 0, pages_ = 1;
     std::vector<std::vector<std::string>> note_history_;
     double last_note_push_ = 0;
 };
@@ -832,8 +838,8 @@ public:
         bool missing = dd.path.empty();
         if (playing) draw_marker(g, y);
         int x = 30 + indent;
-        app.draw_chip(g, x, y + 7, 46, 22, dd.format.substr(0, 4));
-        x += 56;
+        app.draw_chip(g, x, y + 7, kChipW, 22, dd.format.substr(0, 4));
+        x += kChipW + 10;
         int right = g.w() - 12;
         if (dd.rating) {
             app.draw_stars(g, right - 70, y + 10, dd.rating, 14);
@@ -893,7 +899,7 @@ public:
     void key(Btn b) override {
         int n = static_cast<int>(rows_.size());
         if (list_.key(b, n, rows())) return;
-        if (b == Btn::B || b == Btn::Start) {
+        if (b == Btn::B) {
             app.pop();
             return;
         }
@@ -940,14 +946,17 @@ public:
             bool playing = pos >= row.first && pos < row.first + row.count;
             bool open = open_.count(items_[row.first].group) > 0;
             if (playing) draw_marker(g, y);
-            draw_folder_icon(g, 41, y + 6, theme::ACCENT_DIM);
+            const std::string& source = items_[row.first].folder;
+            bool song = is_playable(source);  // the subsongs of one file
+            if (song) app.draw_chip(g, 30, y + 7, kChipW, 22, label_for(source));
+            else draw_folder_icon(g, 38, y + 6, theme::ACCENT_DIM);
             std::string pill = (playing ? std::to_string(pos - row.first + 1) + "/" : "") + std::to_string(row.count) +
-                               (open ? " \xe2\x96\xbe" : " \xe2\x96\xb8");
+                               (open ? " \xe2\x96\xbc" : " \xe2\x96\xb6");
             int w = g.text_width(pill, 14) + 14, right = g.w() - 12;
             g.fill(right - w, y + 8, w, 20, theme::PANEL_HI);
             g.text(right - w / 2, y + 10, pill, 14, theme::TEXT, Align::Center);
             right -= w + 8;
-            g.text_fit(86, y + 8, right - 86, basename_of(items_[row.first].folder), 18,
+            g.text_fit(kChipW + 40, y + 8, right - kChipW - 40, song ? stem_of(basename_of(source)) : basename_of(source), 18,
                        playing ? theme::ACCENT : theme::TEXT, sel ? t - t0(t) : -1);
         }
         list_.draw_scrollbar(g, kHeaderH, r * kRowH, n, r);
@@ -1221,7 +1230,7 @@ public:
             for (size_t k = 0; k < o.values.size(); ++k)
                 if (o.values[k] == cur) name = o.names[k];
             g.text(20, y + 6, o.label, 15, theme::TEXT_DIM);
-            g.text(20, y + 26, "\xe2\x97\x82  " + name + "  \xe2\x96\xb8", 18, sel ? theme::ACCENT : theme::TEXT);
+            g.text(20, y + 26, "\xe2\x97\x80  " + name + "  \xe2\x96\xb6", 18, sel ? theme::ACCENT : theme::TEXT);
             y += h + 4;
         }
         // How hard the current tune is on the CPU, for choosing an engine.
@@ -1326,7 +1335,8 @@ public:
             if (!notes_tab_) {
                 if (row % 2) g.fill(0, y, g.w(), row_h(), theme::ROW_ALT);
                 g.text(20, y + 5, l.label, 15, theme::TEXT_DIM);
-                g.text_fit(170, y + 4, g.w() - 190, l.text, 16, theme::TEXT, t);
+                if (l.label == "Rating" && l.text.size() == 1) app.draw_stars(g, 170, y + 4, l.text[0] - '0', 16);
+                else g.text_fit(170, y + 4, g.w() - 190, l.text, 16, theme::TEXT, t);
             } else if (!l.label.empty()) {
                 g.text(15, y + 1, l.label, 14, theme::ACCENT, Align::Left, true);
             } else {
@@ -1412,9 +1422,7 @@ private:
         }
         fact("Last played", last);
         for (size_t i = 1; i < plays.size(); ++i) facts_.push_back({i == 1 ? "Before that" : "", fmt_date(plays[i])});
-        std::string stars;
-        for (int i = 0; i < rating; ++i) stars += "\xe2\x98\x85";
-        fact("Rating", rating ? stars : "Not rated");
+        fact("Rating", rating ? std::to_string(rating) : "Not rated");  // a number is drawn as stars
         size_t slash = path_.find_last_of('/');
         fact("Folder", slash == std::string::npos ? "" : path_.substr(0, slash));
     }

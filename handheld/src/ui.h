@@ -62,6 +62,7 @@ public:
     void pop();
     void replace_top(std::unique_ptr<Screen> s);
     void show_now_playing();
+    void show_browser();  // the file manager, at the bottom of the stack
     void menu(const std::string& title, std::vector<MenuItem> items);
     void confirm(const std::string& question, std::function<void()> yes);
     void toast(const std::string& msg, double seconds = 2.5);
@@ -69,7 +70,8 @@ public:
     void screen_off();
 
     // shared drawing
-    void draw_header(Gfx& g, const std::string& title, const std::string& right = "");
+    void draw_header(Gfx& g, const std::string& title, const std::string& right = "",
+                     bool select_icon = false);  // the Select button's sign, in front of `right`
     void draw_hints(Gfx& g, const std::string& hints);
     void draw_mini_player(Gfx& g, int y, double t);
     void draw_stars(Gfx& g, int x, int y, int rating, int size);

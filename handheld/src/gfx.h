@@ -56,18 +56,19 @@ public:
     void clip(int x, int y, int w, int h);
     void unclip();
 
-    // Proportional text (DejaVu Sans). Returns the width drawn.
-    int text(int x, int y, const std::string& s, int size, Color c, Align a = Align::Left, bool bold = false);
-    int text_width(const std::string& s, int size, bool bold = false);
-    int line_height(int size, bool bold = false);
+    // Text in Iosevka Term. Every character is equally wide. Returns the width
+    // drawn. `face`: 0 regular, 1 bold, 2 italic, 3 bold italic.
+    int text(int x, int y, const std::string& s, int size, Color c, Align a = Align::Left, int face = 0);
+    int text_width(const std::string& s, int size, int face = 0);
+    int line_height(int size, int face = 0);
     // Text clipped to max_w; scrolls sideways when `scroll_t` >= 0 and it doesn't fit.
-    void text_fit(int x, int y, int max_w, const std::string& s, int size, Color c, double scroll_t = -1, bool bold = false);
-    std::string ellipsize(const std::string& s, int size, int max_w, bool bold = false);
+    void text_fit(int x, int y, int max_w, const std::string& s, int size, Color c, double scroll_t = -1, int face = 0);
+    std::string ellipsize(const std::string& s, int size, int max_w, int face = 0);
 
     // Monospace text from a glyph atlas (fast for pattern data). ASCII only.
     int mono(int x, int y, const std::string& s, int size, Color c, Align a = Align::Left);
     int mono_width(int size) const;
-    // Monospace text in any script, through the text cache: for artists' notes.
+    // For artists' notes: keeps leading spaces and is cached like text().
     void mono_text(int x, int y, const std::string& s, int size, Color c);
     int mono_columns(int size, int w);  // how many characters fit in a width
 
@@ -75,7 +76,7 @@ public:
     void set_backlight(bool on);
 
 private:
-    TTF_Font* font(int size, int face);  // 0 regular, 1 bold, 2 monospace
+    TTF_Font* font(int size, int face);
     // Layout units to screen pixels, and back (rounded up).
     int px(double v) const { return static_cast<int>(std::floor(v * scale_)); }
     int units(int pixels) const { return static_cast<int>(std::ceil(pixels / scale_)); }
@@ -96,7 +97,6 @@ private:
     SDL_Surface* screen_ = nullptr;
     std::string font_dir_;
     std::map<std::pair<int, int>, TTF_Font*> fonts_;
-    std::map<int, TTF_Font*> mono_fonts_;
     std::map<std::tuple<int, Uint8, Uint8, Uint8>, Atlas> atlases_;
     std::map<int, int> mono_w_;
 

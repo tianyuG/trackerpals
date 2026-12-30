@@ -103,7 +103,7 @@ bool Gfx::init(const std::string& font_dir, std::string& err) {
         err = TTF_GetError();
         return false;
     }
-    if (!font(16, false)) {
+    if (!font(16, 0)) {
         err = "cannot load fonts from " + font_dir;
         return false;
     }
@@ -115,7 +115,6 @@ void Gfx::shutdown() {
     cache_.clear();
     for (auto& kv : atlases_) SDL_FreeSurface(kv.second.glyphs);
     for (auto& kv : fonts_) TTF_CloseFont(kv.second);
-    for (auto& kv : mono_fonts_) TTF_CloseFont(kv.second);
     if (TTF_WasInit()) TTF_Quit();
     if (texture_) SDL_DestroyTexture(texture_);
     if (renderer_) SDL_DestroyRenderer(renderer_);
@@ -209,7 +208,8 @@ TTF_Font* Gfx::font(int size, int face) {
     auto key = std::make_pair(size, face);
     auto it = fonts_.find(key);
     if (it != fonts_.end()) return it->second;
-    std::string path = font_dir_ + (face == 2 ? "/DejaVuSansMono.ttf" : face == 1 ? "/DejaVuSans-Bold.ttf" : "/DejaVuSans.ttf");
+    static const char* const kFiles[] = {"Regular", "Bold", "Italic", "BoldItalic"};
+    std::string path = font_dir_ + "/IosevkaTerm-" + kFiles[face] + ".ttf";
     TTF_Font* f = TTF_OpenFont(path.c_str(), font_px(size));
     fonts_[key] = f;
     return f;
@@ -240,9 +240,9 @@ SDL_Surface* Gfx::rendered(const std::string& s, int size, Color c, int face) {
     return surf;
 }
 
-int Gfx::text(int x, int y, const std::string& s, int size, Color c, Align a, bool bold) {
+int Gfx::text(int x, int y, const std::string& s, int size, Color c, Align a, int face) {
     if (s.empty()) return 0;
-    SDL_Surface* surf = rendered(s, size, c, bold);
+    SDL_Surface* surf = rendered(s, size, c, face);
     if (!surf) return 0;
     int sx = px(x);
     if (a == Align::Center) sx -= surf->w / 2;
@@ -254,7 +254,7 @@ int Gfx::text(int x, int y, const std::string& s, int size, Color c, Align a, bo
 
 void Gfx::mono_text(int x, int y, const std::string& s, int size, Color c) {
     if (s.empty()) return;
-    SDL_Surface* surf = rendered(s, size, c, 2);
+    SDL_Surface* surf = rendered(s, size, c, 0);
     if (!surf) return;
     SDL_Rect dst = {static_cast<Sint16>(px(x)), static_cast<Sint16>(px(y)), 0, 0};
     SDL_BlitSurface(surf, nullptr, screen_, &dst);
@@ -262,40 +262,40 @@ void Gfx::mono_text(int x, int y, const std::string& s, int size, Color c) {
 
 int Gfx::mono_columns(int size, int w) {
     int cw = 0, ch = 0;
-    TTF_Font* f = font(size, 2);
+    TTF_Font* f = font(size, 0);
     if (f) TTF_SizeUTF8(f, "0000000000", &cw, &ch);
     return cw > 0 ? std::max(1, px(w) * 10 / cw) : 40;
 }
 
-int Gfx::text_width(const std::string& s, int size, bool bold) {
+int Gfx::text_width(const std::string& s, int size, int face) {
     int w = 0, h = 0;
-    TTF_Font* f = font(size, bold);
+    TTF_Font* f = font(size, face);
     if (f && !s.empty()) TTF_SizeUTF8(f, s.c_str(), &w, &h);
     return units(w);
 }
 
-int Gfx::line_height(int size, bool bold) {
-    TTF_Font* f = font(size, bold);
+int Gfx::line_height(int size, int face) {
+    TTF_Font* f = font(size, face);
     return f ? units(TTF_FontHeight(f)) : size;
 }
 
-std::string Gfx::ellipsize(const std::string& s, int size, int max_w, bool bold) {
-    if (text_width(s, size, bold) <= max_w) return s;
+std::string Gfx::ellipsize(const std::string& s, int size, int max_w, int face) {
+    if (text_width(s, size, face) <= max_w) return s;
     std::string t = s;
     while (!t.empty()) {
         // drop one UTF-8 character
         size_t i = t.size() - 1;
         while (i > 0 && (static_cast<unsigned char>(t[i]) & 0xC0) == 0x80) --i;
         t.erase(i);
-        if (text_width(t + "…", size, bold) <= max_w) return t + "…";
+        if (text_width(t + "…", size, face) <= max_w) return t + "…";
     }
     return "";
 }
 
-void Gfx::text_fit(int x, int y, int max_w, const std::string& s, int size, Color c, double scroll_t, bool bold) {
-    int w = text_width(s, size, bold);
+void Gfx::text_fit(int x, int y, int max_w, const std::string& s, int size, Color c, double scroll_t, int face) {
+    int w = text_width(s, size, face);
     if (w <= max_w || scroll_t < 0) {
-        text(x, y, w <= max_w ? s : ellipsize(s, size, max_w, bold), size, c, Align::Left, bold);
+        text(x, y, w <= max_w ? s : ellipsize(s, size, max_w, face), size, c, Align::Left, face);
         return;
     }
     // Marquee: wait, scroll to the end at 40 px/s, wait, jump back.
@@ -306,7 +306,7 @@ void Gfx::text_fit(int x, int y, int max_w, const std::string& s, int size, Colo
     SDL_Rect old;
     SDL_GetClipRect(screen_, &old);
     SDL_Rect r = {static_cast<Sint16>(px(x)), static_cast<Sint16>(px(y - 2)), static_cast<Uint16>(px(max_w)),
-                  static_cast<Uint16>(px(line_height(size, bold) + 4))};
+                  static_cast<Uint16>(px(line_height(size, face) + 4))};
     SDL_Rect inter;
     // intersect with the current clip
     int x0 = std::max<int>(r.x, old.x), y0 = std::max<int>(r.y, old.y);
@@ -314,7 +314,7 @@ void Gfx::text_fit(int x, int y, int max_w, const std::string& s, int size, Colo
     inter = {static_cast<Sint16>(x0), static_cast<Sint16>(y0), static_cast<Uint16>(std::max(0, x1 - x0)),
              static_cast<Uint16>(std::max(0, y1 - y0))};
     SDL_SetClipRect(screen_, &inter);
-    text(x - offset, y, s, size, c, Align::Left, bold);
+    text(x - offset, y, s, size, c, Align::Left, face);
     SDL_SetClipRect(screen_, &old);
 }
 
@@ -323,11 +323,7 @@ Gfx::Atlas& Gfx::atlas(int size, Color c) {
     auto it = atlases_.find(key);
     if (it != atlases_.end()) return it->second;
     Atlas& a = atlases_[key];
-    TTF_Font* f = mono_fonts_[size];
-    if (!f) {
-        f = TTF_OpenFont((font_dir_ + "/DejaVuSansMono.ttf").c_str(), font_px(size));
-        mono_fonts_[size] = f;
-    }
+    TTF_Font* f = font(size, 0);
     if (!f) return a;
     std::string chars;
     for (char ch = 32; ch < 127; ++ch) chars += ch;

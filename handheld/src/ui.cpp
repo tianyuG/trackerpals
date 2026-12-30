@@ -179,6 +179,14 @@ void App::replace_top(std::unique_ptr<Screen> s) {
     push(std::move(s));
 }
 
+void App::show_browser() {
+    while (stack_.size() > 1) {
+        graveyard_.push_back(std::move(stack_.back()));
+        stack_.pop_back();
+    }
+    stack_.back()->on_show();
+}
+
 void App::show_now_playing() {
     while (stack_.size() > 1 && stack_.back()->overlay()) pop();
     if (stack_.back()->is_now_playing()) return;
@@ -244,7 +252,7 @@ std::string App::tunes_text(size_t tunes, int left_out) {
 
 // ---- shared drawing ----------------------------------------------------
 
-void App::draw_header(Gfx& g, const std::string& title, const std::string& right) {
+void App::draw_header(Gfx& g, const std::string& title, const std::string& right, bool select_icon) {
     g.fill(0, 0, g.w(), kHeaderH, theme::PANEL);
     std::string status = clock_text();
     std::string bat = battery_text();
@@ -254,6 +262,12 @@ void App::draw_header(Gfx& g, const std::string& title, const std::string& right
     if (!right.empty()) {
         std::string r = g.ellipsize(right, 15, 220);
         rw = g.text(g.w() - 26 - sw, 9, r, 15, theme::ACCENT, Align::Right);
+        if (select_icon) {  // U+1CD23, as printed on the button
+            const int s = 5, x = g.w() - 26 - sw - rw - 2 * s - 7, y = 13;
+            g.fill(x, y, 2 * s, s, theme::ACCENT);
+            g.fill(x + s, y + s, s, s, theme::ACCENT);
+            rw += 2 * s + 7;
+        }
     }
     g.text_fit(10, 6, g.w() - 40 - sw - rw, title, 19, theme::TEXT, -1, true);
 }
@@ -261,7 +275,10 @@ void App::draw_header(Gfx& g, const std::string& title, const std::string& right
 void App::draw_hints(Gfx& g, const std::string& hints) {
     int y = g.h() - kHintsH;
     g.fill(0, y, g.w(), kHintsH, theme::PANEL);
-    if (!hints.empty()) g.text_fit(10, y + 4, g.w() - 20, hints, 13, theme::TEXT_DIM);
+    std::string line = hints;
+    if (g.text_width(line, 13) > g.w() - 20)  // a long line gets narrower gaps
+        for (size_t i = 0; (i = line.find("   ", i)) != std::string::npos; i += 2) line.erase(i, 1);
+    if (!line.empty()) g.text_fit(10, y + 4, g.w() - 20, line, 13, theme::TEXT_DIM);
 }
 
 void App::draw_mini_player(Gfx& g, int y, double t) {
@@ -284,8 +301,10 @@ void App::draw_mini_player(Gfx& g, int y, double t) {
 }
 
 void App::draw_stars(Gfx& g, int x, int y, int rating, int size) {
+    // The star is small in a half-width font: draw it larger, in the same place.
+    int big = size * 9 / 5, top = y + (58 * size - 62 * big) / 100;
     for (int i = 0; i < 5; ++i)
-        g.text(x + i * (size + 1), y, "\xe2\x98\x85", size, i < rating ? theme::STAR : theme::STAR_OFF);
+        g.text(x + i * (size + 1) + size / 2, top, "\xe2\x98\x85", big, i < rating ? theme::STAR : theme::STAR_OFF, Align::Center);
 }
 
 void App::draw_chip(Gfx& g, int x, int y, int w, int h, const std::string& label) {
@@ -310,6 +329,16 @@ void App::handle(Btn b) {
     }
     if (b == Btn::Power) {
         screen_off();
+        return;
+    }
+    // Select and Start go to the file manager and Now Playing from anywhere.
+    // Once there, they sort and pause.
+    if (b == Btn::Select && stack_.size() > 1) {
+        show_browser();
+        return;
+    }
+    if (b == Btn::Start && !stack_.back()->is_now_playing()) {
+        show_now_playing();
         return;
     }
     stack_.back()->key(b);
