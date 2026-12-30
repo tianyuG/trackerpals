@@ -18,13 +18,6 @@ as an app on the stock firmware, so nothing needs flashing.
 - **Hide** tunes you never want to hear, without deleting them.
 - **Info and artist notes:** the messages artists left in their files.
 
-| | |
-|---|---|
-| ![Search](handheld/docs/screenshots/search.png) | ![A folder in the queue](handheld/docs/screenshots/queue-folder.png) |
-| ![Visualizer: Neon Bloom](handheld/docs/screenshots/visualizer-bloom.png) | ![Visualizer: Channel Orbs](handheld/docs/screenshots/visualizer-orbs.png) |
-| ![Hidden files](handheld/docs/screenshots/browser-hidden.png) | ![Artist notes](handheld/docs/screenshots/info-notes.png) |
-| ![The menu in Now Playing](handheld/docs/screenshots/menu-now-playing.png) | ![Playlists](handheld/docs/screenshots/playlists.png) |
-
 ## Formats
 
 | Engine | Formats |

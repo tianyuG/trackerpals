@@ -20,13 +20,6 @@ Both were taken on the device, with the player's own [screenshot buttons](#scree
 - **Hide** tunes you never want to hear, without deleting them.
 - **Info and artist notes:** the messages artists left in their files.
 
-| | |
-|---|---|
-| ![Search](docs/screenshots/search.png) | ![A folder in the queue](docs/screenshots/queue-folder.png) |
-| ![Visualizer: Neon Bloom](docs/screenshots/visualizer-bloom.png) | ![Visualizer: Channel Orbs](docs/screenshots/visualizer-orbs.png) |
-| ![Hidden files](docs/screenshots/browser-hidden.png) | ![Artist notes](docs/screenshots/info-notes.png) |
-| ![The menu in Now Playing](docs/screenshots/menu-now-playing.png) | ![Playlists](docs/screenshots/playlists.png) |
-
 ## Formats
 
 | Engine | Formats |
@@ -325,10 +318,10 @@ python handheld/tools/fonts/subset_fonts.py out *.ttc --family "Iosevka Term"
 then copy the results from `out/subset` as `IosevkaTerm-Regular.ttf`, `-Bold`,
 `-Italic` and `-BoldItalic`.
 
-### Pictures for this page
+### Pictures of every screen
 
-`python handheld/tools/screenshots.py` makes the pictures in `docs/screenshots/`
-from a made-up demo library, except the `device-` and `visualizer-` ones.
+`python handheld/tools/screenshots.py` draws each screen from a made-up demo
+library into `handheld/build/screenshots/`, for checking a change by eye.
 
 ## Porting to other handhelds
 
