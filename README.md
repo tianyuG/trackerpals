@@ -12,8 +12,16 @@ by handing each one to the library that knows its format.
 
 Run `python -m trackerpals formats` to see the exact list on your machine.
 
-A native version for the **TrimUI Brick Pro** handheld, with its own D-pad
-interface, is in [handheld/](handheld/README.md).
+A native version for the **TrimUI Brick Pro** handheld is in
+[handheld/](handheld/README.md). It has its own interface for buttons and
+sticks, plays AHX, HVL, YM and MP3 too, and adds search, a visualizer and
+artist notes.
+
+| TrimUI Brick Pro: file manager | TrimUI Brick Pro: Now Playing |
+| --- | --- |
+| ![The file manager on a Brick Pro](handheld/docs/screenshots/device-file-manager.png) | ![Now Playing on a Brick Pro: a 39-channel module](handheld/docs/screenshots/device-now-playing.png) |
+
+The rest of this page is about the Raspberry Pi version.
 
 | Library | Now Playing |
 | --- | --- |

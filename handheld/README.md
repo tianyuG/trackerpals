@@ -1,14 +1,32 @@
 # TrackerPals on the TrimUI Brick Pro (stock firmware)
 
-The native C++ handheld player, drawn at the Brick Pro's full 1024x768: a
-D-pad file browser, Now Playing with pattern view and channel meters, ratings,
-play history, a queue, playlists and random play. It runs as an app on the
-stock firmware, so nothing needs flashing, and uses the same database layout
-as the Raspberry Pi version.
+A native C++ player for tracker and chip music, drawn at the Brick Pro's full
+1024x768. It runs as an app on the stock firmware, so nothing needs flashing,
+and uses the same database layout as the Raspberry Pi version.
 
-![Browser](docs/screenshots/browser-folders.png)
-![Now Playing](docs/screenshots/now-playing-mod.png)
-![Info](docs/screenshots/info.png)
+| File manager | Now Playing |
+|---|---|
+| ![The file manager on a Brick Pro, while the library is indexed](docs/screenshots/device-file-manager.png) | ![Now Playing on a Brick Pro: a 39-channel module](docs/screenshots/device-now-playing.png) |
+
+Both were taken on the device, with the player's own [screenshot buttons](#screenshots).
+
+- **Plays files as they are:** modules, C64 SID, console and computer chip
+  music, and MP3, also from inside zip files.
+- **Now Playing** with scrolling patterns, a level meter per channel, an
+  oscilloscope and a mark on the part that loops.
+- **Visualizer** with full-screen effects that you can add to.
+- **Search** by track name, artist or file name, with an on-screen keyboard.
+- **Ratings, play history, playlists, a queue and random play** without repeats.
+  Star playlists keep themselves up to date.
+- **Hide** tunes you never want to hear, without deleting them.
+- **Info and artist notes:** the messages artists left in their files.
+
+| | |
+|---|---|
+| ![Search](docs/screenshots/search.png) | ![A folder in the queue](docs/screenshots/queue-folder.png) |
+| ![Visualizer: Neon Bloom](docs/screenshots/visualizer-bloom.png) | ![Visualizer: Channel Orbs](docs/screenshots/visualizer-orbs.png) |
+| ![Hidden files](docs/screenshots/browser-hidden.png) | ![Artist notes](docs/screenshots/info-notes.png) |
+| ![The menu in Now Playing](docs/screenshots/menu-now-playing.png) | ![Playlists](docs/screenshots/playlists.png) |
 
 ## Formats
 
@@ -21,7 +39,7 @@ as the Raspberry Pi version.
 | ST-Sound | YM (YM2 to YM6) |
 | dr_mp3 | MP3 (hidden until the Show setting allows it) |
 
-Zip files open like folders: the browser lists what's inside, and the
+Zip files open like folders: the file manager lists what's inside, and the
 database keeps each file in a zip as its own entry (for example
 `.../collection.zip/Purple Motion/fishy.mod`). A tune is extracted to `/tmp`
 when it plays.
@@ -57,28 +75,36 @@ happened. `log.1.txt` to `log.5.txt` are from the sessions before, newest first.
 
 ## Buttons
 
-Everywhere: **Select** opens the file manager, **Start** opens Now Playing,
-**FN2** opens search, **Menu** asks to quit, Up / Down move, L1 / R1 page through lists.
-Except in search, the left stick works like the D-pad and **clicking either
-stick** turns the screen off while the music keeps playing; any button wakes it. **Power**
-belongs to the firmware and probably puts the whole device to sleep, which
-stops the music.
-The bottom line lists the main buttons of the current screen.
+These work on every screen:
 
-In the bottom line, a circled letter means press that button; a filled circle means
-hold it for half a second. The menus show the same signs beside entries that have a
-button of their own.
+| Button | Does |
+|---|---|
+| Select (━) | File manager |
+| Start (▶) | Now Playing |
+| Select + Start | [Screenshot](#screenshots) |
+| FN2 | Search |
+| Menu | Ask to quit |
+| Up / Down, L1 / R1 | Move and page through lists |
+| Left stick | Same as the D-pad, except in search |
+| Press either stick | Turn the screen off while the music keeps playing, except in search. Any button wakes it |
+
+FN1 does nothing yet. Power belongs to the firmware and probably puts the whole
+device to sleep, which stops the music.
+
+The bottom line lists the main buttons of the current screen. A circled letter
+means press that button, and a filled circle means hold it for half a second.
+The menus show the same signs beside entries that have a button of their own.
 
 **File manager**
 
 | Button | Does |
 |---|---|
 | A | Open the folder, or play the tune (the rest of its folder is queued too) |
-| B / Left | Go up a folder (Left also folds subsongs away) |
-| Right / Left | Expand or collapse a file's subsongs |
+| B | Go up a folder |
+| Right / Left | Expand or collapse a file's subsongs. On a folder, open it or go up |
 | X | Tick tunes for the queue or a playlist; Y then opens the actions |
-| Y | Menu: locate Now Playing (jumps to the file that is playing), hide or unhide the file, search, show, random play, queue, playlists, library and database, settings |
-| Select | Change the sort: A-Z, Z-A, recently played, least played |
+| Y | Menu: info, hide or unhide the file, locate Now Playing (jumps to the file that is playing), search, show, random play, queue, playlists, screen off, library and database, settings, quit |
+| Select (━) | Change the sort: A-Z, Z-A, recently played, least played |
 | L2 | Change what's shown: trackers and chip only (the default), MP3 only, or all |
 | R2 | Play everything in the highlighted folder or zip |
 | Hold X | The highlighted tune's info and the artist's notes |
@@ -94,8 +120,8 @@ button of their own.
 | L2 / R2 | Previous or next subsong |
 | X | Queue |
 | Hold X | Artist notes |
-| Y | Menu: visualizer, info, artist notes, next channels, add to a playlist, clear the rating, hide, stop random play, stop |
-| Hold Y | Next channels, for modules with more than fit |
+| Y | Menu: visualizer, info, artist notes, next channels, add to a playlist, clear the rating, hide, queue, screen off, stop random play, stop |
+| Hold Y | Next channels, for modules with more than fit on the screen |
 | B | Back |
 
 **Search** (FN2, or Y in the file manager)
@@ -158,11 +184,6 @@ switch between them:
   says so.
 - **Artist notes:** the text the artist left in the file, in its own layout.
 
-![Artist notes](docs/screenshots/info-notes.png)
-![A folder in the queue](docs/screenshots/queue-folder.png)
-![Search](docs/screenshots/search.png)
-![Hidden files](docs/screenshots/browser-hidden.png)
-
 | Format | Artist notes | Loop point |
 |---|---|---|
 | MOD, XM, IT, S3M and other modules | Song message, instrument names, sample names | Yes |
@@ -179,18 +200,25 @@ that never end, and over the count in an `.m3u`. Modules, AHX/HVL and YM files
 that go back to their very start play once, because that is what those formats
 say when no loop was set. A change applies from the next tune.
 
-**Settings** (Y in the browser): the SID engine (reSID fast by default; see
-[SID quality](#sid-quality)), tracker interpolation (8-tap sinc
-by default), screen-off delay, how long tunes without an end play, and whether Select + Start takes a screenshot.
+**Settings** (Y in the file manager):
 
-**Screenshots:** press Select and Start together on any screen. The picture goes to
-`data/screenshots/` as a PNG. While this is on (the default), Select and Start do
-their own job when you let go of them instead of when you press them.
+| Setting | Default |
+|---|---|
+| SID engine, see [SID quality](#sid-quality) | reSID fast, the lightest |
+| Tracker interpolation | 8-tap sinc, the best |
+| Screen off while playing | After 2 minutes |
+| Looped section plays | 2 times |
+| Tunes that never end play for | 3 minutes |
+| Take a screenshot with ━ + ▶ | On |
+
+### Screenshots
+
+Press Select and Start together on any screen. The picture goes to
+`Apps/TrackerPals/data/screenshots/` as a PNG named by date and time. While the
+setting is on, Select and Start do their own job when you let go of them instead
+of when you press them.
 
 ## Visualizer effects
-
-![Neon Bloom](docs/screenshots/visualizer-bloom.png)
-![Channel Orbs](docs/screenshots/visualizer-orbs.png)
 
 Each effect is one text file in the
 [Interactive Shader Format](https://docs.isf.video) (ISF): a short JSON header,
@@ -225,7 +253,7 @@ renames and moves.
 
 When a file is no longer on the card, it stays in the database marked
 *missing*, with its ratings and history, so swapping collections on and off a
-card loses nothing. **Library and database** (Y in the browser) shows the
+card loses nothing. **Library and database** (Y in the file manager) shows the
 counts and offers:
 
 - **Rescan the library.**
@@ -248,7 +276,7 @@ connect one later, quit and open it again.
 
 The default is the lightest SID engine.
 The Brick Pro may manage the accurate ones. In **Settings** (Y in the
-browser), pick another SID engine, play a new SID tune, then return to
+file manager), pick another SID engine, play a new SID tune, then return to
 Settings: the line at the bottom shows the audio load. Under about 50% with
 no new late buffers is comfortable.
 
@@ -274,14 +302,19 @@ replayers for the host). Run it from `handheld/` with
 `TP_FONTS=app/TrackerPals/fonts TP_SHADERS=app/TrackerPals/shaders build/trackerpals-desktop ~/Music`. The keyboard
 stands in for the buttons: Space is A, Left Ctrl is B, Left Shift is X, Left
 Alt is Y, E and T are L1 and R1, Tab and Backspace are L2 and R2, Right Ctrl is
-Select, Return is Start and Esc is Menu.
+Select, Return is Start and Esc is Menu. F1 and F2 are FN1 and FN2, and 8, 2 and
+5 on the keypad move and press the left stick.
+
+The checks in `tests/` press buttons in this build: run them with
+`python3 handheld/tests/test_search.py` and so on.
 
 ### Fonts
 
 The player uses Iosevka Term 34.10.0 by Renzhi Li, under the
 [SIL Open Font License](app/TrackerPals/fonts/LICENSE-Iosevka.txt). The files in
-`app/TrackerPals/fonts` are cut down to about 2,600 characters: Latin, Greek,
-Cyrillic, the DOS and Windows code pages, arrows and box drawing. To make them
+`app/TrackerPals/fonts` are cut down to about 2,800 characters: Latin, Greek,
+Cyrillic, the DOS and Windows code pages, arrows, box drawing and the circled
+letters for the buttons. To make them
 again from the `.ttc` files of an
 [Iosevka release](https://github.com/be5invis/Iosevka/releases), run
 
@@ -293,10 +326,10 @@ python handheld/tools/fonts/subset_fonts.py out *.ttc --family "Iosevka Term"
 then copy the results from `out/subset` as `IosevkaTerm-Regular.ttf`, `-Bold`,
 `-Italic` and `-BoldItalic`.
 
-### Screenshots
+### Pictures for this page
 
-`python handheld/tools/screenshots.py` regenerates `docs/screenshots/` from a
-made-up demo library.
+`python handheld/tools/screenshots.py` makes the pictures in `docs/screenshots/`
+from a made-up demo library, except the `device-` and `visualizer-` ones.
 
 ## Porting to other handhelds
 
