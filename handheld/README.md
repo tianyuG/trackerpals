@@ -168,8 +168,8 @@ moves on to the next one.
 **Playlists** starts with three lists that keep themselves up to date: 5 stars,
 4 stars, and both.
 
-A green bracket around the progress bar marks the part that repeats, when the
-tune loops back to somewhere other than its start.
+A green bracket under the progress bar marks the part that repeats. When the tune
+plays it again, a bracket above the bar marks each of those times.
 
 **Info** (hold X in the file manager and in Now Playing) has two pages; Left and Right
 switch between them:

@@ -109,8 +109,9 @@ channel is. If a tune has more channels than fit, hold **Y** for the next ones.
 - **X** opens the artist's notes. Hold **X** for info about the tune, as in the file
   manager.
 
-A green bracket around the progress bar marks the part that repeats, when a tune
-loops back to somewhere other than its start.
+A green bracket under the progress bar marks the part of a tune that repeats. When the
+tune plays it again, a bracket above the bar marks each of those times. How often it
+repeats is a [setting](#settings).
 
 ![The menu in Now Playing](screenshots/brick-pro/menu-now-playing.png)
 

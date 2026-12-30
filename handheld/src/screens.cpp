@@ -740,13 +740,20 @@ public:
         int bx = 80, bw = g.w() - 160, by = fy + 13;
         g.fill(bx, by, bw, 8, theme::PANEL_HI);
         if (song.duration > 0) g.fill(bx, by, static_cast<int>(bw * std::max(0.0, std::min(1.0, pos / song.duration))), 8, theme::ACCENT);
-        if (song.duration > 0 && song.loop_start > 0.5) {
-            // The part that repeats: a line under the bar, with a post at each end.
+        double loop = song.loop_end - song.loop_start;
+        if (song.duration > 0 && song.loop_start >= 0 && loop > 0 && (song.loop_start > 0.5 || song.loop_plays > 1)) {
+            // The part that repeats: a line under the bar, with a post at each
+            // end. Each time it plays again: the same above the bar.
             auto at = [&](double s) { return bx + static_cast<int>(bw * std::max(0.0, std::min(1.0, s / song.duration))); };
-            int a = at(song.loop_start), b = at(song.loop_end);
-            g.fill(a, by + 11, std::max(2, b - a), 2, theme::GOOD);
-            g.fill(a, by - 4, 2, 17, theme::GOOD);
-            g.fill(b - 2, by - 4, 2, 17, theme::GOOD);
+            for (int i = 0; i < song.loop_plays; ++i) {
+                double from = song.loop_start + i * loop;
+                if (from >= song.duration) break;
+                int a = at(from) + (i ? 1 : 0), b = std::max(a + 4, at(from + loop) - (song.loop_plays > 1 ? 1 : 0));
+                int top = i ? by - 5 : by;
+                g.fill(a, i ? by - 5 : by + 11, b - a, 2, theme::GOOD);
+                g.fill(a, top, 2, 13, theme::GOOD);
+                g.fill(b - 2, top, 2, 13, theme::GOOD);
+            }
         }
         g.text(bx - 10, fy + 8, fmt_time(pos), 15, theme::TEXT_DIM, Align::Right);
         g.text(bx + bw + 10, fy + 8, fmt_time(song.duration), 15, theme::TEXT_DIM);

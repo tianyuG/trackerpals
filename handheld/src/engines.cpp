@@ -233,7 +233,7 @@ public:
         }
 #endif
         if (loop_start > kMarkedLoop) {
-            passes_ = opts.loop_passes;
+            loop_plays = passes_ = opts.loop_passes;
             duration = passes_length(loop_start, loop_end, passes_);
         }
         openmpt_module_set_repeat_count(mod, passes_ - 1);
@@ -445,10 +445,12 @@ std::unique_ptr<Song> open_gme(const std::string& path, int sub, const EngineOpt
     if (info.loop > 0 && info.intro >= 0) {
         s->loop_start = info.intro / 1000.0;
         s->loop_end = (info.intro + info.loop) / 1000.0;
+        s->loop_plays = opts.loop_passes;
     }
     if (!listed.empty()) {
         const M3uTrack& t = listed[s->subsong].second;
         length = gme_length(t, opts.default_seconds, opts.loop_passes);
+        s->loop_plays = t.loop > 0 ? opts.loop_passes : 1;
         info.song = t.title;
         if (!m3u.game.empty()) info.game = m3u.game;
         if (!m3u.composer.empty()) info.author = m3u.composer;
@@ -756,6 +758,7 @@ public:
         if (loop_start >= 0) loop_end = duration;
         if (loop_start > kMarkedLoop && opts.loop_passes > 1) {
             duration = passes_length(loop_start, loop_end, opts.loop_passes);
+            loop_plays = opts.loop_passes;
             repeats_ = true;
         }
         hvl_InitSubsong(ht_, static_cast<uint32>(subsong));
@@ -902,7 +905,7 @@ public:
     void repeat(int passes) {
         if (passes < 2 || loop_start <= kMarkedLoop) return;
         repeats_ = true;
-        passes_ = passes;
+        loop_plays = passes_ = passes;
         duration = passes_length(loop_start, loop_end, passes);
         ymMusicSetLoopMode(m_, 1);
     }
