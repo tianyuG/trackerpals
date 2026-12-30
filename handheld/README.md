@@ -53,7 +53,7 @@ To update, copy the new `Apps/TrackerPals` over the old one. Keep its `data`
 folder: it holds the database, settings and log. Delete it to start over.
 
 If it doesn't start or misbehaves, `Apps/TrackerPals/data/log.txt` says what
-happened.
+happened. `log.1.txt` to `log.5.txt` are from the sessions before, newest first.
 
 ## Buttons
 

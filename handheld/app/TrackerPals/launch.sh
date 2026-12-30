@@ -4,6 +4,11 @@ cd "$(dirname "$0")" || exit 1
 SD="${SDCARD_PATH:-/mnt/SDCARD}"
 mkdir -p data "$SD/Music"
 LOG=data/log.txt
+# Keep the logs of the last five sessions: log.1.txt is the one before this.
+for n in 4 3 2 1; do
+    [ -f "data/log.$n.txt" ] && mv -f "data/log.$n.txt" "data/log.$((n + 1)).txt"
+done
+[ -f "$LOG" ] && mv -f "$LOG" data/log.1.txt
 
 # SDL2 comes from the firmware: only its build knows the TrimUI display.
 export LD_LIBRARY_PATH="/usr/trimui/lib:/usr/lib:/lib:$LD_LIBRARY_PATH"
@@ -25,7 +30,6 @@ rm -f /tmp/trackerpals-backlight /tmp/trackerpals-power
     date
     uname -a
     echo "AUDIODEV=${AUDIODEV:-default}"
-    echo "leds:" $(ls /sys/class/led_anim 2>/dev/null)
 } > "$LOG" 2>&1
 
 # Songs are looked for in these folders; add more as extra arguments.
