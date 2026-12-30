@@ -27,6 +27,8 @@ enum class Btn {
 };
 Btn map_key(SDL_Keycode k);
 
+// After folder names, only on the screen, as people named folders on the classic Mac OS.
+const char* const kFolderMark = " \u0192";
 // As printed on the two buttons.
 const char* const kSelectSign = "\u2501";
 const char* const kStartSign = "\u25B6";
@@ -95,7 +97,7 @@ public:
     // folder. `files` is the folder as listed; empty = list it now.
     void play_file(const std::string& path, int subsong, std::vector<std::string> files = {});
     std::string browser_folder();  // the folder open in the file manager, "" = all roots
-    std::string folder_label(const std::string& folder);  // "Music/amiga"
+    std::string folder_label(const std::string& folder);  // "Music \u0192/amiga \u0192"
     // Marks a file as hidden or not. Hiding what is playing moves on to the next tune.
     void set_hidden(const std::string& path, bool hidden);
     void menu(const std::string& title, std::vector<MenuItem> items);

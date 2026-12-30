@@ -45,7 +45,8 @@ Press Select and Start together to save a screenshot to
 
 **A** opens a folder and **B** goes back up. The top line shows where you are,
 starting from the music folder. **L1** and **R1** move a page at a time. Zip files
-open like folders.
+open like folders. The ƒ after folder names is a nod to the classic Mac OS and only
+appears on the screen: the folders on the card keep their names.
 
 **A** on a tune plays it and queues the other tunes of its folder. To play a whole
 folder with its subfolders, highlight it and press **R2**.

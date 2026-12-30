@@ -1,5 +1,6 @@
 #include "ui.h"
 
+#include <strings.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -232,9 +233,19 @@ std::string App::browser_folder() {
 }
 
 std::string App::folder_label(const std::string& folder) {
+    if (folder.empty()) return "Library";
+    std::string path = basename_of(folder), out;
     for (auto& r : cfg_.roots)
-        if (folder == r || folder.compare(0, r.size() + 1, r + "/") == 0) return basename_of(r) + folder.substr(r.size());
-    return folder.empty() ? "Library" : basename_of(folder);
+        if (folder == r || folder.compare(0, r.size() + 1, r + "/") == 0) {
+            path = basename_of(r) + folder.substr(r.size());
+            break;
+        }
+    std::stringstream parts(path);
+    for (std::string name; std::getline(parts, name, '/');) {
+        bool zip = name.size() > 4 && strcasecmp(name.c_str() + name.size() - 4, ".zip") == 0;
+        out += (out.empty() ? "" : "/") + name + (zip ? "" : kFolderMark);
+    }
+    return out;
 }
 
 void App::play_file(const std::string& path, int subsong, std::vector<std::string> files) {
