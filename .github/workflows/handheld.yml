@@ -28,6 +28,9 @@ jobs:
       - name: Hidden files
         run: python3 handheld/tests/test_hide.py
 
+      - name: Screenshots
+        run: python3 handheld/tests/test_screenshot.py
+
       - name: Check notes and loop points
         run: python3 handheld/tests/test_info.py
 

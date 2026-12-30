@@ -208,9 +208,9 @@ TTF_Font* Gfx::font(int size, int face) {
     auto key = std::make_pair(size, face);
     auto it = fonts_.find(key);
     if (it != fonts_.end()) return it->second;
-    static const char* const kFiles[] = {"Regular", "Bold", "Italic", "BoldItalic"};
+    static const char* const kFiles[] = {"Regular", "Bold", "Italic", "BoldItalic", "Regular"};
     std::string path = font_dir_ + "/IosevkaTerm-" + kFiles[face] + ".ttf";
-    TTF_Font* f = TTF_OpenFont(path.c_str(), font_px(size));
+    TTF_Font* f = TTF_OpenFont(path.c_str(), font_px(size) + (face == kSignFace ? kSignLarger : 0));
     fonts_[key] = f;
     return f;
 }
@@ -262,28 +262,24 @@ Uint32 code_point(const std::string& s) {
 }
 }  // namespace
 
+int Gfx::sign(int x, int y, const std::string& ch, int size, Color c, Align a) {
+    TTF_Font *small = font(size, 0), *large = font(size, kSignFace);
+    SDL_Surface* surf = small && large && !ch.empty() ? rendered(ch, size, c, kSignFace) : nullptr;
+    if (!surf) return 0;
+    // From the top of a line to the middle of the character.
+    auto middle = [&](TTF_Font* f) {
+        int x0, x1, y0 = 0, y1 = 0, adv;
+        TTF_GlyphMetrics32(f, code_point(ch), &x0, &x1, &y0, &y1, &adv);
+        return TTF_FontAscent(f) - (y0 + y1) / 2;
+    };
+    SDL_Rect dst = {px(x) - (a == Align::Right ? surf->w : a == Align::Center ? surf->w / 2 : 0), px(y) + middle(small) - middle(large), 0, 0};
+    SDL_BlitSurface(surf, nullptr, screen_, &dst);
+    return units(surf->w);
+}
+
 bool Gfx::has_character(const std::string& ch) {
     TTF_Font* f = font(16, 0);
     return f && TTF_GlyphIsProvided32(f, code_point(ch));
-}
-
-void Gfx::button(int x, int y, const std::string& ch, int size, Color c) {
-    TTF_Font* f = font(size, 0);
-    int x0, x1, y0, y1, adv;
-    if (!f || TTF_GlyphMetrics32(f, code_point(ch), &x0, &x1, &y0, &y1, &adv) != 0 || x1 <= x0) return;
-    // Pick the font size that makes the circle as wide as button_width().
-    int want = px(button_width(size));
-    int big = std::max(size, std::min(size * 3, size * want / (x1 - x0)));
-    TTF_Font* bf = font(big, 0);
-    if (!bf || TTF_GlyphMetrics32(bf, code_point(ch), &x0, &x1, &y0, &y1, &adv) != 0) return;
-    SDL_Surface* surf = rendered(ch, big, c, 0);
-    if (!surf) return;
-    // Centre it on the capital letters beside it.
-    int cx0, cx1, cy0, cy1;
-    TTF_GlyphMetrics32(f, 'H', &cx0, &cx1, &cy0, &cy1, &adv);
-    int middle = px(y) + TTF_FontAscent(f) - (cy0 + cy1) / 2;
-    SDL_Rect dst = {px(x) + (want - (x1 - x0)) / 2 - std::max(0, x0), middle - (TTF_FontAscent(bf) - (y0 + y1) / 2), 0, 0};
-    SDL_BlitSurface(surf, nullptr, screen_, &dst);
 }
 
 void Gfx::mono_text(int x, int y, const std::string& s, int size, Color c) {

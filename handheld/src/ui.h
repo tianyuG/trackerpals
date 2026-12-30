@@ -22,9 +22,14 @@ enum class Btn {
     // The sticks. A screen gets these only when it wants_sticks(). Otherwise the
     // left one is the D-pad and pressing either turns the screen off.
     LUp, LDown, LLeft, LRight, LPress, RUp, RDown, RLeft, RRight, RPress,
+    Screenshot,  // Select and Start together
     None
 };
 Btn map_key(SDL_Keycode k);
+
+// As printed on the two buttons.
+const char* const kSelectSign = "\u2501";
+const char* const kStartSign = "\u25B6";
 
 class App;
 class Pad;
@@ -55,6 +60,7 @@ public:
 struct MenuItem {
     std::string label;
     std::function<void()> action;
+    std::string button = "";  // the button that does the same, as in the hints: "HoldX"
 };
 
 struct AppConfig {
@@ -102,6 +108,9 @@ public:
     // `hints` is "A Open   Y Menu   HoldY Next": three spaces between entries.
     // A, B, X and Y are drawn as the round buttons, filled when held.
     void draw_hints(Gfx& g, const std::string& hints, int y = -1);
+    // How a button is written: "Y" is a circled Y, "HoldY" a filled one, others stay as they are.
+    static std::string button_sign(Gfx& g, const std::string& button);
+    static bool is_sign(const std::string& s) { return !s.empty() && (s[0] & 0x80); }
     void draw_mini_player(Gfx& g, int y, double t);
     void draw_stars(Gfx& g, int x, int y, int rating, int size);
     // The sign in front of a hidden file's name. Returns the width it takes.
@@ -134,6 +143,8 @@ private:
     void handle(Btn b);
     void button_down(Btn b);
     void button_up(Btn b);
+    bool pair_down(Btn b);
+    void take_screenshot();
     void draw(double t);
 
     AppConfig cfg_;
@@ -153,8 +164,12 @@ private:
     bool quit_ = false;
     bool screen_on_ = true;
     double last_input_ = 0;
+    double drawn_at_ = 0;  // the time given to the last draw()
     double held_since_ = 0;  // since when X or Y is held, while it may still become HoldX or HoldY
     Btn held_ = Btn::None;
+    // Select and Start act when released, so that pressing both does neither's job.
+    bool select_down_ = false, start_down_ = false;
+    Btn waiting_ = Btn::None;  // the one that acts on release
 };
 
 std::string fmt_time(double seconds);

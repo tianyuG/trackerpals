@@ -129,6 +129,8 @@ void Pad::poll(double now, const std::function<void(Btn)>& press, const std::fun
     while ((n = read(fd_, &e, sizeof e)) == static_cast<ssize_t>(sizeof e)) event(e, now, press, release);
     if (n < 0 && errno != EAGAIN && errno != EINTR) {  // the input daemon restarted
         close_device();
+        release(Btn::Select);  // or they would seem held from now on
+        release(Btn::Start);
         return;
     }
     if (held_ != Btn::None && now >= repeat_at_) {

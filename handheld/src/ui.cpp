@@ -5,11 +5,15 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <map>
 #include <sstream>
 
+#include "miniz/tp_rename.h"  // our miniz, renamed apart from libopenmpt's
+#include "miniz/miniz.h"
 #include "screens.h"
 #ifdef TP_TRIMUI
 #include <signal.h>
@@ -342,11 +346,7 @@ void App::draw_header(Gfx& g, const std::string& title, const std::string& right
     if (!right.empty()) {
         std::string r = g.ellipsize(right, 15, 220);
         rw = g.text(g.w() - 26 - sw, 9, r, 15, theme::ACCENT, Align::Right);
-        if (select_icon) {  // the upright bar printed on the button
-            const int w = 4, x = g.w() - 26 - sw - rw - w - 8;
-            g.fill(x, 11, w, 12, theme::ACCENT);
-            rw += w + 8;
-        }
+        if (select_icon) rw += 6 + g.text(g.w() - 32 - sw - rw, 9, kSelectSign, 15, theme::ACCENT, Align::Right);
     }
     int room = g.w() - 40 - sw - rw - (rw ? 6 : 0);
     std::string shown = title;
@@ -357,22 +357,28 @@ void App::draw_header(Gfx& g, const std::string& title, const std::string& right
     g.text_fit(10, 6, room, shown, 19, theme::TEXT, -1, true);
 }
 
-void App::draw_hints(Gfx& g, const std::string& hints, int y) {
-    if (y < 0) {
-        y = g.h() - kHintsH;
-        g.fill(0, y, g.w(), kHintsH, theme::PANEL);
-    }
-    struct Entry {
-        std::string button, text;  // a round button's character, then the words
-    };
-    static const std::map<std::string, std::pair<const char*, const char*>> kRound = {
-        // key: the character, and what to write when the font doesn't have it
+std::string App::button_sign(Gfx& g, const std::string& button) {
+    static const std::map<std::string, std::pair<const char*, const char*>> kSigns = {
+        // the character, and what to write when the font doesn't have it
         {"A", {"\u24B6", "A"}}, {"B", {"\u24B7", "B"}}, {"X", {"\u24CD", "X"}}, {"Y", {"\u24CE", "Y"}},
         {"HoldA", {"\U0001F150", "Hold A"}}, {"HoldB", {"\U0001F151", "Hold B"}},
         {"HoldX", {"\U0001F167", "Hold X"}}, {"HoldY", {"\U0001F168", "Hold Y"}},
         // the sticks, moved and pressed
         {"L", {"\u24C1", "L stick"}}, {"R", {"\u24C7", "R stick"}},
         {"PressL", {"\U0001F15B", "Press L"}}, {"PressR", {"\U0001F161", "Press R"}},
+    };
+    auto it = kSigns.find(button);
+    if (it == kSigns.end()) return button;
+    return g.has_character(it->second.first) ? it->second.first : it->second.second;
+}
+
+void App::draw_hints(Gfx& g, const std::string& hints, int y) {
+    if (y < 0) {
+        y = g.h() - kHintsH;
+        g.fill(0, y, g.w(), kHintsH, theme::PANEL);
+    }
+    struct Entry {
+        std::string button, text;
     };
     const int size = 13, gap = 5;
     std::vector<Entry> entries;
@@ -384,22 +390,17 @@ void App::draw_hints(Gfx& g, const std::string& hints, int y) {
         if (part.empty()) continue;
         Entry entry{"", part};
         size_t space = part.find(' ');
-        auto it = kRound.find(part.substr(0, space));
-        if (it != kRound.end() && space != std::string::npos) {
-            if (g.has_character(it->second.first)) entry = {it->second.first, part.substr(space + 1)};
-            else entry.text = it->second.second + part.substr(space);
-        }
-        width += (entry.button.empty() ? 0 : g.button_width(size) + gap) + g.text_width(entry.text, size);
+        std::string sign = space == std::string::npos ? "" : button_sign(g, part.substr(0, space));
+        if (is_sign(sign) && sign != part.substr(0, space)) entry = {sign, part.substr(space + 1)};
+        else if (!sign.empty()) entry.text = sign + part.substr(space);
+        width += (entry.button.empty() ? 0 : g.sign_width(entry.button, size) + gap) + g.text_width(entry.text, size);
         entries.push_back(entry);
     }
     int n = static_cast<int>(entries.size());
     int space = n > 1 ? std::max(6, std::min(20, (g.w() - 20 - width) / (n - 1))) : 0;  // a full line gets narrower gaps
     int x = 10;
     for (auto& e : entries) {
-        if (!e.button.empty()) {
-            g.button(x, y + 4, e.button, size, theme::TEXT);
-            x += g.button_width(size) + gap;
-        }
+        if (!e.button.empty()) x += g.sign(x, y + 4, e.button, size, theme::TEXT) + gap;
         g.text_fit(x, y + 4, std::max(0, g.w() - 10 - x), e.text, size, theme::TEXT_DIM);
         x += g.text_width(e.text, size) + space;
     }
@@ -443,8 +444,21 @@ void App::draw_chip(Gfx& g, int x, int y, int w, int h, const std::string& label
 
 // ---- main loop ---------------------------------------------------------
 
+// Select or Start pressed: true when it has to wait for the release.
+bool App::pair_down(Btn b) {
+    bool& down = b == Btn::Select ? select_down_ : start_down_;
+    bool other = b == Btn::Select ? start_down_ : select_down_;
+    if (down) return true;  // a keyboard repeating the key
+    if (!screen_on_ || !setting_int("screenshots", 1)) return false;
+    down = true;
+    waiting_ = other ? Btn::None : b;
+    if (other) handle(Btn::Screenshot);
+    return true;
+}
+
 void App::button_down(Btn b) {
     held_ = Btn::None;
+    if ((b == Btn::Select || b == Btn::Start) && pair_down(b)) return;
     if (screen_on_ && !stack_.back()->wants_sticks()) {
         switch (b) {
             case Btn::LUp: b = Btn::Up; break;
@@ -465,6 +479,14 @@ void App::button_down(Btn b) {
 }
 
 void App::button_up(Btn b) {
+    if (b == Btn::Select || b == Btn::Start) {
+        (b == Btn::Select ? select_down_ : start_down_) = false;
+        if (waiting_ == b) {
+            waiting_ = Btn::None;
+            handle(b);
+        }
+        return;
+    }
     if (b == Btn::None || b != held_) return;
     held_ = Btn::None;
     handle(b);
@@ -486,6 +508,10 @@ void App::handle(Btn b) {
         screen_off();
         return;
     }
+    if (b == Btn::Screenshot) {
+        take_screenshot();
+        return;
+    }
     // Select and Start go to the file manager and Now Playing from anywhere.
     // Once there, they sort and pause.
     if (b == Btn::Select && stack_.size() > 1) {
@@ -503,7 +529,51 @@ void App::handle(Btn b) {
     stack_.back()->key(b);
 }
 
+// Saves what is on the screen as data/screenshots/<date>-<time>.png.
+void App::take_screenshot() {
+    SDL_Surface* picture = nullptr;
+    std::string dir = cfg_.data_dir + "/screenshots", bmp = dir + "/visualizer.bmp";
+    mkdir(dir.c_str(), 0755);
+    if (stack_.back()->uses_gpu()) {
+        if (stack_.back()->save_picture(bmp)) picture = SDL_LoadBMP(bmp.c_str());
+        unlink(bmp.c_str());
+    } else {
+        if (toast_.compare(0, 10, "Screenshot") == 0) toast_.clear();  // about the one before
+        draw(drawn_at_);
+        picture = gfx_.surface();
+    }
+    SDL_Surface* rgb = picture ? SDL_ConvertSurfaceFormat(picture, SDL_PIXELFORMAT_RGB24, 0) : nullptr;
+    if (picture && picture != gfx_.surface()) SDL_FreeSurface(picture);
+    bool ok = false;
+    if (rgb) {
+        std::vector<unsigned char> rows;  // without the padding SDL leaves after each row
+        size_t row = static_cast<size_t>(rgb->w) * 3, size = 0;
+        for (int y = 0; y < rgb->h; ++y) {
+            const unsigned char* p = static_cast<const unsigned char*>(rgb->pixels) + y * rgb->pitch;
+            rows.insert(rows.end(), p, p + row);
+        }
+        void* png = tdefl_write_image_to_png_file_in_memory_ex(rows.data(), rgb->w, rgb->h, 3, &size, 3, MZ_FALSE);
+        char stamp[32];
+        time_t now = time(nullptr);
+        strftime(stamp, sizeof stamp, "%Y-%m-%d-%H%M%S", localtime(&now));
+        std::string path = dir + "/" + stamp + ".png";
+        for (int n = 2; access(path.c_str(), F_OK) == 0; ++n) path = dir + "/" + stamp + "-" + std::to_string(n) + ".png";
+        FILE* f = png ? fopen(path.c_str(), "wb") : nullptr;
+        if (f) {
+            ok = fwrite(png, 1, size, f) == size;
+            ok = fclose(f) == 0 && ok;
+            if (!ok) unlink(path.c_str());
+        }
+        fprintf(stderr, "screenshot: %s %s\n", path.c_str(), ok ? "saved" : strerror(errno));
+        mz_free(png);
+        SDL_FreeSurface(rgb);
+    }
+    if (!rgb) fprintf(stderr, "screenshot: no picture: %s\n", SDL_GetError());
+    toast(ok ? "Screenshot saved" : "Screenshot could not be saved", 1.5);
+}
+
 void App::draw(double t) {
+    drawn_at_ = t;
     Gfx& g = gfx_;
     // Draw the topmost full screen, then any overlays above it.
     size_t base = stack_.size() - 1;
@@ -529,7 +599,7 @@ void App::run() {
         std::string k;
         const char* names[] = {"UP", "DOWN", "LEFT", "RIGHT", "A", "B", "X", "Y", "L1", "R1", "L2", "R2", "SELECT", "START", "MENU",
                                "POWER", "HOLDX", "HOLDY", "FN1", "FN2", "LUP", "LDOWN", "LLEFT", "LRIGHT", "LPRESS",
-                               "RUP", "RDOWN", "RLEFT", "RRIGHT", "RPRESS"};
+                               "RUP", "RDOWN", "RLEFT", "RRIGHT", "RPRESS", "SCREENSHOT"};
         while (std::getline(ss, k, ','))
             for (int i = 0; i < static_cast<int>(sizeof names / sizeof *names); ++i)
                 if (k == names[i]) script.push_back(static_cast<Btn>(i));

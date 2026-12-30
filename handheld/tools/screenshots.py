@@ -176,6 +176,7 @@ def main() -> None:
     shot("browser-subsongs", music / "C64", "RIGHT")
     shot("menu", music, "Y")
     shot("now-playing-mod", amiga, "A", frames=240)
+    shot("menu-now-playing", amiga, "A,Y", frames=30)
     shot("now-playing-sid", music / "C64", "RIGHT,DOWN,DOWN,A", frames=120)
     shot("now-playing-ahx", music / "AHX", "A", frames=200)
     shot("now-playing-ym", music / "Atari ST", "DOWN,A", frames=200)

@@ -103,7 +103,14 @@ public:
         for (int i = 0; i < n; ++i) {
             int ry = y + 48 + i * row;
             if (i == list_.sel) g.fill(x + 6, ry, w - 12, row - 2, theme::SELECTED);
-            g.text_fit(x + 18, ry + (row - 22) / 2, w - 36, items_[i].label, 18, i == list_.sel ? theme::TEXT : theme::TEXT_DIM);
+            int room = w - 36;
+            if (!items_[i].button.empty()) {
+                std::string sign = App::button_sign(g, items_[i].button);
+                int sx = x + w - 18, sy = ry + (row - 22) / 2;
+                room -= 12 + (App::is_sign(sign) ? g.sign(sx, sy, sign, 18, theme::TEXT_DIM, Align::Right)
+                                                 : g.text(sx, sy, sign, 18, theme::TEXT_DIM, Align::Right));
+            }
+            g.text_fit(x + 18, ry + (row - 22) / 2, room, items_[i].label, 18, i == list_.sel ? theme::TEXT : theme::TEXT_DIM);
         }
     }
 
@@ -327,14 +334,14 @@ public:
         Item* it = current();
         if (it && (it->kind == ItemKind::File || it->kind == ItemKind::Subsong))
 {
-            items.push_back({"Info and artist notes  (hold X)", [this] { show_info(); }});
+            items.push_back({"Info", [this] { show_info(); }, "HoldX"});
             items.push_back({it->hidden ? "Unhide" : "Hide", [this, path = it->path, hide = !it->hidden] { app.set_hidden(path, hide); }});
         }
         std::string folder = target_folder();
         if (app.player().has_current())
             items.push_back({"Locate Now Playing", [this] { app.locate(app.player().current()->path); }});
-        items.push_back({"Search  (FN2)", [this] { app.show_search(); }});
-        items.push_back({std::string("Show: ") + show_label(current_show()) + "  (L2)", [this] { cycle_show(); }});
+        items.push_back({"Search", [this] { app.show_search(); }, "FN2"});
+        items.push_back({std::string("Show: ") + show_label(current_show()), [this] { cycle_show(); }, "L2"});
         if (!folder.empty())
             items.push_back({"Random play: " + basename_of(folder), [this, folder] {
                 if (app.player().start_shuffle(folder)) app.show_now_playing();
@@ -626,10 +633,10 @@ public:
         items.push_back({"Visualizer", [this] { app.push(make_visualizer(app)); }});
         if (p.current()) {
             items.push_back({"Info", [this] { show_info(false); }});
-            items.push_back({"Artist notes", [this] { show_info(true); }});
+            items.push_back({"Artist notes", [this] { show_info(true); }, "HoldX"});
         }
         if (p.current() && pages_ > 1)
-            items.push_back({"Next channels  (" + std::to_string(page_ + 1) + "/" + std::to_string(pages_) + ")", [this] { ++page_; }});
+            items.push_back({"Next channels  (" + std::to_string(page_ + 1) + "/" + std::to_string(pages_) + ")", [this] { ++page_; }, "HoldY"});
         if (p.shuffling()) items.push_back({"Stop random play", [this] { app.player().stop_shuffle(); }});
         if (p.current() && p.current()->subsong_id) {
             items.push_back({"Add to playlist...", [this] {
@@ -645,7 +652,7 @@ public:
             bool hidden = app.db().is_hidden(p.current()->path);
             items.push_back({hidden ? "Unhide" : "Hide", [this, path = p.current()->path, hidden] { app.set_hidden(path, !hidden); }});
         }
-        items.push_back({"Queue", [this] { app.push(make_queue(app)); }});
+        items.push_back({"Queue", [this] { app.push(make_queue(app)); }, "X"});
         items.push_back({"Screen off", [this] { app.screen_off(); }});
         items.push_back({"Stop", [this] { app.player().stop(); app.pop(); }});
         app.menu("Now Playing", items);
@@ -828,7 +835,7 @@ public:
         }
         if (pages > 1) {
             std::string s = "Channels " + std::to_string(first + 1) + "-" + std::to_string(first + shown) + " of " +
-                            std::to_string(nch);
+                            std::to_string(nch) + ", " + App::button_sign(g, "HoldY") + " scroll";
             int tw = g.text_width(s, 12) + 10;
             g.fill(x0 + w - tw - 4, y0 + h - 18, tw, 16, theme::BG);
             g.text(x0 + w - 8, y0 + h - 17, s, 12, theme::TEXT_DIM, Align::Right);
@@ -836,8 +843,8 @@ public:
     }
 
     std::string hints() override {
-        return std::string("\xe2\x86\x91\xe2\x86\x93 Rate   \xe2\x86\x90\xe2\x86\x92 Seek   L1/R1 Track   L2/R2 Tune   X Queue   ") +
-               (app.player().has_current() ? "HoldX Notes   " : "") + "Y Menu" + (wants_hold(Btn::Y) ? "   HoldY Channels" : "");
+        return std::string("\xe2\x86\x91\xe2\x86\x93 Rate   \xe2\x86\x90\xe2\x86\x92 Seek   L1/R1 Track   L2/R2 Subsong   X Queue   ") +
+               (app.player().has_current() ? "HoldX Artist notes   " : "") + "Y Menu" + (wants_hold(Btn::Y) ? "   HoldY Next channels" : "");
     }
 
 private:
@@ -1068,7 +1075,7 @@ private:
     }
 
     void menu() {
-        app.menu("Queue", {{"Clear the queue", [this] {
+        app.menu("Queue", {{"Clear queue", [this] {
             app.confirm("Clear the whole queue?", [this] {
                 app.player().clear_queue();
                 items_.clear();
@@ -1102,7 +1109,7 @@ public:
         } else if (b == Btn::Y) {
             std::vector<MenuItem> items = {
                 {"Play all", [this] { if (!ids_.empty()) app.play_ids(ids_, 0); }},
-                {"Add all to the queue", [this] {
+                {"Add all to queue", [this] {
                      std::vector<QueueItem> items;
                      for (long id : ids_) {
                          QueueItem item;
@@ -1110,7 +1117,7 @@ public:
                          items.push_back(item);
                      }
                      app.player().enqueue(items, false);
-                     app.toast(std::to_string(ids_.size()) + " tunes added to the queue"); }},
+                     app.toast("Added " + App::tunes_text(ids_.size(), 0) + " to the queue"); }},
             };
             if (!pl_.dynamic())
                 items.push_back({"Delete playlist", [this] {
@@ -1198,7 +1205,7 @@ public:
         int n = count();
         if (!n) {
             draw_empty(g, kHeaderH + 40, "No playlists yet");
-            g.text(g.w() / 2, kHeaderH + 130, "Tick tunes with X in the library, then Y > New playlist", 15,
+            g.text(g.w() / 2, kHeaderH + 130, "Tick tunes with " + App::button_sign(g, "X") + " in the file manager, then " + App::button_sign(g, "Y") + " and New playlist", 15,
                    theme::TEXT_DIM, Align::Center);
             return;
         }
@@ -1249,6 +1256,7 @@ public:
             {"Screen off while playing", "screen_off_min", {"Never", "After 1 minute", "After 2 minutes", "After 5 minutes", "After 10 minutes"}, {0, 1, 2, 5, 10}, 2},
             {"Looped section plays", "loop_passes", {"1 time", "2 times", "3 times"}, {1, 2, 3}, 2},
             {"Tunes that never end play for", "default_seconds", {"2 minutes", "3 minutes", "5 minutes", "10 minutes"}, {120, 180, 300, 600}, 180},
+            {std::string("Take a screenshot with ") + kSelectSign + " + " + kStartSign, "screenshots", {"Off", "On"}, {0, 1}, 1},
         };
     }
 
