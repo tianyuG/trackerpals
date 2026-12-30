@@ -58,7 +58,7 @@ def main() -> None:
     db.execute("UPDATE subsongs SET rating = 4 WHERE track_id = (SELECT track_id FROM locations WHERE path = ?)",
                (str(amiga / "first_light.mod"),))
     db.commit()
-    stars = "Y,DOWN,DOWN,DOWN,A"  # Show, Random play, Queue, Playlists
+    stars = "Y,DOWN,A"  # Random play, Playlists
     assert play(stars + ",A,A", music) == "", "5 stars"
     assert play(stars + ",DOWN,A,A", music) == "first_light.mod", "4 stars"
     assert play(stars + ",DOWN,DOWN,A,A", music) == "first_light.mod", "5 + 4 stars"
@@ -67,6 +67,11 @@ def main() -> None:
         play("A," + keys, amiga)
         return db.execute("SELECT s.rating FROM subsongs s JOIN locations l ON l.track_id = s.track_id WHERE l.path = ?",
                           (str(amiga / "aurora_over_the_harbour.mod"),)).fetchone()[0] or 0
+
+    # FN1 opens the queue at the tune that is playing, and closes it again.
+    tunes = sorted(f.name for f in amiga.iterdir())
+    assert play("A,FN1,RIGHT,DOWN,DOWN,A", amiga) == tunes[1]
+    assert play("A,SELECT,FN1,FN1,DOWN,DOWN,A", amiga) == tunes[2], "back in the file manager"
 
     # The stars wrap around: none, down to 5, up to none, up to 1.
     assert [rate("DOWN"), rate("DOWN"), rate("UP"), rate("UP"), rate("UP")] == [5, 4, 5, 0, 1]

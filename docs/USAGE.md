@@ -18,11 +18,12 @@ The pictures show a made-up demo library.
 
 ## Getting around
 
-Four buttons work on every screen:
+Five buttons work on every screen:
 
 - **Select (━)** opens the file manager.
 - **Start (▶)** opens Now Playing.
-- **FN2** opens search.
+- **FN1** opens the queue, and closes it.
+- **FN2** opens search, and closes it.
 - **Menu** asks to quit.
 
 The line at the bottom of the screen shows the main buttons of the screen you
@@ -30,9 +31,10 @@ are on. A circled letter means press that button. A filled circle means hold it
 for half a second. **Y** opens a menu with everything else you can do there.
 
 To turn the screen off while the music keeps playing, press either stick (search
-uses the sticks for typing, so not there). Any button turns it back on. The
-screen also goes off by itself after two minutes of music, which you can change
-in [Settings](#settings).
+uses the sticks for typing, so not there). The screen also goes off by itself
+after two minutes of music. Any button turns it back on. [Settings](#settings) can
+change the two minutes, and let the shoulder buttons skip songs while the screen
+is off.
 
 Press Select and Start together to save a screenshot to
 `Apps/TrackerPals/data/screenshots/` on the card.
@@ -63,8 +65,10 @@ played. The last two show when each file was last played.
 
 ![Sorted by most recently played](screenshots/brick-pro/browser-recent.png)
 
-**L2** changes which files are listed: trackers and chip music only (to begin
-with), MP3 only, or all.
+**L2** is the filter: trackers and chip music only (to begin with), MP3 only, or
+all files. The top line shows the filter when it is one of the last two.
+
+![The filter set to MP3 only](screenshots/brick-pro/browser-filter.png)
 
 ### Ticking several
 
@@ -78,9 +82,8 @@ in a playlist. **B** clears the ticks.
 
 ![The file manager's menu](screenshots/brick-pro/menu.png)
 
-**Y** opens the menu. The signs on the right are the buttons that do the same
-without the menu. When something is playing, **Locate Now Playing** jumps to its
-file. **Random play** picks tunes from the highlighted folder, or from the folder
+**Y** opens the menu. When something is playing, **Locate Now Playing** jumps to
+its file. **Random play** picks tunes from the highlighted folder, or from the folder
 you are in, and repeats nothing until every tune has played once.
 
 ## Now Playing
@@ -99,9 +102,11 @@ channel is. If a tune has more channels than fit, hold **Y** for the next ones.
   gives it 5 stars, **Up** from 5 stars clears the rating.
 - **Left** and **Right** go back or forward 10 seconds. SID tunes can only go back
   to the start.
-- **L1** and **R1** are the previous and next tune, **L2** and **R2** the previous
-  and next subsong.
-- **X** opens the queue. Hold **X** for the artist's notes.
+- **L1** and **R1** are the previous and next song. **L2** and **R2** are the previous
+  and next subsong, or do the same as **L1** and **R1** for a song without subsongs.
+  After 3 seconds of a song, going back first returns to its start.
+- **X** opens the artist's notes. Hold **X** for info about the tune, as in the file
+  manager.
 
 A green bracket around the progress bar marks the part that repeats, when a tune
 loops back to somewhere other than its start.
@@ -123,15 +128,16 @@ Pick a result with the left stick and press that stick to play it.
   search everything, open the top folder in the file manager first.
 
 If you type several words, all of them have to match. Search only finds files
-that the **L2** filter shows.
+that the **L2** filter lets through.
 
 ## Queue
 
 ![A folder in the queue](screenshots/brick-pro/queue-folder.png)
 
-Tunes stay in the queue after they play, and an arrow marks the current one. A
-folder is one row: **Right** expands it, **Left** collapses it. **A** plays from the
-highlighted row, **X** removes it, and **Y** offers to clear the queue.
+**FN1** opens the queue from anywhere. Tunes stay in it after they play, and an
+arrow marks the current one. A folder is one row: **Right** expands it, **Left**
+collapses it. **A** plays from the highlighted row, **X** removes it, and **Y**
+offers to clear the queue.
 
 ## Playlists and ratings
 
@@ -162,8 +168,8 @@ Press **A** on a hidden file to unhide it, or use the menu.
 
 ## Info and artist notes
 
-Hold **X** on a file in the file manager. **Left** and **Right** switch between the
-two pages.
+Hold **X** on a file in the file manager, or while a tune plays in Now Playing.
+**Left** and **Right** switch between the two pages.
 
 ![Info](screenshots/brick-pro/info.png)
 
@@ -197,6 +203,9 @@ highlighted setting. Changes to the sound apply from the next tune.
 - **Looped section plays:** how often the repeating part of a tune plays.
 - **Tunes that never end play for:** the time limit for tunes that give no length.
 - **Take a screenshot with ━ + ▶:** turns the screenshot buttons on or off.
+- **Skip with L1/R1 and L2/R2 while the screen is off:** when on, these buttons
+  change the song or subsong and the screen stays off. When off, they turn the
+  screen on.
 
 ## Library and database
 

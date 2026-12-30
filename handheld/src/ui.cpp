@@ -200,14 +200,17 @@ void App::show_browser() {
     stack_.back()->on_show();
 }
 
-void App::show_search() {
+void App::show_search() { show_or_leave(&Screen::is_search, make_search); }
+void App::show_queue() { show_or_leave(&Screen::is_queue, make_queue); }
+
+void App::show_or_leave(bool (Screen::*is_it)() const, std::unique_ptr<Screen> (*make)(App&)) {
     while (stack_.size() > 1 && (stack_.back()->overlay() || stack_.back()->uses_gpu())) pop();
-    if (stack_.back()->is_search()) {
+    if ((stack_.back().get()->*is_it)()) {
         pop();
         return;
     }
     for (size_t i = 0; i < stack_.size(); ++i) {
-        if (!stack_[i]->is_search()) continue;
+        if (!(stack_[i].get()->*is_it)()) continue;
         while (stack_.size() > i + 1) {  // back to the one already open
             graveyard_.push_back(std::move(stack_.back()));
             stack_.pop_back();
@@ -215,7 +218,7 @@ void App::show_search() {
         stack_.back()->on_show();
         return;
     }
-    push(make_search(*this));
+    push(make(*this));
 }
 
 void App::locate(const std::string& path) {
@@ -271,6 +274,33 @@ void App::show_now_playing() {
         }
     }
     push(make_now_playing(*this));
+}
+
+bool App::skip(Btn b) {
+    Player& p = *player_;
+    int step = b == Btn::L1 || b == Btn::L2 ? -1 : 1;
+    if ((b == Btn::L2 || b == Btn::R2) && p.has_subsongs()) {
+        p.select_subsong(p.current()->subsong + step);
+        return true;
+    }
+    if (step > 0 ? p.next_song() : p.previous_song()) return true;
+    if (p.has_subsongs() && !p.shuffling() && p.one_file_group()) {
+        // Picking a subsong queued only this file: carry on in its folder.
+        std::string path = p.current()->path, folder = path.substr(0, path.find_last_of('/'));
+        std::vector<std::string> files;
+        for (auto& it : list_folder(folder, *db_, static_cast<Sort>(setting_int("sort", 0))))
+            if (it.kind == ItemKind::File) files.push_back(it.path);
+        int n = static_cast<int>(files.size());
+        int i = static_cast<int>(std::find(files.begin(), files.end(), path) - files.begin());
+        for (i = i < n ? i + step : -1; i >= 0 && i < n; i += step)
+            if (!db_->is_hidden(files[i]) && p.play_from(files[i], -1, folder, files)) return true;
+    }
+    if (step < 0) {
+        p.seek(0);
+        return true;
+    }
+    if (!p.shuffling()) p.stop();
+    return false;
 }
 
 void App::set_hidden(const std::string& path, bool hidden) {
@@ -336,7 +366,7 @@ std::string App::tunes_text(size_t tunes, int left_out) {
 
 // ---- shared drawing ----------------------------------------------------
 
-void App::draw_header(Gfx& g, const std::string& title, const std::string& right, bool select_icon, bool keep_end) {
+void App::draw_header(Gfx& g, const std::string& title, const std::string& right, bool keep_end) {
     g.fill(0, 0, g.w(), kHeaderH, theme::PANEL);
     std::string status = clock_text();
     std::string bat = battery_text();
@@ -344,9 +374,8 @@ void App::draw_header(Gfx& g, const std::string& title, const std::string& right
     int sw = g.text(g.w() - 10, 8, status, 16, theme::TEXT_DIM, Align::Right);
     int rw = 0;
     if (!right.empty()) {
-        std::string r = g.ellipsize(right, 15, 220);
+        std::string r = g.ellipsize(right, 15, 330);
         rw = g.text(g.w() - 26 - sw, 9, r, 15, theme::ACCENT, Align::Right);
-        if (select_icon) rw += 6 + g.text(g.w() - 32 - sw - rw, 9, kSelectSign, 15, theme::ACCENT, Align::Right);
     }
     int room = g.w() - 40 - sw - rw - (rw ? 6 : 0);
     std::string shown = title;
@@ -496,6 +525,11 @@ void App::button_up(Btn b) {
 void App::handle(Btn b) {
     last_input_ = monotonic_seconds();
     if (!screen_on_) {
+        bool shoulder = b == Btn::L1 || b == Btn::R1 || b == Btn::L2 || b == Btn::R2;
+        if (shoulder && player_->has_current() && setting_int("dark_skip", 0)) {
+            skip(b);
+            return;
+        }
         screen_on_ = true;
         gfx_.set_backlight(true);
         return;  // the press that wakes the screen does nothing else
@@ -521,6 +555,10 @@ void App::handle(Btn b) {
     }
     if (b == Btn::Start && !stack_.back()->is_now_playing()) {
         show_now_playing();
+        return;
+    }
+    if (b == Btn::Fn1) {
+        show_queue();
         return;
     }
     if (b == Btn::Fn2) {

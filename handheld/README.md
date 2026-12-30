@@ -5,7 +5,7 @@ A native C++ player for tracker and chip music, drawn at the Brick Pro's full
 
 | File manager | Now Playing |
 |---|---|
-| ![The file manager on a Brick Pro, while the library is indexed](docs/screenshots/device-file-manager.png) | ![Now Playing on a Brick Pro: a 39-channel module](docs/screenshots/device-now-playing.png) |
+| ![The file manager on a Brick Pro, while the library is indexed](docs/screenshots/device-file-manager.png) | ![Now Playing on a Brick Pro: a 13-channel S3M module](docs/screenshots/device-now-playing.png) |
 
 Both were taken on the device, with the player's own [screenshot buttons](#screenshots).
 
@@ -29,7 +29,7 @@ Both were taken on the device, with the player's own [screenshot buttons](#scree
 | libsidplayfp 2.16 | SID, PSID, RSID (each subsong is its own entry) |
 | HivelyTracker replayer | AHX, HVL |
 | ST-Sound | YM (YM2 to YM6) |
-| dr_mp3 | MP3 (hidden until the Show setting allows it) |
+| dr_mp3 | MP3 (hidden until the L2 filter allows it) |
 
 Zip files open like folders: the file manager lists what's inside, and the
 database keeps each file in a zip as its own entry (for example
@@ -76,18 +76,19 @@ These work on every screen:
 | Select (━) | File manager |
 | Start (▶) | Now Playing |
 | Select + Start | [Screenshot](#screenshots) |
+| FN1 | Queue |
 | FN2 | Search |
 | Menu | Ask to quit |
 | Up / Down, L1 / R1 | Move and page through lists |
 | Left stick | Same as the D-pad, except in search |
 | Press either stick | Turn the screen off while the music keeps playing, except in search. Any button wakes it |
 
-FN1 does nothing yet. Power belongs to the firmware and probably puts the whole
-device to sleep, which stops the music.
+FN1 and FN2 also close what they open. Power belongs to the firmware and
+probably puts the whole device to sleep, which stops the music.
 
 The bottom line lists the main buttons of the current screen. A circled letter
 means press that button, and a filled circle means hold it for half a second.
-The menus show the same signs beside entries that have a button of their own.
+A menu entry that has a button of its own shows the same sign.
 
 **File manager**
 
@@ -97,9 +98,9 @@ The menus show the same signs beside entries that have a button of their own.
 | B | Go up a folder |
 | Right / Left | Expand or collapse a file's subsongs. On a folder, open it or go up |
 | X | Tick tunes for the queue or a playlist; Y then opens the actions |
-| Y | Menu: hide or unhide the file, locate Now Playing (jumps to the file that is playing), show, random play, queue, playlists, screen off, library and database, settings, quit |
+| Y | Menu: hide or unhide the file, locate Now Playing (jumps to the file that is playing), random play, playlists, screen off, library and database, settings, quit |
 | Select (━) | Change the sort: A-Z, Z-A, recently played, least played |
-| L2 | Change what's shown: trackers and chip only (the default), MP3 only, or all |
+| L2 | Filter: trackers and chip only (the default), MP3 only, or all |
 | R2 | Play everything in the highlighted folder or zip |
 | Hold X | The highlighted tune's info and the artist's notes |
 
@@ -110,15 +111,15 @@ The menus show the same signs beside entries that have a button of their own.
 | A / Start | Pause or resume |
 | Up / Down | Rate the tune, 1 to 5 stars. It wraps around: down from no rating gives 5 stars, up from 5 clears it. Holding the button stops at the end |
 | Left / Right | Seek 10 s back or forward (SID tunes can only go back to the start) |
-| L1 / R1 | Previous or next tune in the queue |
-| L2 / R2 | Previous or next subsong |
-| X | Queue |
-| Hold X | Artist notes |
-| Y | Menu: visualizer, info, next channels, add to a playlist, clear the rating, hide, queue, screen off, stop random play, stop |
+| L1 / R1 | Previous or next song in the queue, past any other subsongs of this one. L1 goes back to the start first, after 3 seconds of a song |
+| L2 / R2 | Previous or next subsong. For a song without subsongs, the same as L1 / R1 |
+| X | Artist notes |
+| Hold X | Info |
+| Y | Menu: visualizer, next channels, add to a playlist, clear the rating, hide, screen off, stop random play, stop |
 | Hold Y | Next channels, for modules with more than fit on the screen |
 | B | Back |
 
-**Search** (FN2, or Y in the file manager)
+**Search** (FN2)
 
 | Button | Does |
 |---|---|
@@ -130,8 +131,8 @@ The menus show the same signs beside entries that have a button of their own.
 | Y | This folder, or this folder and its subfolders. It starts from the folder open in the file manager |
 | B | Delete a letter; with nothing typed, go back |
 
-Every typed word has to match. Search covers indexed files that the Show
-setting includes, and lists up to 200.
+Every typed word has to match. Search covers indexed files that the L2
+filter includes, and lists up to 200.
 
 **Visualizer** (Y in Now Playing)
 
@@ -141,13 +142,13 @@ setting includes, and lists up to 200.
 | Up / Down | Sharper or softer: the effect is drawn at 25, 50 (the default), 75 or 100% of the screen's resolution. Softer is faster |
 | X | What stays on screen: the tune and frame rate, only the tune, or nothing |
 | A | Pause or resume |
-| L1 / R1, L2 / R2 | Previous or next tune, previous or next subsong |
+| L1 / R1, L2 / R2 | Previous or next song or subsong, as in Now Playing |
 | B / Start | Back to Now Playing |
 
 The screen stays on while the visualizer is open. See
 [Visualizer effects](#visualizer-effects) for adding your own.
 
-**Queue:** a folder that was added or played as a whole is one row, such as
+**Queue** (FN1)**:** a folder that was added or played as a whole is one row, such as
 "3/24", which Right opens and Left folds up again. A plays from the highlighted
 row and X removes it, for a folder with all its tunes. A folder brings in up to
 5,000 tunes, subfolders included.
@@ -168,7 +169,7 @@ moves on to the next one.
 A green bracket around the progress bar marks the part that repeats, when the
 tune loops back to somewhere other than its start.
 
-**Info** (hold X in the file manager, Y in Now Playing) has two pages; Left and Right
+**Info** (hold X in the file manager and in Now Playing) has two pages; Left and Right
 switch between them:
 
 - **Info:** title, artist, format, the program it was made with, length, where
@@ -204,6 +205,7 @@ say when no loop was set. A change applies from the next tune.
 | Looped section plays | 2 times |
 | Tunes that never end play for | 3 minutes |
 | Take a screenshot with ━ + ▶ | On |
+| Skip with L1/R1 and L2/R2 while the screen is off | Off: they turn the screen on, like any other button |
 
 ### Screenshots
 

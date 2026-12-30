@@ -75,7 +75,7 @@ const char* show_label(Show s);
 Show next_show(Show s);
 void set_show(Show s);
 Show current_show();
-bool is_listed(const std::string& path);  // playable and matches the Show setting
+bool is_listed(const std::string& path);  // playable and matches the filter
 
 enum class ExportKind { TopRated, Ratings, Missing };
 // Writes a text file into `dir` and returns its path ("" on failure).

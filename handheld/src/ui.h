@@ -50,6 +50,7 @@ public:
     virtual void locate(const std::string& path) { (void)path; }  // the file manager: highlight this file
     virtual bool animated() const { return false; } // wants a redraw every frame
     virtual bool is_now_playing() const { return false; }
+    virtual bool is_queue() const { return false; }
     // Full-screen graphics: called instead of draw() while nothing is above it.
     virtual bool uses_gpu() const { return false; }
     virtual void render(double t) { (void)t; }
@@ -86,7 +87,9 @@ public:
     void replace_top(std::unique_ptr<Screen> s);
     void show_now_playing();
     void show_browser();  // the file manager, at the bottom of the stack
-    void show_search();   // or leave it, when it is open
+    // These two leave the screen when it is already the one open.
+    void show_search();
+    void show_queue();
     void locate(const std::string& path);  // in the file manager
     // Plays a file (subsong -1) or one subsong, and queues the rest of its
     // folder. `files` is the folder as listed; empty = list it now.
@@ -100,12 +103,14 @@ public:
     void toast(const std::string& msg, double seconds = 2.5);
     void quit() { quit_ = true; }
     void screen_off();
+    // L1/R1: the previous or next song. L2/R2: the subsong, or the song when the
+    // tune has no subsongs. False at the end of the queue.
+    bool skip(Btn b);
     bool repeating() const { return repeating_; }  // the button is being held, not newly pressed
 
     // shared drawing
     void draw_header(Gfx& g, const std::string& title, const std::string& right = "",
-                     bool select_icon = false,  // the Select button's sign, in front of `right`
-                     bool keep_end = false);    // a long title loses its start, not its end
+                     bool keep_end = false);  // a long title loses its start, not its end
     // `hints` is "A Open   Y Menu   HoldY Next": three spaces between entries.
     // A, B, X and Y are drawn as the round buttons, filled when held.
     void draw_hints(Gfx& g, const std::string& hints, int y = -1);
@@ -141,6 +146,7 @@ public:
     void apply_engine_settings();
 
 private:
+    void show_or_leave(bool (Screen::*is_it)() const, std::unique_ptr<Screen> (*make)(App&));
     void handle(Btn b);
     void button_down(Btn b, bool repeat = false);
     void button_up(Btn b);

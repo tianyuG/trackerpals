@@ -5,7 +5,7 @@ as an app on the stock firmware, so nothing needs flashing.
 
 | File manager | Now Playing |
 |---|---|
-| ![The file manager on a Brick Pro, while the library is indexed](handheld/docs/screenshots/device-file-manager.png) | ![Now Playing on a Brick Pro: a 39-channel module](handheld/docs/screenshots/device-now-playing.png) |
+| ![The file manager on a Brick Pro, while the library is indexed](handheld/docs/screenshots/device-file-manager.png) | ![Now Playing on a Brick Pro: a 13-channel S3M module](handheld/docs/screenshots/device-now-playing.png) |
 
 - **Plays files as they are:** modules, C64 SID, console and computer chip
   music, and MP3, also from inside zip files.
@@ -27,7 +27,7 @@ as an app on the stock firmware, so nothing needs flashing.
 | libsidplayfp 2.16 | SID, PSID, RSID (each subsong is its own entry) |
 | HivelyTracker replayer | AHX, HVL |
 | ST-Sound | YM (YM2 to YM6) |
-| dr_mp3 | MP3 (hidden until the Show setting allows it) |
+| dr_mp3 | MP3 (hidden until the L2 filter allows it) |
 
 ## Install
 

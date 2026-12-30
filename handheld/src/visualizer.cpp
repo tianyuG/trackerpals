@@ -616,10 +616,9 @@ public:
             case Btn::A: p.toggle_pause(); break;
             case Btn::Left: step(-1); break;
             case Btn::Right: step(+1); break;
-            case Btn::L1: p.previous(); break;
-            case Btn::R1: if (!p.next()) note_ = "End of the queue"; break;
-            case Btn::L2: if (p.current()) p.select_subsong(p.current()->subsong - 1); break;
-            case Btn::R2: if (p.current()) p.select_subsong(p.current()->subsong + 1); break;
+            case Btn::L1: case Btn::R1: case Btn::L2: case Btn::R2:
+                if (!app.skip(b)) note_ = "End of the queue";
+                break;
             case Btn::Down: set_scale(scale_ - 1); break;
             case Btn::Up: set_scale(scale_ + 1); break;
             case Btn::X:
