@@ -76,10 +76,11 @@ half a second.
 | B / Left | Go up a folder (Left also folds subsongs away) |
 | Right / Left | Expand or collapse a file's subsongs |
 | X | Tick tunes for the queue or a playlist; Y then opens the actions |
-| Y | Menu: locate Now Playing (jumps to the file that is playing), search, show, random play, queue, playlists, library and database, settings |
+| Y | Menu: locate Now Playing (jumps to the file that is playing), hide or unhide the file, search, show, random play, queue, playlists, library and database, settings |
 | Select | Change the sort: A-Z, Z-A, recently played, least played |
 | L2 | Change what's shown: trackers and chip only (the default), MP3 only, or all |
-| R2 | On a folder or zip: play everything in it. On a tune: its info and the artist's notes |
+| R2 | Play everything in the highlighted folder or zip |
+| Hold X | The highlighted tune's info and the artist's notes |
 
 **Now Playing**
 
@@ -92,7 +93,7 @@ half a second.
 | L2 / R2 | Previous or next subsong |
 | X | Queue |
 | Hold X | Artist notes |
-| Y | Menu: visualizer, info, artist notes, next channels, add to a playlist, clear the rating, stop random play, stop |
+| Y | Menu: visualizer, info, artist notes, next channels, add to a playlist, clear the rating, hide, stop random play, stop |
 | Hold Y | Next channels, for modules with more than fit |
 | B | Back |
 
@@ -135,13 +136,18 @@ around it, in the order shown and without subfolders. Playing a subsong queues
 the other subsongs of that file. Playing from the same folder again updates its
 row in the queue.
 
+**Hidden files** have a burgundy ∅ in front of a darker name. The queue,
+playlists and random play pass over them, and A on one asks whether to unhide
+it. Hiding covers all subsongs of the file. Hiding the tune that is playing
+moves on to the next one.
+
 **Playlists** starts with three lists that keep themselves up to date: 5 stars,
 4 stars, and both.
 
 A green bracket around the progress bar marks the part that repeats, when the
 tune loops back to somewhere other than its start.
 
-**Info** (R2 in the browser, Y in Now Playing) has two pages; Left and Right
+**Info** (hold X in the file manager, Y in Now Playing) has two pages; Left and Right
 switch between them:
 
 - **Info:** title, artist, format, the program it was made with, length, where
@@ -154,6 +160,7 @@ switch between them:
 ![Artist notes](docs/screenshots/info-notes.png)
 ![A folder in the queue](docs/screenshots/queue-folder.png)
 ![Search](docs/screenshots/search.png)
+![Hidden files](docs/screenshots/browser-hidden.png)
 
 | Format | Artist notes | Loop point |
 |---|---|---|

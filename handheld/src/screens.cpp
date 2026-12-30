@@ -76,6 +76,7 @@ public:
         : Screen(app), title_(std::move(title)), items_(std::move(items)) {}
 
     bool overlay() const override { return true; }
+    bool animated() const override { return true; }  // a long title scrolls
 
     void key(Btn b) override {
         int n = static_cast<int>(items_.size());
@@ -89,7 +90,8 @@ public:
         }
     }
 
-    void draw(Gfx& g, double) override {
+    void draw(Gfx& g, double t) override {
+        if (shown_ < 0) shown_ = t;
         g.blend(0, 0, g.w(), g.h(), theme::BG, 150);
         int n = static_cast<int>(items_.size());
         int w = 360, row = std::min(36, (g.h() - 70) / std::max(1, n));  // long menus get tighter rows
@@ -97,7 +99,7 @@ public:
         int x = (g.w() - w) / 2, y = std::max(10, (g.h() - h) / 2);
         g.fill(x, y, w, h, theme::PANEL);
         g.fill(x, y, w, 2, theme::ACCENT);
-        g.text(x + 16, y + 12, title_, 18, theme::ACCENT, Align::Left, true);
+        g.text_fit(x + 16, y + 12, w - 32, title_, 18, theme::ACCENT, t - shown_, 1);
         for (int i = 0; i < n; ++i) {
             int ry = y + 48 + i * row;
             if (i == list_.sel) g.fill(x + 6, ry, w - 12, row - 2, theme::SELECTED);
@@ -111,6 +113,7 @@ private:
     std::string title_;
     std::vector<MenuItem> items_;
     ListView list_;
+    double shown_ = -1;
 };
 
 // ---- library browser ---------------------------------------------------
@@ -133,6 +136,10 @@ public:
     bool animated() const override { return true; }
 
     void on_show() override { refresh(); }
+
+    bool wants_hold(Btn b) const override {
+        return b == Btn::X && list_.sel < static_cast<int>(items_.size()) && !is_folder(items_[static_cast<size_t>(list_.sel)]);
+    }
 
     int rows() const {
         int h = kScreenH - kHeaderH - kHintsH - (app.player().has_current() ? kMiniH : 0);
@@ -319,7 +326,10 @@ public:
         std::vector<MenuItem> items;
         Item* it = current();
         if (it && (it->kind == ItemKind::File || it->kind == ItemKind::Subsong))
-            items.push_back({"Info and artist notes  (R2)", [this] { show_info(); }});
+{
+            items.push_back({"Info and artist notes  (hold X)", [this] { show_info(); }});
+            items.push_back({it->hidden ? "Unhide" : "Hide", [this, path = it->path, hide = !it->hidden] { app.set_hidden(path, hide); }});
+        }
         std::string folder = target_folder();
         if (app.player().has_current())
             items.push_back({"Locate Now Playing", [this] { app.locate(app.player().current()->path); }});
@@ -425,8 +435,8 @@ public:
             case Btn::L2: cycle_show(); break;
             case Btn::R2:
                 if (it && is_folder(*it)) app.play_folder(it->path);
-                else show_info();
                 break;
+            case Btn::HoldX: show_info(); break;
             default: break;
         }
         remember();
@@ -499,7 +509,9 @@ public:
             // Compared with the label, so Amiga-style names ("mod.title") stay whole.
             if (dot != std::string::npos && dot > 0 && strcasecmp(name.c_str() + dot + 1, it.label.c_str()) == 0) name.erase(dot);
         }
-        g.text_fit(x, y + 8, right - x, name, 18, sel ? theme::TEXT : Color{200, 205, 216}, sel ? t - scroll_t0(t) : -1);
+        if (it.hidden && it.kind == ItemKind::File) x += app.draw_hidden(g, x, y + 8);
+        g.text_fit(x, y + 8, right - x, name, 18, it.hidden ? theme::HIDDEN_NAME : sel ? theme::TEXT : Color{200, 205, 216},
+                   sel ? t - scroll_t0(t) : -1);
     }
 
     double scroll_t0(double t) {
@@ -541,8 +553,9 @@ public:
         std::string extra;
         if (it && (it->kind == ItemKind::Subsong || it->expanded)) extra = "\xe2\x86\x90 Collapse   ";
         else if (it && it->kind == ItemKind::File && it->subsong_count > 1) extra = "\xe2\x86\x92 Expand   ";
-        std::string r2 = !it ? "" : is_folder(*it) ? "R2 Play folder   " : "R2 Info   ";
-        return extra + "X Tick   Y Menu   " + r2 + "L2 Show   FN2 Search";
+        std::string info = it && !is_folder(*it) ? "HoldX Info   " : "";
+        std::string play = it && is_folder(*it) ? "R2 Play folder   " : "";
+        return extra + "X Tick   " + info + "Y Menu   " + play + "L2 Show   FN2 Search";
     }
 
 private:
@@ -627,6 +640,10 @@ public:
                 }));
             }});
             items.push_back({"Clear rating", [this] { app.player().set_rating(0); }});
+        }
+        if (p.current()) {
+            bool hidden = app.db().is_hidden(p.current()->path);
+            items.push_back({hidden ? "Unhide" : "Hide", [this, path = p.current()->path, hidden] { app.set_hidden(path, !hidden); }});
         }
         items.push_back({"Queue", [this] { app.push(make_queue(app)); }});
         items.push_back({"Screen off", [this] { app.screen_off(); }});
@@ -866,7 +883,8 @@ public:
             std::string tm = fmt_time(dd.duration);
             right -= g.text(right, y + 10, tm, 14, theme::TEXT_DIM, Align::Right) + 10;
         }
-        Color c = missing ? theme::STAR_OFF : (playing ? theme::ACCENT : sel ? theme::TEXT : Color{200, 205, 216});
+        if (dd.hidden) x += app.draw_hidden(g, x, y + 8);
+        Color c = missing ? theme::STAR_OFF : dd.hidden ? theme::HIDDEN_NAME : (playing ? theme::ACCENT : sel ? theme::TEXT : Color{200, 205, 216});
         g.text_fit(x, y + 8, right - x, dd.title, 18, c, sel ? t - t0(t) : -1);
     }
 
@@ -930,7 +948,7 @@ public:
         if (b == Btn::A) {
             app.player().stop_shuffle();
             if (app.player().play_queue_index(row.first)) app.show_now_playing();
-            else app.toast("That file is missing");
+            else app.toast("Nothing from here on can be played");
         } else if (b == Btn::Right && row.folder) {
             open_.insert(items_[row.first].group);
             build();
@@ -1343,7 +1361,7 @@ public:
             case Btn::Down: ++top_; break;
             case Btn::L1: top_ -= page; break;
             case Btn::R1: top_ += page; break;
-            case Btn::B: case Btn::R2: app.pop(); return;
+            case Btn::B: app.pop(); return;
             default: break;
         }
     }

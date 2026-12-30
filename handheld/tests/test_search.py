@@ -14,23 +14,36 @@ PLAYING = """SELECT l.path FROM queue q JOIN subsongs s ON s.id = q.subsong_id J
              WHERE q.position = (SELECT value FROM settings WHERE key = 'queue_position')"""
 
 
-def main() -> None:
-    tmp = Path(tempfile.mkdtemp())
-    music, data = tmp / "Music", tmp / "data"
-    shots.OUT = tmp
-    shots.build_library(music)
-    shots.run(data, music, None)
-    db = sqlite3.connect(data / "trackerpals.db")
+class Player:
+    def __init__(self) -> None:
+        tmp = Path(tempfile.mkdtemp())
+        self.music, self.data = tmp / "Music", tmp / "data"
+        shots.OUT = tmp
+        shots.build_library(self.music)
+        shots.run(self.data, self.music, None)
+        self.db = sqlite3.connect(self.data / "trackerpals.db")
 
-    def play(keys: str, folder: Path) -> str:
-        db.execute("DELETE FROM queue")
-        for k, v in (("last_folder", str(folder)), ("last_sel", "0"), ("queue_position", "-1")):
-            db.execute("INSERT OR REPLACE INTO settings(key, value) VALUES (?, ?)", (k, v))
-        db.commit()
-        shots.run(data, music, "shot", keys, 20)
-        row = db.execute(PLAYING).fetchone()
+    def playing(self) -> str:
+        row = self.db.execute(PLAYING).fetchone()
         return Path(row[0]).name if row else ""
 
+    def play(self, keys: str, folder: Path, keep_queue: bool = False) -> str:
+        """Starts in `folder` with its first row highlighted, presses the
+        buttons and returns the file that was playing at the end."""
+        values = [("last_folder", str(folder)), ("last_sel", "0")]
+        if not keep_queue:
+            self.db.execute("DELETE FROM queue")
+            values.append(("queue_position", "-1"))
+        for item in values:
+            self.db.execute("INSERT OR REPLACE INTO settings(key, value) VALUES (?, ?)", item)
+        self.db.commit()
+        shots.run(self.data, self.music, "shot", keys, 20)
+        return self.playing()
+
+
+def main() -> None:
+    player = Player()
+    db, music, play = player.db, player.music, player.play
     amiga = music / "Amiga" / "Demoscene"
     assert play(f"FN2,{TYPE_GL},LPRESS", amiga) == "glass_rain.mod"
     assert play(f"FN2,{TYPE_GL},LPRESS", music) == "", "only this folder"

@@ -231,6 +231,17 @@ std::string App::folder_label(const std::string& folder) {
 }
 
 void App::play_file(const std::string& path, int subsong, std::vector<std::string> files) {
+    if (db_->is_hidden(path)) {
+        menu("Unhide " + stem_of(basename_of(path)) + "?", {
+            {"Unhide and play", [this, path, subsong, files] {
+                 db_->set_hidden(path, false);
+                 play_file(path, subsong, files);
+             }},
+            {"Unhide", [this, path] { set_hidden(path, false); }},
+            {"Cancel", nullptr},
+        });
+        return;
+    }
     std::string folder = path.substr(0, path.find_last_of('/'));
     if (files.empty())
         for (auto& it : list_folder(folder, *db_, static_cast<Sort>(setting_int("sort", 0))))
@@ -256,6 +267,18 @@ void App::show_now_playing() {
         }
     }
     push(make_now_playing(*this));
+}
+
+void App::set_hidden(const std::string& path, bool hidden) {
+    if (!scanner_->index_file(path)) {
+        toast("This file can't be read");
+        return;
+    }
+    db_->set_hidden(path, hidden);
+    std::string name = stem_of(basename_of(path));
+    if (hidden && player_->has_current() && db_->is_hidden(player_->current()->path)) player_->next();
+    stack_.back()->on_show();
+    toast(hidden ? "Hidden, won't be played: " + name : "Unhidden: " + name);
 }
 
 void App::menu(const std::string& title, std::vector<MenuItem> items) { push(make_menu(*this, title, std::move(items))); }
@@ -286,7 +309,7 @@ void App::play_ids(const std::vector<long>& ids, size_t start) {
         items.push_back(item);
     }
     if (player_->play_items(items)) show_now_playing();
-    else toast("Those files are missing");
+    else toast("Those files are missing or hidden");
 }
 
 void App::play_folder(const std::string& folder) {
@@ -297,7 +320,7 @@ void App::play_folder(const std::string& folder) {
         return;
     }
     if (player_->play_items(items)) show_now_playing();
-    else toast(player_->error().empty() ? "Those files are missing" : player_->error(), 4);
+    else toast(player_->error().empty() ? "Those files are missing or hidden" : player_->error(), 4);
     if (left_out) toast("Playing " + tunes_text(items.size(), left_out), 4);
 }
 
@@ -406,6 +429,10 @@ void App::draw_stars(Gfx& g, int x, int y, int rating, int size) {
     int big = size * 9 / 5, top = y + (58 * size - 62 * big) / 100;
     for (int i = 0; i < 5; ++i)
         g.text(x + i * (size + 1) + size / 2, top, "\xe2\x98\x85", big, i < rating ? theme::STAR : theme::STAR_OFF, Align::Center);
+}
+
+int App::draw_hidden(Gfx& g, int x, int y) {
+    return g.text(x, y, "\u2205", 18, theme::HIDDEN, Align::Left, 1) + 6;
 }
 
 void App::draw_chip(Gfx& g, int x, int y, int w, int h, const std::string& label) {

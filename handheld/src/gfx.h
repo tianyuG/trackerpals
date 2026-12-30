@@ -28,6 +28,7 @@ namespace theme {
 const Color BG{16, 18, 24}, PANEL{28, 32, 42}, PANEL_HI{40, 46, 60}, ROW_ALT{21, 24, 32};
 const Color TEXT{232, 236, 244}, TEXT_DIM{140, 148, 166}, ACCENT{255, 176, 64}, ACCENT_DIM{130, 90, 34};
 const Color GOOD{96, 206, 140}, DANGER{232, 96, 96}, STAR{255, 200, 64}, STAR_OFF{70, 76, 92};
+const Color HIDDEN{176, 36, 72}, HIDDEN_NAME{112, 118, 134};  // burgundy, and a darker name
 const Color METER{64, 156, 255}, METER_HOT{255, 120, 80}, CURRENT_ROW{52, 44, 28}, SELECTED{44, 56, 86};
 Color chip_color(const std::string& label);
 }  // namespace theme

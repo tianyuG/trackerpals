@@ -43,12 +43,14 @@ enum class SearchBy { Title, Artist, File };
 struct SearchHit {
     std::string path, title, artist, format;
     int subsong = -1;  // -1 = the file as a whole
+    bool hidden = false;
 };
 
 struct FileStats {
     double last_played = 0;
     int rating = 0;
     int subsong_count = 1;
+    bool hidden = false;
     // HES and KSS files can't say how many tunes they hold: without a track
     // list they count as 256, most of them silent.
     bool guessed = false;
@@ -61,6 +63,7 @@ struct Described {
     int rating = 0;
     int subsong = 0;
     double duration = 0;
+    bool hidden = false;
 };
 
 struct FileFacts {
@@ -129,6 +132,12 @@ public:
     int archive_missing(int* kept = nullptr);
     std::vector<RatedPath> rated_paths(int min_rating);  // main and archive
     std::vector<std::string> missing_paths();             // main and archive
+
+    // Hidden files stay in every list but are never played from the queue, a
+    // playlist or random play. Kept with the track, so it survives a rename.
+    void set_hidden(const std::string& path, bool hidden);
+    bool is_hidden(const std::string& path);
+    bool is_hidden(long subsong_id);
 
     // ratings and history
     void set_rating(long subsong_id, int rating);  // 0 clears

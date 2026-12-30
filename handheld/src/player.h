@@ -73,7 +73,8 @@ public:
     // subsong given, the group is that file's subsongs instead.
     bool play_from(const std::string& path, int subsong, const std::string& folder,
                    const std::vector<std::string>& files, int* left_out = nullptr);
-    bool play_queue_index(int index);
+    // Files that are missing or hidden are passed over, in the direction of `step`.
+    bool play_queue_index(int index, int step = 1);
     void enqueue(const std::vector<QueueItem>& items, bool next_up);
     // Puts tunes after what is playing (a whole group stays together) and
     // plays from the first.

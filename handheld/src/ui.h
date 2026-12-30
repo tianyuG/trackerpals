@@ -87,6 +87,8 @@ public:
     void play_file(const std::string& path, int subsong, std::vector<std::string> files = {});
     std::string browser_folder();  // the folder open in the file manager, "" = all roots
     std::string folder_label(const std::string& folder);  // "Music/amiga"
+    // Marks a file as hidden or not. Hiding what is playing moves on to the next tune.
+    void set_hidden(const std::string& path, bool hidden);
     void menu(const std::string& title, std::vector<MenuItem> items);
     void confirm(const std::string& question, std::function<void()> yes);
     void toast(const std::string& msg, double seconds = 2.5);
@@ -102,6 +104,8 @@ public:
     void draw_hints(Gfx& g, const std::string& hints, int y = -1);
     void draw_mini_player(Gfx& g, int y, double t);
     void draw_stars(Gfx& g, int x, int y, int rating, int size);
+    // The sign in front of a hidden file's name. Returns the width it takes.
+    int draw_hidden(Gfx& g, int x, int y);
     void draw_chip(Gfx& g, int x, int y, int w, int h, const std::string& label);
 
     // play a list of subsong ids right after the current queue entry, from `start`

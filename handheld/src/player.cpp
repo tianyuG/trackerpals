@@ -308,14 +308,16 @@ int Player::place(const std::vector<QueueItem>& items) {
     return at;
 }
 
-bool Player::play_queue_index(int index) {
+bool Player::play_queue_index(int index, int step) {
     auto q = db_.queue();
     while (index >= 0 && index < static_cast<int>(q.size())) {
         std::string path;
         int sub;
-        db_.set_queue_position(index);
-        if (db_.resolve(q[index].id, path, sub) && start(path, sub)) return true;
-        ++index;  // file missing: skip it
+        if (!db_.is_hidden(q[index].id) && db_.resolve(q[index].id, path, sub) && start(path, sub)) {
+            db_.set_queue_position(index);
+            return true;
+        }
+        index += step;
     }
     return false;
 }
@@ -414,7 +416,7 @@ bool Player::next_shuffle() {
     for (size_t i = 0; i < shuffler_->size(); ++i) {
         Entry e;
         if (!shuffler_->next(e)) break;
-        if (start(e.first, e.second)) return true;
+        if (!db_.is_hidden(e.first) && start(e.first, e.second)) return true;
     }
     shuffler_.reset();
     return false;
@@ -449,7 +451,7 @@ bool Player::previous() {
         return true;
     }
     int pos = db_.queue_position();
-    if (pos > 0) return play_queue_index(pos - 1);
+    if (pos > 0 && play_queue_index(pos - 1, -1)) return true;
     seek(0);
     return true;
 }

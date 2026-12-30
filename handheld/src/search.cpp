@@ -46,6 +46,8 @@ public:
 
     int rows() const { return (480 - kHeaderH - kQueryH - kOptionsH - kHintsH - 4 * (kKeyH + kKeyGap) - 8) / kRowH; }
 
+    void on_show() override { stale_ = true; }  // something may have been hidden or unhidden
+
     void key(Btn b) override {
         int n = static_cast<int>(hits_.size());
         switch (b) {
@@ -182,7 +184,9 @@ private:
         std::string side = by_ != SearchBy::Artist && subfolders_ ? basename_of(dir) : hit.artist;
         if (!side.empty()) right -= g.text(right, y + 10, g.ellipsize(side, 14, 200), 14, theme::TEXT_DIM, Align::Right) + 12;
         if (sel && scroll_start_ < 0) scroll_start_ = t;
-        g.text_fit(x, y + 8, right - x, by_ == SearchBy::File ? basename_of(hit.path) : hit.title, 18, theme::TEXT,
+        if (hit.hidden) x += app.draw_hidden(g, x, y + 8);
+        g.text_fit(x, y + 8, right - x, by_ == SearchBy::File ? basename_of(hit.path) : hit.title, 18,
+                   hit.hidden ? theme::HIDDEN_NAME : theme::TEXT,
                    sel ? t - scroll_start_ : -1);
     }
 
