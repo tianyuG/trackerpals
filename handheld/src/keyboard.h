@@ -1,7 +1,9 @@
 // The on-screen keyboard of search and of the screens that ask for a name.
 // The right stick or the D-pad move over the keys and A or a right stick
-// press types. L1/R1 move the text cursor, L2 is shift (held: caps lock, where
-// case matters) and R2 types a space.
+// press types. For a name, L1/R1 move the text cursor, L2 is shift (held:
+// caps lock) and R2 types a space. Search ignores case: it has a key for
+// "one character or none" (shown as ⍰, typed as ?) in place of shift, and
+// L2/R2 move the cursor, since L1/R1 page through the results there.
 #pragma once
 
 #include <string>
@@ -13,8 +15,7 @@ namespace tp {
 
 class Keyboard {
 public:
-    // Search ignores case, so there is no caps lock there.
-    Keyboard(bool caps_lock, size_t max_length) : caps_allowed_(caps_lock), max_(max_length) {}
+    Keyboard(bool search, size_t max_length) : search_(search), max_(max_length) {}
 
     // True if it used the button. `changed` is set when the text changed.
     bool key(Btn b, bool& changed);
@@ -40,7 +41,7 @@ private:
 
     std::string text_;
     size_t cursor_ = 0;
-    bool caps_allowed_;
+    bool search_;
     size_t max_;
     Case case_ = Case::Lower;
     size_t row_ = 1, key_ = 0;

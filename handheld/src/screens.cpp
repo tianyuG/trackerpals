@@ -22,6 +22,7 @@ const int kHintsH = 24;
 const int kMiniH = 38;
 const int kChipW = 40;  // the coloured file format label
 const int kRowH = 36;
+const int kFoldW = 34;  // the column for [+] and [-]
 
 
 // A scrolling list with a selection, shared by most screens.
@@ -208,7 +209,7 @@ public:
 private:
     std::string title_;
     std::function<void(const std::string&)> done_;
-    Keyboard keyboard_{true, 40};
+    Keyboard keyboard_{false, 40};
 };
 
 }  // namespace
@@ -250,8 +251,12 @@ void add_to_queue_menu(App& app, TuneMaker tunes, std::function<void()> done, Me
             app.toast(left_out ? "Still indexing. Try again in a moment" : "Nothing playable there");
             return;
         }
-        app.player().add_to_queue(items, next ? Player::Where::Next : Player::Where::Last);
-        std::string n = App::tunes_text(items.size(), left_out);
+        size_t added = app.player().add_to_queue(items, next ? Player::Where::Next : Player::Where::Last);
+        if (!added) {
+            app.toast("Hidden files aren't queued");
+            return;
+        }
+        std::string n = App::tunes_text(added, left_out);
         app.toast(next ? n + " up next" : "Added " + n + " to the queue");
         if (done) done();
     };
@@ -283,6 +288,7 @@ public:
     void on_show() override { refresh(); }
 
     bool wants_hold(Btn b) const override {
+        if (b == Btn::Y) return selecting_;
         return b == Btn::X && list_.sel < static_cast<int>(items_.size()) && !is_folder(items_[static_cast<size_t>(list_.sel)]);
     }
 
@@ -568,8 +574,6 @@ public:
     void main_menu() {
         std::vector<MenuItem> items;
         Item* it = current();
-        if (it && (it->kind == ItemKind::File || it->kind == ItemKind::Subsong))
-            items.push_back({it->hidden ? "Unhide" : "Hide", [this, path = it->path, hide = !it->hidden] { app.set_hidden(path, hide); }});
         std::string folder = target_folder();
         if (app.player().has_current())
             items.push_back({"Locate Now Playing", [this] { app.locate(app.player().current()->path); }});
@@ -581,6 +585,8 @@ public:
         if (app.player().shuffling())
             items.push_back({"Stop random play", [this] { app.player().stop_shuffle(); app.toast("Random play off"); }});
         items.push_back({"Playlists", [this] { app.push(make_playlists(app)); }});
+        if (it && (it->kind == ItemKind::File || it->kind == ItemKind::Subsong))
+            items.push_back({it->hidden ? "Unhide" : "Hide", [this, path = it->path, hide = !it->hidden] { app.set_hidden(path, hide); }});
         items.push_back({"Screen off", [this] { app.screen_off(); }});
         items.push_back({"Library and database", [this] { app.push(make_library(app)); }});
         items.push_back({"Settings", [this] { app.push(make_settings(app)); }});
@@ -614,12 +620,16 @@ public:
         switch (b) {
             case Btn::LUp: case Btn::RUp: b = Btn::Up; break;
             case Btn::LDown: case Btn::RDown: b = Btn::Down; break;
-            case Btn::LPress: case Btn::RPress: app.screen_off(); return;
             case Btn::LLeft: case Btn::LRight:
                 if (!app.repeating()) stick_menu(b == Btn::LLeft);
                 return;
-            case Btn::RLeft: case Btn::RRight: return;
+            case Btn::LPress: case Btn::RPress: case Btn::RLeft: case Btn::RRight: return;
             default: break;
+        }
+        if (!app.y_down()) ranging_ = false;
+        if ((b == Btn::Up || b == Btn::Down) && selecting_ && app.y_down() && n) {
+            range(b);
+            return;
         }
         if (list_.key(b, n, rows())) {
             scroll_start_ = -1;
@@ -689,12 +699,33 @@ public:
         remember();
     }
 
+    static std::pair<std::string, int> tick_key(const Item& it) {
+        return it.kind == ItemKind::Subsong ? it.key() : std::make_pair(it.path, -1);
+    }
+
     void tick(const Item& it) {
-        auto k = it.kind == ItemKind::File ? std::make_pair(it.path, -1) : it.key();
-        if (it.kind == ItemKind::Dir) k = {it.path, -1};
+        auto k = tick_key(it);
         if (ticked_.count(k)) ticked_.erase(k);
         else ticked_.insert(k);
         if (ticked_.empty()) selecting_ = false;
+    }
+
+    // Y held and the D-pad: ticks every row from where it started to here.
+    void range(Btn b) {
+        if (!ranging_) {
+            ranging_ = true;
+            anchor_ = list_.sel;
+            before_range_ = ticked_;
+        }
+        app.cancel_hold();
+        int n = static_cast<int>(items_.size());
+        list_.sel = std::max(0, std::min(n - 1, list_.sel + (b == Btn::Up ? -1 : 1)));
+        list_.clamp(n, rows());
+        scroll_start_ = -1;
+        ticked_ = before_range_;
+        for (int r = std::min(anchor_, list_.sel); r <= std::max(anchor_, list_.sel); ++r)
+            if (items_[static_cast<size_t>(r)].kind != ItemKind::Root) ticked_.insert(tick_key(items_[static_cast<size_t>(r)]));
+        remember();
     }
 
     void remember() {
@@ -713,6 +744,10 @@ public:
             x += 26;
         }
         int right = g.w() - 12;
+        // A column for [+] and [-], so every type label lines up.
+        if (it.kind == ItemKind::File && it.subsong_count > 1)
+            g.text(x, y + 9, it.expanded ? "[-]" : "[+]", 16, sel ? theme::TEXT : theme::TEXT_DIM);
+        x += kFoldW;
         if (it.kind == ItemKind::Dir || it.kind == ItemKind::Root) {
             draw_folder_icon(g, x + 8, y + 6, theme::ACCENT_DIM);
             x += 50;
@@ -746,7 +781,7 @@ public:
             right -= w + 10;
         }
         if (it.kind == ItemKind::File && it.subsong_count > 1) {
-            std::string pill = std::to_string(it.subsong_count) + (it.expanded ? " [-]" : " [+]");
+            std::string pill = std::to_string(it.subsong_count);
             int w = g.text_width(pill, 14) + 14;
             g.fill(right - w, y + 8, w, 20, theme::PANEL_HI);
             g.text(right - w / 2, y + 10, pill, 14, theme::TEXT, Align::Center);
@@ -812,6 +847,9 @@ private:
     std::set<std::string> expanded_;
     std::set<std::pair<std::string, int>> ticked_;
     bool selecting_ = false;
+    bool ranging_ = false;
+    int anchor_ = 0;
+    std::set<std::pair<std::string, int>> before_range_;
     std::map<std::string, int> sel_memory_;
     double scroll_start_ = -1;
 };
@@ -823,6 +861,7 @@ public:
     explicit NowPlayingScreen(App& app) : Screen(app) {}
     bool animated() const override { return true; }
     bool is_now_playing() const override { return true; }
+    bool wants_sticks() const override { return true; }
 
     int lanes_per_page(int channels) const {
         (void)channels;
@@ -831,6 +870,24 @@ public:
 
     void key(Btn b) override {
         Player& p = app.player();
+        switch (b) {
+            case Btn::LUp: b = Btn::Up; break;
+            case Btn::LDown: b = Btn::Down; break;
+            case Btn::LLeft: case Btn::LRight:
+                if (!app.repeating() && p.current() && p.current()->subsong_id) {
+                    long id = p.current()->subsong_id;
+                    TuneMaker tunes = [id](int& left_out) {
+                        left_out = 0;
+                        QueueItem q;
+                        q.id = id;
+                        return std::vector<QueueItem>{q};
+                    };
+                    if (b == Btn::LLeft) add_to_playlist_menu(app, tunes, nullptr, MenuExtra());
+                    else add_to_queue_menu(app, tunes, nullptr, MenuExtra());
+                }
+                return;
+            default: break;
+        }
         switch (b) {
             case Btn::A: case Btn::Start:
                 p.toggle_pause();
@@ -889,7 +946,7 @@ public:
         }
         if (p.current()) {
             bool hidden = app.db().is_hidden(p.current()->path);
-            items.push_back({hidden ? "Unhide" : "Hide", [this, path = p.current()->path, hidden] { app.set_hidden(path, !hidden); }});
+            items.push_back({hidden ? "Unhide" : "Hide and play next", [this, path = p.current()->path, hidden] { app.set_hidden(path, !hidden); }});
         }
         items.push_back({"Screen off", [this] { app.screen_off(); }});
         items.push_back({"Stop", [this] { app.player().stop(); app.pop(); }});
@@ -1140,7 +1197,7 @@ public:
         bool missing = dd.path.empty();
         played = played || off;
         if (playing) draw_marker(g, y);
-        int x = 30 + indent;
+        int x = 8 + kFoldW + indent;
         app.draw_chip(g, x, y + 7, kChipW, 22, dd.format.substr(0, 4));
         if (played) g.blend(x, y + 7, kChipW, 22, row_back(y, sel), kPlayedShade);
         x += kChipW + 10;
@@ -1197,16 +1254,28 @@ class BlockListScreen : public TuneListScreen {
 public:
     using TuneListScreen::TuneListScreen;
 
+    struct Row {
+        int first = 0;        // index in the list
+        int end = 0;          // index after its last tune
+        int count = 1;        // tunes shown, for a group
+        bool folder = false;  // the group's own row
+        bool inside = false;  // a tune of an open group
+    };
+
     bool wants_sticks() const override { return true; }
-    bool wants_hold(Btn b) const override { return b == Btn::Y && editable() && !rows_.empty(); }
+    bool wants_hold(Btn b) const override {
+        return !rows_.empty() && ((b == Btn::Y && editable()) || b == Btn::X);
+    }
 
     void on_show() override {
+        size_t before = items_.size();
         items_ = load();
+        if (items_.size() != before) ticked_.clear();  // a closed menu keeps them, a changed list doesn't
         hidden_.clear();
-        for (auto& q : items_)
-            if (app.db().is_hidden(q.id)) hidden_.insert(q.id);
+        if (!shows_hidden())
+            for (auto& q : items_)
+                if (app.db().is_hidden(q.id)) hidden_.insert(q.id);
         cache_.clear();
-        ticked_.clear();
         build();
     }
 
@@ -1215,11 +1284,11 @@ public:
         switch (b) {
             case Btn::LUp: case Btn::RUp: b = Btn::Up; break;
             case Btn::LDown: case Btn::RDown: b = Btn::Down; break;
-            case Btn::LLeft: b = Btn::Left; break;
-            case Btn::LRight: b = Btn::Right; break;
-            case Btn::LPress: app.screen_off(); return;
+            case Btn::LLeft: case Btn::LRight:
+                if (!app.repeating()) stick_menu(b == Btn::LLeft);
+                return;
             case Btn::RPress: sort_block(); return;
-            case Btn::RLeft: case Btn::RRight: return;
+            case Btn::LPress: case Btn::RLeft: case Btn::RRight: return;
             default: break;
         }
         int n = static_cast<int>(rows_.size());
@@ -1238,12 +1307,8 @@ public:
         const Row row = rows_[list_.sel];
         switch (b) {
             case Btn::A:
-                if (ticking()) {
-                    set_off(ticked_, -1);
-                    ticked_.clear();
-                } else {
-                    play_from(row.first);
-                }
+                if (ticking()) tick(row);
+                else play_from(row.first);
                 break;
             case Btn::Right:
                 if (row.folder) open_group(row);
@@ -1258,9 +1323,10 @@ public:
             case Btn::X:
                 if (editable()) tick(row);
                 break;
+            case Btn::HoldX: show_info(row); break;
             case Btn::Y:
                 if (!editable()) break;
-                if (ticking()) remove(ticked_);
+                if (ticking()) actions_menu();
                 else remove(indices(row), row.folder ? source_name(items_[row.first].folder) : "");
                 break;
             case Btn::HoldY:
@@ -1274,6 +1340,95 @@ public:
                 break;
             default: break;
         }
+    }
+
+    // Info for a tune, or for the file whose subsongs a group holds.
+    void show_info(const Row& row) {
+        const Described& d = described(items_[row.first].id);
+        if (d.path.empty()) return;
+        bool song = row.folder && is_playable(items_[row.first].folder);
+        if (row.folder && !song) return;
+        app.push(make_info(app, d.path, song ? -1 : d.subsong, false));
+    }
+
+    // What the stick's menus and the actions take: copies of the ticked tunes,
+    // or of the highlighted row, with their groups.
+    std::vector<QueueItem> chosen() {
+        std::vector<int> which;
+        if (ticking()) which = indices(ticked_);
+        else if (list_.sel < static_cast<int>(rows_.size())) which = indices(rows_[list_.sel]);
+        std::vector<QueueItem> out;
+        for (int i : which) {
+            QueueItem q = items_[i];
+            q.off = false;
+            q.sort = 0;
+            out.push_back(q);
+        }
+        return out;
+    }
+
+    // The first and last row of the open group the highlight is in, or of the list.
+    std::pair<int, int> block_rows() {
+        int n = static_cast<int>(rows_.size()), first = 0, last = n - 1;
+        if (list_.sel < n && rows_[list_.sel].inside) {
+            first = last = list_.sel;
+            while (first > 0 && rows_[first - 1].inside) --first;
+            while (last + 1 < n && rows_[last + 1].inside) ++last;
+        }
+        return {first, last};
+    }
+
+    void stick_menu(bool left, bool stick = true) {
+        if (rows_.empty()) return;
+        auto items = chosen();
+        TuneMaker tunes = [items](int& left_out) { left_out = 0; return items; };
+        bool in_group = list_.sel < static_cast<int>(rows_.size()) && rows_[list_.sel].inside;
+        MenuExtra extra;
+        if (stick) {
+            extra.again = left ? Btn::LLeft : Btn::LRight;
+            extra.notice = std::string(left ? "Push left again: top of " : "Push right again: bottom of ") + (in_group ? "the group" : "the list");
+            extra.on_again = [this, left] {
+                auto b = block_rows();
+                list_.sel = left ? b.first : b.second;
+                list_.clamp(static_cast<int>(rows_.size()), rows());
+            };
+        }
+        auto done = [this] { ticked_.clear(); };
+        if (left) add_to_playlist_menu(app, tunes, done, extra);
+        else add_to_queue_menu(app, tunes, done, extra);
+    }
+
+    // Y with tunes ticked. The menu's entries keep their own copy of the
+    // ticks: closing the menu shows this screen again, which reloads it.
+    void actions_menu() {
+        std::string title = std::to_string(ticked_.size()) + " ticked";
+        std::set<int> t = ticked_;
+        auto items_for = [this, t](bool left) {
+            ticked_ = t;
+            stick_menu(left, false);
+        };
+        std::vector<MenuItem> items = {
+            {"Turn off", [this, t] { set_off(t, 1); ticked_.clear(); }, "L2"},
+            {"Turn on", [this, t] { set_off(t, 0); ticked_.clear(); }, "R2"},
+            {"Remove", [this, t] { remove(t); }},
+            {"Add to playlist...", [items_for] { items_for(true); }},
+            {"Add to queue...", [items_for] { items_for(false); }},
+        };
+        if (shows_hidden()) {
+            bool any_hidden = false;
+            for (int i : t) any_hidden = any_hidden || described(items_[i].id).hidden;
+            items.push_back({any_hidden ? "Unhide" : "Hide", [this, t, any_hidden] {
+                std::set<std::string> paths;
+                for (int i : t)
+                    if (i < static_cast<int>(items_.size())) paths.insert(described(items_[i].id).path);
+                for (auto& path : paths)
+                    if (!path.empty()) app.set_hidden(path, !any_hidden);
+                cache_.clear();
+                ticked_.clear();
+            }});
+        }
+        items.push_back({"Clear ticks", [this] { ticked_.clear(); }});
+        app.menu(title, items);
     }
 
     void draw(Gfx& g, double t) override {
@@ -1293,7 +1448,7 @@ public:
             const Row& row = rows_[i];
             bool sel = i == list_.sel;
             draw_row_back(g, y, line, sel);
-            if (box) draw_box(g, row.inside ? 54 : row.folder ? 40 : 30, y, sel, indices(row));
+            if (box) draw_box(g, 8 + kFoldW + (row.inside ? 24 : 0), y, sel, indices(row));
             if (!row.folder) {
                 const QueueItem& q = items_[row.first];
                 draw_tune(g, q.id, y, sel, row.first == pos, (row.inside ? 24 : 0) + box, t, row.first < pos, q.off);
@@ -1308,7 +1463,7 @@ public:
             const std::string& source = items_[row.first].folder;
             bool list = source.compare(0, strlen(kPlaylistSource), kPlaylistSource) == 0;
             bool song = !list && is_playable(source);  // the subsongs of one file
-            int x = 40 + box;
+            int x = 8 + kFoldW + box;
             if (song) app.draw_chip(g, x, y + 7, kChipW, 22, label_for(source));
             else if (list) draw_list_icon(g, x + 8, y + 6, theme::ACCENT_DIM);
             else draw_folder_icon(g, x + 8, y + 6, theme::ACCENT_DIM);
@@ -1334,18 +1489,11 @@ public:
         }
         if (!editable()) return play_hint() + "   " + fold + sort + "B Back";
         if (ticking())
-            return "X Tick   HoldY+\xe2\x86\x91\xe2\x86\x93 More   L2 Off   R2 On   A Off/On   Y Remove   " + sort + "B Done";
-        return play_hint() + "   " + fold + "X Tick   Y Remove   HoldY " + clear_label() + "   " + sort + "B Back";
+            return "X/A Tick   HoldY+\xe2\x86\x91\xe2\x86\x93 More   L2 Off   R2 On   Y Actions   " + sort + "B Done";
+        return play_hint() + "   " + fold + "X Tick   HoldX Info   Y Remove   HoldY " + clear_label() + "   " + sort + "B Back";
     }
 
 protected:
-    struct Row {
-        int first = 0;        // index in the list
-        int end = 0;          // index after its last tune
-        int count = 1;        // tunes shown, for a group
-        bool folder = false;  // the group's own row
-        bool inside = false;  // a tune of an open group
-    };
 
     virtual std::vector<QueueItem> load() = 0;
     virtual void save() = 0;  // items_
@@ -1358,6 +1506,7 @@ protected:
     virtual std::string clear_label() = 0;
     virtual int position() { return -1; }  // the queue: the tune playing
     virtual void set_position(int) {}
+    virtual bool shows_hidden() const { return false; }  // a playlist shows hidden tunes with their sign
 
     bool ticking() const { return !ticked_.empty(); }
 
@@ -1645,7 +1794,7 @@ protected:
     std::vector<QueueItem> load() override {
         if (!pl_.dynamic()) return app.db().playlist_entries(pl_.id);
         std::vector<QueueItem> out;
-        for (long id : app.db().starred(pl_.min_stars, pl_.max_stars)) {
+        for (long id : app.db().auto_playlist(pl_)) {
             QueueItem q;
             q.id = id;
             out.push_back(q);
@@ -1654,8 +1803,13 @@ protected:
     }
     void save() override { if (!pl_.dynamic()) app.db().set_playlist_entries(pl_.id, items_); }
     bool editable() const override { return !pl_.dynamic(); }
+    bool shows_hidden() const override { return true; }
     std::string title() override { return pl_.name; }
-    std::string empty_text() override { return pl_.dynamic() ? "No tunes with these stars yet" : "This playlist is empty"; }
+    std::string empty_text() override {
+        if (pl_.min_stars) return "No tunes with these stars yet";
+        if (pl_.dynamic()) return "Nothing here yet";
+        return "This playlist is empty";
+    }
     std::string clear_label() override { return "Empty it"; }
 
     void play_from(int index) override { app.play_playlist(pl_.name, items_, static_cast<size_t>(index)); }
@@ -1693,6 +1847,16 @@ public:
             pl.count = static_cast<int>(app.db().starred(s.first, s.second).size());
             stars.push_back(pl);
         }
+        // And whatever the play history says now.
+        using A = PlaylistRow::Auto;
+        for (auto& h : {std::make_pair(A::MostPlayed, "Most played"), std::make_pair(A::Recent, "Recently played"),
+                        std::make_pair(A::Never, "Never played"), std::make_pair(A::Once, "Played once")}) {
+            PlaylistRow pl;
+            pl.history = h.first;
+            pl.name = h.second;
+            pl.count = static_cast<int>(app.db().auto_playlist(pl).size());
+            stars.push_back(pl);
+        }
         lists_.insert(lists_.begin(), stars.begin(), stars.end());
     }
     int count() const { return static_cast<int>(lists_.size()) + (on_pick_ ? 1 : 0); }
@@ -1704,10 +1868,18 @@ public:
         switch (b) {
             case Btn::LUp: case Btn::RUp: b = Btn::Up; break;
             case Btn::LDown: case Btn::RDown: b = Btn::Down; break;
-            case Btn::LRight: b = Btn::A; break;
-            case Btn::LLeft: b = Btn::B; break;
-            case Btn::LPress: case Btn::RPress: app.screen_off(); return;
-            case Btn::RLeft: case Btn::RRight: return;
+            case Btn::LLeft: case Btn::LRight:
+                if (!on_pick_ && !app.repeating() && list_.sel < static_cast<int>(lists_.size())) {
+                    PlaylistRow pl = lists_[list_.sel];
+                    TuneMaker tunes = [this, pl](int& left_out) {
+                        left_out = 0;
+                        return app.player().playlist_group(pl.name, entries_of(pl));
+                    };
+                    if (b == Btn::LLeft) add_to_playlist_menu(app, tunes, nullptr, MenuExtra());
+                    else add_to_queue_menu(app, tunes, nullptr, MenuExtra());
+                }
+                return;
+            case Btn::LPress: case Btn::RPress: case Btn::RLeft: case Btn::RRight: return;
             default: break;
         }
         if (list_.key(b, n, rows())) return;
@@ -1741,16 +1913,7 @@ public:
             app.push(std::unique_ptr<Screen>(new PlaylistScreen(app, lists_[list_.sel])));
         } else if (b == Btn::Y && n) {
             PlaylistRow pl = lists_[list_.sel];
-            auto entries = [this, pl] {
-                if (!pl.dynamic()) return app.db().playlist_entries(pl.id);
-                std::vector<QueueItem> out;
-                for (long id : app.db().starred(pl.min_stars, pl.max_stars)) {
-                    QueueItem q;
-                    q.id = id;
-                    out.push_back(q);
-                }
-                return out;
-            };
+            auto entries = [this, pl] { return entries_of(pl); };
             std::vector<MenuItem> items = {
                 {"Play", [this, pl, entries] { app.play_playlist(pl.name, entries()); }},
                 {"Add to queue", [this, pl, entries] {
@@ -1804,6 +1967,17 @@ public:
         return "A Open   X New playlist   Y Menu   B Back"; }
 
 private:
+    std::vector<QueueItem> entries_of(const PlaylistRow& pl) {
+        if (!pl.dynamic()) return app.db().playlist_entries(pl.id);
+        std::vector<QueueItem> out;
+        for (long id : app.db().auto_playlist(pl)) {
+            QueueItem q;
+            q.id = id;
+            out.push_back(q);
+        }
+        return out;
+    }
+
     std::function<void(long)> on_pick_;
     std::vector<PlaylistRow> lists_;
     ListView list_;

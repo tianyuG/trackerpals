@@ -7,7 +7,7 @@ namespace tp {
 
 namespace {
 
-enum class KeyKind { Char, Erase, Shift, Space };
+enum class KeyKind { Char, Erase, Shift, Space };  // in search, Shift is the "?" key
 
 struct Key {
     KeyKind kind;
@@ -41,6 +41,15 @@ const char* const kErase = "\u2190";
 const char* const kSpace = "\u2423";
 const char* const kShift = "\u21E7";
 const char* const kCapsLock = "\u21EA";
+const char* const kMaybe = "\u2370";  // one character or none, in search
+
+// The text as shown: in search a "?" is drawn as its key.
+std::string shown(const std::string& text, bool search) {
+    if (!search) return text;
+    std::string out;
+    for (char c : text) out += c == '?' ? std::string(kMaybe) : std::string(1, c);
+    return out;
+}
 
 }  // namespace
 
@@ -53,13 +62,24 @@ bool Keyboard::key(Btn b, bool& changed) {
         case Btn::Left: case Btn::RLeft: move_column(-1); break;
         case Btn::Right: case Btn::RRight: move_column(+1); break;
         case Btn::A: case Btn::RPress: press_key(); break;
-        case Btn::L1: if (cursor_ > 0) --cursor_; break;
-        case Btn::R1: if (cursor_ < text_.size()) ++cursor_; break;
-        case Btn::R2: type(' '); break;
-        case Btn::L2: case_ = case_ == Case::Lower ? Case::Upper : Case::Lower; break;
+        case Btn::L1: case Btn::R1: case Btn::L2: case Btn::R2: {
+            Btn left = search_ ? Btn::L2 : Btn::L1, right = search_ ? Btn::R2 : Btn::R1;
+            if (b == left) {
+                if (cursor_ > 0) --cursor_;
+            } else if (b == right) {
+                if (cursor_ < text_.size()) ++cursor_;
+            } else if (search_) {
+                return false;  // L1/R1: the results' pages
+            } else if (b == Btn::R2) {
+                type(' ');
+            } else {
+                case_ = case_ == Case::Lower ? Case::Upper : Case::Lower;
+            }
+            break;
+        }
         case Btn::HoldL2:
-            if (!caps_allowed_) case_ = case_ == Case::Lower ? Case::Upper : Case::Lower;
-            else case_ = case_ == Case::Lower ? Case::Caps : Case::Lower;
+            if (search_) return false;
+            case_ = case_ == Case::Lower ? Case::Caps : Case::Lower;
             break;
         default: return false;
     }
@@ -72,7 +92,10 @@ void Keyboard::press_key() {
     const Key& k = layout()[row_][key_];
     switch (k.kind) {
         case KeyKind::Erase: erase(); break;
-        case KeyKind::Shift: case_ = case_ == Case::Lower ? Case::Upper : Case::Lower; break;
+        case KeyKind::Shift:
+            if (search_) type('?');
+            else case_ = case_ == Case::Lower ? Case::Upper : Case::Lower;
+            break;
         case KeyKind::Space: type(' '); break;
         case KeyKind::Char: type(upper() ? k.upper : k.lower); break;
     }
@@ -108,9 +131,9 @@ void Keyboard::move_column(int step) {
 }
 
 int Keyboard::draw_text(Gfx& g, int x, int y, int size, Color c, double t) {
-    int w = g.text(x, y, text_, size, c);
+    int w = g.text(x, y, shown(text_, search_), size, c);
     if (std::fmod(t, 1.0) < 0.6) {
-        int cx = x + 1 + g.text_width(text_.substr(0, cursor_), size);
+        int cx = x + 1 + g.text_width(shown(text_.substr(0, cursor_), search_), size);
         g.fill(cx, y + 1, 2, size + 2, theme::ACCENT);
     }
     return w;
@@ -134,6 +157,10 @@ void Keyboard::draw(Gfx& g, int y) {
                 case KeyKind::Char: label = std::string(1, upper() ? k.upper : k.lower); break;
                 case KeyKind::Erase: label = kErase; break;
                 case KeyKind::Shift:
+                    if (search_) {
+                        label = kMaybe;
+                        break;
+                    }
                     label = case_ == Case::Caps ? kCapsLock : kShift;
                     if (case_ == Case::Lower && !on) c = theme::TEXT_DIM;
                     else if (!on) c = theme::ACCENT;

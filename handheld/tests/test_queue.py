@@ -19,8 +19,8 @@ def main() -> None:
     def queue() -> list:
         return db.execute("SELECT subsong_id, grp, folder FROM queue ORDER BY position").fetchall()
 
-    # The file manager's menu, Playlists, past the three star lists, Mix.
-    mix = "Y,DOWN,A,DOWN,DOWN,DOWN,A,"
+    # The file manager's menu, Playlists, past the seven lists that fill themselves, Mix.
+    mix = "Y,DOWN,A," + "DOWN," * 7 + "A,"
     for start in (0, 2):
         assert play(mix + "DOWN," * start + "A", p.music) == order[start]
         q = queue()
@@ -75,10 +75,10 @@ def main() -> None:
     db.execute("UPDATE tracks SET hidden = 1 WHERE id = (SELECT track_id FROM subsongs WHERE id = ?)", (ids[order[3]],))
     db.commit()
     assert play(at_third + ",FN1,RIGHT,DOWN,A", p.music) == order[4]
-    assert len(queue()) == 5
+    assert len(queue()) == 4, "a hidden file is not queued"
     # Removing the row above keeps the place.
     assert play(at_third + ",FN1,RIGHT,UP,Y,DOWN,A", p.music) == order[4]
-    assert [r[0] for r in queue()] == [ids[n] for n in order if n != order[1]]
+    assert [r[0] for r in queue()] == [ids[n] for n in order if n not in (order[1], order[3])]
 
     assert play(at_third + ",FN1,HOLDY,A", p.music) == "" and not queue()
     print("ok")

@@ -361,6 +361,7 @@ std::vector<QueueItem> Player::playlist_group(const std::string& name, const std
     std::vector<QueueItem> out;
     long group = new_group();
     for (auto& e : entries) {
+        if (db_.is_hidden(e.id)) continue;  // hidden files are never queued
         QueueItem item;
         item.id = e.id;
         item.off = e.off;
@@ -381,8 +382,9 @@ void Player::renumber(std::vector<QueueItem>& items) {
     }
 }
 
-void Player::add_to_queue(std::vector<QueueItem> items, Where where) {
-    if (items.empty()) return;
+size_t Player::add_to_queue(std::vector<QueueItem> items, Where where) {
+    items.erase(std::remove_if(items.begin(), items.end(), [&](const QueueItem& q) { return db_.is_hidden(q.id); }), items.end());
+    if (items.empty()) return 0;
     renumber(items);
     auto q = db_.queue();
     int pos = db_.queue_position(), n = static_cast<int>(q.size());
@@ -406,6 +408,7 @@ void Player::add_to_queue(std::vector<QueueItem> items, Where where) {
     q.insert(q.begin() + at, items.begin(), items.end());
     db_.set_queue(q);
     prepare_next(pos);
+    return items.size();
 }
 
 long Player::new_group() {
@@ -452,6 +455,7 @@ std::vector<QueueItem> Player::group_items(const std::vector<std::string>& files
             int wanted = db_.default_subsong(rows[0].track_id);
             rows = {rows[std::min<size_t>(static_cast<size_t>(std::max(0, wanted)), rows.size() - 1)]};
         }
+        if (db_.is_hidden(rows[0].id)) continue;  // hidden files are never queued
         for (auto& r : rows) {
             QueueItem item;
             item.id = r.id;

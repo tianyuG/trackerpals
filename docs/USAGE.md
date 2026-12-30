@@ -30,8 +30,8 @@ The line at the bottom of the screen shows the main buttons of the screen you
 are on. A circled letter means press that button. A filled circle means hold it
 for half a second. **Y** opens a menu with everything else you can do there.
 
-To turn the screen off while the music keeps playing, press either stick (search
-and the queue use the stick presses, so not there). The screen also goes off by itself
+To turn the screen off while the music keeps playing, choose **Screen off** in the
+menu of the file manager or Now Playing. The screen also goes off by itself
 after two minutes of music. Any button turns it back on. [Settings](#settings) can
 change the two minutes, and let the shoulder buttons skip songs while the screen
 is off.
@@ -77,9 +77,10 @@ all files. The top line shows the filter when it is one of the last two.
 
 **X** ticks the highlighted file, subsong or folder. Tick as many as you like,
 then press **Y** to play them, play them next, add them to the queue or put them
-in a playlist. **B** clears the ticks. They go in the order the file manager
-shows them, and a folder, or a file with several subsongs, stays together as one
-row.
+in a playlist. Once you are ticking, **A** ticks too, and holding **Y** while you
+press Up or Down ticks every row on the way. **B** clears the ticks. They go in
+the order the file manager shows them, and a folder, or a file with several
+subsongs, stays together as one row.
 
 ![Ticked files](screenshots/brick-pro/browser-select.png)
 
@@ -149,9 +150,14 @@ The D-pad and **A** work too. **B** deletes a letter. Results appear as you type
 Pick a result with the left stick and press that stick to play it. Push it left
 or right to add the result to a playlist or the queue, as in the file manager.
 
-**L1** and **R1** move the cursor, **R2** types a space and **L2** is shift for
-one key: capitals, and on the number row . , - _ ' " & + ( ). The keyboard that
-asks for a playlist's name works the same way, and there holding **L2** turns on
+**L1** and **R1** move a page of results, and **L2** and **R2** move the cursor.
+Case doesn't matter in search, so instead of shift the keyboard has a **⍰** key:
+it stands for one character or none, so "b⍰t" finds bt, bat and bit. Hold **X**
+on a result for its info.
+
+The keyboard that asks for a playlist's name is a little different: **L1** and
+**R1** move the cursor, **R2** types a space and **L2** is shift for one key:
+capitals, and on the number row . , - _ ' " & + ( ). Holding **L2** turns on
 caps lock (⇪) until you press L2 again. **Y** saves the name.
 
 ![The keyboard, shifted](screenshots/brick-pro/keyboard.png)
@@ -178,13 +184,17 @@ you hear.
 **A** plays from the highlighted row, **Y** removes it, and holding **Y** clears
 the whole queue after asking; the current tune plays on.
 
-**X** ticks rows, as in the file manager. Once something is ticked, hold **Y**
-and press Up or Down to tick every row on the way. Then:
+Hold **X** on a tune for its info. Push the left stick left or right to add the
+row to a playlist or the queue, as in the file manager.
+
+**X** ticks rows, as in the file manager, and once something is ticked **A**
+ticks too. Hold **Y** and press Up or Down to tick every row on the way. Then:
 
 - **L2** turns the ticked tunes off: they stay in the queue, grey and in
-  italics, but are skipped. **R2** turns them on again, and **A** turns each one
-  the other way. Each of these ends the ticking.
-- **Y** removes them, and **B** clears the ticks.
+  italics, but are skipped. **R2** turns them on again. Either ends the ticking.
+- **Y** opens the actions: turn off, turn on, remove, add to a playlist or the
+  queue, and in a playlist hide or unhide.
+- **B** clears the ticks.
 
 ![Two tunes ticked, one turned off](screenshots/brick-pro/queue-ticked.png)
 
@@ -196,8 +206,10 @@ moves up and down.
 
 ![Playlists](screenshots/brick-pro/playlists.png)
 
-Open **Playlists** from the file manager's menu. The first three fill themselves:
-all tunes with 5 stars, with 4 stars, and with either.
+Open **Playlists** from the file manager's menu. The first seven fill themselves:
+all tunes with 5 stars, with 4 stars, and with either, then most played,
+recently played, never played and played once. Only the last 10 plays of a tune
+are kept, so most played counts up to 10.
 
 Press **X** to make a new playlist; it asks for a name. Add tunes with the left
 stick in the file manager or search, or tick them, press **Y** and pick **New
@@ -206,7 +218,9 @@ playlist**. **Y** on a playlist plays it, adds it to the queue, renames it or
 deletes it. Deleting a playlist leaves the files alone.
 
 Inside a playlist, the buttons are the same as in the queue: tick, turn tunes
-off and on, remove them, and sort a folder with the right stick.
+off and on, remove them, and sort a folder with the right stick. A playlist
+shows hidden tunes with their ∅, and you can hide or unhide ticked tunes there
+through **Y**.
 
 Playing any tune of a playlist puts the whole playlist into the queue, as one row.
 
@@ -218,9 +232,9 @@ shorter tune.
 
 ![Hidden files](screenshots/brick-pro/browser-hidden.png)
 
-Choose **Hide** in the menu of the file manager or Now Playing for tunes you never
-want to hear. They stay in the list with a burgundy ∅, but the queue leaves
-them out, and playlists and random play skip them. Hiding a file hides all its subsongs.
+Choose **Hide** in the menu of the file manager (or **Hide and play next** in Now
+Playing) for tunes you never want to hear. They stay in the list with a burgundy
+∅, but they never go into the queue, and playlists and random play skip them. Hiding a file hides all its subsongs.
 
 Press **A** on a hidden file to unhide it, or use the menu.
 
@@ -228,7 +242,7 @@ Press **A** on a hidden file to unhide it, or use the menu.
 
 ## Info and artist notes
 
-Hold **X** on a file in the file manager, or while a tune plays in Now Playing.
+Hold **X** on a file in the file manager, a tune in the queue, a playlist or search, or while a tune plays in Now Playing.
 **Left** and **Right** switch between the two pages. **B** goes back, and so does **X**,
 pressed or held.
 

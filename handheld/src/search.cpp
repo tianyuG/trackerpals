@@ -23,6 +23,7 @@ public:
     bool animated() const override { return true; }
     bool is_search() const override { return true; }
     bool wants_sticks() const override { return true; }
+    bool wants_hold(Btn b) const override { return b == Btn::X && !hits_.empty(); }
 
     int rows() const { return (480 - kHeaderH - kQueryH - kOptionsH - kHintsH - keyboard_.height()) / kRowH; }
 
@@ -53,6 +54,9 @@ public:
                 }
                 return;
             case Btn::LPress: play(); return;
+            case Btn::L1: pick(sel_ - rows()); return;
+            case Btn::R1: pick(sel_ + rows()); return;
+            case Btn::HoldX: info(); return;
             case Btn::B:
                 if (keyboard_.text().empty()) app.pop();
                 else {
@@ -101,7 +105,7 @@ public:
     }
 
     std::string hints() override {
-        return "L Result   PressL Play   R Key   PressR Type   L1/R1 Cursor   L2 Shift   R2 Space   B " +
+        return "L Result   PressL Play   L1/R1 Page   R Key   PressR Type   L2/R2 Cursor   HoldX Info   B " +
                std::string(keyboard_.text().empty() ? "Back" : "Delete");
     }
 
@@ -111,6 +115,12 @@ private:
         sel_ = std::max(0, std::min(i, n - 1));
         top_ = std::max(0, std::min(std::max(std::min(top_, sel_), sel_ - rows() + 1), std::max(0, n - rows())));
         scroll_start_ = -1;
+    }
+
+    void info() {
+        if (hits_.empty()) return;
+        const SearchHit& hit = hits_[static_cast<size_t>(sel_)];
+        app.push(make_info(app, hit.path, hit.subsong, false));
     }
 
     void play() {
@@ -165,7 +175,7 @@ private:
     }
 
 
-    Keyboard keyboard_{false, 40};
+    Keyboard keyboard_{true, 40};
     SearchBy by_ = SearchBy::Title;
     bool subfolders_ = false;
     std::vector<SearchHit> hits_;

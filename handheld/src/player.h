@@ -87,7 +87,8 @@ public:
     // or else the rest of its group. Groups in `items` get new numbers.
     // End: at the very end of the queue.
     enum class Where { Next, Last, End };
-    void add_to_queue(std::vector<QueueItem> items, Where where);
+    // Hidden files are left out. Returns how many tunes went in.
+    size_t add_to_queue(std::vector<QueueItem> items, Where where);
     // Every tune under a folder or zip, as one queue group. Files that aren't
     // indexed yet are indexed, but only for a few seconds; `left_out` counts the rest.
     std::vector<QueueItem> folder_items(const std::string& folder, int* left_out = nullptr);

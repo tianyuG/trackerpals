@@ -90,8 +90,7 @@ These work on every screen:
 | FN2 | Search |
 | Menu | Ask to quit |
 | Up / Down, L1 / R1 | Move and page through lists |
-| Left stick | Up and down move as the D-pad does. In the file manager and search, left and right open the Add to playlist and Add to queue menus |
-| Press either stick | Turn the screen off while the music keeps playing, except in search and the queue. Any button wakes it |
+| Left stick | Up and down move as the D-pad does (and rate in Now Playing). Left and right open the Add to playlist and Add to queue menus in the file manager, search, the queue, playlists and Now Playing; the D-pad does the moving left and right |
 
 FN1 and FN2 also close what they open. Power belongs to the firmware and
 probably puts the whole device to sleep, which stops the music.
@@ -107,8 +106,8 @@ A menu entry that has a button of its own shows the same sign.
 | A | Open the folder, or play the tune (the rest of its folder is queued too) |
 | B | Go up a folder |
 | Right / Left | Expand or collapse a file's subsongs. On a folder, open it or go up |
-| X | Tick tunes for the queue or a playlist; Y then opens the actions |
-| Y | Menu: hide or unhide the file, locate Now Playing (jumps to the file that is playing), random play, playlists, screen off, library and database, settings, quit |
+| X | Tick tunes for the queue or a playlist; Y then opens the actions. Once ticking, A ticks too, and holding Y with Up / Down ticks every row on the way |
+| Y | Menu: locate Now Playing (jumps to the file that is playing), random play, playlists, hide or unhide the file, screen off, library and database, settings, quit |
 | Select (━) | Change the sort: A-Z, Z-A, by file type and then name ([A-Z], [Z-A]), recently played, least recently played |
 | L2 | Filter: trackers and chip only (the default), MP3 only, or all |
 | R2 | Play everything in the highlighted folder or zip |
@@ -131,7 +130,8 @@ row that folds open.
 | L2 / R2 | Previous or next subsong. For a song without subsongs, the same as L1 / R1 |
 | X | Artist notes |
 | Hold X | Info |
-| Y | Menu: visualizer, next channels, add to a playlist, clear the rating, hide, screen off, stop random play, stop |
+| Y | Menu: visualizer, next channels, add to a playlist, clear the rating, hide and play next, screen off, stop random play, stop |
+| Left stick left / right | Add the tune to a playlist, or to the queue |
 | Hold Y | Next channels, for modules with more than fit on the screen |
 | B | Back |
 
@@ -142,11 +142,12 @@ row that folds open.
 | Left stick up / down | Pick a result |
 | Left stick left / right | Add the result to a playlist, or to the queue (Play next or Play last) |
 | Press the left stick | Play it, and queue the rest of its folder |
+| L1 / R1 | A page of results |
 | Right stick or D-pad | Move over the keyboard |
 | Press the right stick, or A | Type the key |
-| L1 / R1 | Move the cursor |
-| L2 | Shift, for one key: capitals, and . , - _ ' " & + ( ) on the number row |
-| R2 | A space |
+| L2 / R2 | Move the cursor |
+| ⍰ key | One character or none: "b⍰t" finds bt, bat and bit |
+| Hold X | The result's info and the artist's notes |
 | X | Search by track name (also finds named subsongs), artist or file name |
 | Y | This folder, or this folder and its subfolders. It starts from the folder open in the file manager |
 | B | Delete a letter; with nothing typed, go back |
@@ -154,8 +155,9 @@ row that folds open.
 Every typed word has to match. Search covers indexed files that the L2
 filter includes, and lists up to 200.
 
-The keyboard that asks for a playlist's name works the same way, and there
-holding L2 is caps lock until L2 is pressed again. The shift key shows ⇧ dim
+The keyboard that asks for a playlist's name has L1 / R1 for the cursor, L2
+for shift (capitals, and . , - _ ' " & + ( ) on the number row), R2 for a
+space, and holding L2 is caps lock until L2 is pressed again. The shift key shows ⇧ dim
 for lower case, ⇧ lit for one capital and ⇪ for caps lock. Y saves the name.
 
 **Visualizer** (Y in Now Playing)
@@ -178,11 +180,12 @@ The screen stays on while the visualizer is open. See
 |---|---|
 | A | Play from the highlighted row |
 | Right / Left | Expand or collapse a folder, playlist or file's subsongs |
-| X | Tick the row (for a folded row, all its tunes) |
+| X | Tick the row (for a folded row, all its tunes). Once ticking, A ticks too |
 | Hold Y with Up / Down | Once something is ticked: tick every row on the way, as shift and an arrow key do on a computer |
 | L2 / R2 | Turn the ticked tunes off or on, and stop ticking. A tune that is off stays in the list, grey, with the name in italics, but is not played |
-| A, with tunes ticked | Turn each ticked tune the other way, and stop ticking |
-| Y | Remove the ticked tunes, or the highlighted row |
+| Y | The highlighted row: remove it. With tunes ticked: the actions (turn off, turn on, remove, add to a playlist or the queue, and in a playlist hide or unhide) |
+| Hold X | The tune's info and the artist's notes |
+| Left stick left / right | Add the ticked tunes, or the row, to a playlist or the queue. Pushing again jumps to the top or bottom |
 | Hold Y | Clear the queue, or empty the playlist. It asks first |
 | Press the right stick | Inside an open folder or file: change its order: Custom (the order it came in), A-Z, Z-A, [A-Z], [Z-A] |
 | Right stick up / down | Move |
@@ -205,14 +208,17 @@ playlists and random play pass over them, and A on one asks whether to unhide
 it. The queue leaves them out of its list. Hiding covers all subsongs of the file. Hiding the tune that is playing
 moves on to the next one.
 
-**Playlists** starts with three lists that keep themselves up to date: 5 stars,
-4 stars, and both. X makes a new playlist and asks for its name; Y on a playlist
+**Playlists** starts with seven lists that keep themselves up to date: 5 stars,
+4 stars, both, most played, recently played, never played (one row per file,
+up to 500) and played once. Only the last 10 plays of a tune are kept, so most
+played counts up to 10. A playlist shows hidden tunes with their ∅; the queue
+never takes them in. X makes a new playlist and asks for its name; Y on a playlist
 plays it, adds it to the queue, renames it or deletes it.
 
 A green bracket under the progress bar marks the part that repeats. When the tune
 plays it again, a bracket above the bar marks each of those times.
 
-**Info** (hold X in the file manager and in Now Playing) has two pages; Left and Right
+**Info** (hold X in the file manager, queue, playlists, search and Now Playing) has two pages; Left and Right
 switch between them, and B or X goes back:
 
 - **Info:** title, artist, format, the program it was made with, length, where

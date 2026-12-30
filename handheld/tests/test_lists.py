@@ -2,7 +2,7 @@
 Add to queue menus, ticking and turning tunes off in the queue, sorting a group,
 and the keyboard that asks for a playlist's name.
 Run: python3 handheld/tests/test_lists.py (TP_BIN picks another build)."""
-from test_search import Player
+from test_search import Player, TYPE_GL
 
 
 def main() -> None:
@@ -69,11 +69,18 @@ def main() -> None:
     assert column("off") == [0, 1, 1, 1, 0, 0, 0, 0, 0], column("off")
     play("A,FN1,RIGHT,DOWN,X,DOWN,X,L2,X,UP,X,R2", amiga)
     assert not any(column("off")), "R2 turns them on again; L2 ended the ticking"
-    play("A,FN1,RIGHT,DOWN,L2,X,L2,DOWN,X,UP,X,A", amiga)
-    assert column("off")[1:3] == [0, 1], "A turns each ticked one the other way; L2 needs ticks"
-    # Y removes the row, or the ticked ones.
-    play("A,FN1,RIGHT,DOWN,X,DOWN,X,Y", amiga)
+    play("A,FN1,RIGHT,DOWN,L2,X,DOWN,A,L2", amiga)
+    assert column("off")[1:4] == [1, 1, 0], "A ticks too once ticking; L2 needs ticks"
+    # Y removes the row; with tunes ticked it opens the actions: Turn off, Turn on, Remove.
+    play("A,FN1,RIGHT,DOWN,DOWN,DOWN,Y", amiga)
+    assert queue() == tunes[:3] + tunes[4:], queue()
+    play("A,FN1,RIGHT,DOWN,X,DOWN,X,Y,DOWN,DOWN,A", amiga)
     assert queue() == [tunes[0]] + tunes[3:], queue()
+    # Hold Y with Up/Down ticks a range in the file manager too.
+    play("X,YDOWN,DOWN,DOWN,YUP,LRIGHT,DOWN,A", amiga)
+    assert queue() == tunes[:3], queue()
+    # Hold X: info from the queue.
+    play("A,FN1,RIGHT,DOWN,HOLDX,B,B,R1", amiga)
 
     # A right stick press inside an open group sorts it; five times is back to how it was.
     play("A,FN1,RIGHT,DOWN,RPRESS", amiga)
@@ -85,6 +92,23 @@ def main() -> None:
     assert queue() == tunes and set(column("sort")) == {0}, queue()
     play("A,FN1,RPRESS", amiga)
     assert set(column("sort")) == {0}, "not on the group's own row"
+
+    # The lists that fill themselves from play history.
+    db.execute("DELETE FROM plays")
+    sid = {n: db.execute("SELECT s.id FROM subsongs s JOIN locations l ON l.track_id = s.track_id WHERE l.path = ?",
+                         (str(amiga / n),)).fetchone()[0] for n in tunes[:3]}
+    for n, times in ((tunes[0], 3), (tunes[1], 1), (tunes[2], 2)):
+        for k in range(times):
+            db.execute("INSERT INTO plays(subsong_id, played_at) VALUES (?, ?)", (sid[n], 1000 + k + 10 * tunes.index(n)))
+    db.commit()
+    lists = "Y,DOWN,A" + ",DOWN" * 3  # past the star lists
+    for down, want in ((0, tunes[0]), (1, tunes[2]), (3, tunes[1])):  # most played, recently played, played once
+        assert play(lists + ",DOWN" * down + ",A,A", music) == want, down
+    assert play(lists + ",DOWN,DOWN,A,A", music) not in tunes[:3], "never played"
+    # In search the key left of Z is "one character or none".
+    assert play(f"FN2,{TYPE_GL},RDOWN,RRIGHT,RPRESS,LPRESS", amiga) == "glass_rain.mod"
+    g_maybe_l = "RDOWN" + ",RRIGHT" * 4 + ",RPRESS,RDOWN" + ",RLEFT" * 4 + ",RPRESS,RUP" + ",RIGHT" * 8 + ",A"
+    assert play(f"FN2,{g_maybe_l},LPRESS", amiga) == "glass_rain.mod", "g?l"
     print("ok")
 
 

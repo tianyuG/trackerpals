@@ -35,7 +35,10 @@ struct PlaylistRow {
     std::string name;
     int count = 0;
     int min_stars = 0, max_stars = 0;  // set for the built-in star lists
-    bool dynamic() const { return min_stars > 0; }
+    // The built-in lists that fill themselves from play history.
+    enum class Auto { None, MostPlayed, Recent, Never, Once };
+    Auto history = Auto::None;
+    bool dynamic() const { return min_stars > 0 || history != Auto::None; }
 };
 
 enum class SearchBy { Title, Artist, File };
@@ -167,6 +170,8 @@ public:
     void rename_playlist(long playlist_id, const std::string& name);
     // Tunes on the card rated from `min` to `max` stars, most stars first.
     std::vector<long> starred(int min, int max);
+    // The tunes of a built-in list: by stars or by play history.
+    std::vector<long> auto_playlist(const PlaylistRow& pl);
 
     // Tunes on the card with every word of `text` in one field, up to `limit`.
     // Under `folder` ("" = everywhere), with or without its subfolders.

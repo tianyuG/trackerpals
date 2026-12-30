@@ -339,7 +339,9 @@ void App::screen_off() {
 }
 
 void App::play_playlist(const std::string& name, const std::vector<QueueItem>& entries, size_t start) {
-    if (player_->play_items(player_->playlist_group(name, entries), start)) show_now_playing();
+    size_t skipped = 0;  // hidden ones before the start, which the queue leaves out
+    for (size_t i = 0; i < start && i < entries.size(); ++i) skipped += db_->is_hidden(entries[i].id);
+    if (player_->play_items(player_->playlist_group(name, entries), start - skipped)) show_now_playing();
     else toast("Those files are missing or hidden");
 }
 
@@ -510,7 +512,7 @@ void App::button_down(Btn b, bool repeat) {
             case Btn::LDown: b = Btn::Down; break;
             case Btn::LLeft: b = Btn::Left; break;
             case Btn::LRight: b = Btn::Right; break;
-            case Btn::LPress: case Btn::RPress: b = Btn::Power; break;
+            case Btn::LPress: case Btn::RPress: return;  // not the screen: too easy to press by accident
             case Btn::RUp: case Btn::RDown: case Btn::RLeft: case Btn::RRight: return;
             default: break;
         }

@@ -775,12 +775,63 @@ std::vector<long> Database::starred(int min, int max) {
     return out;
 }
 
+std::vector<long> Database::auto_playlist(const PlaylistRow& pl) {
+    if (pl.min_stars > 0) return starred(pl.min_stars, pl.max_stars);
+    // Only the last 10 plays of a tune are kept, so "most played" counts up to 10.
+    const char* played = "SELECT s.id FROM plays p JOIN subsongs s ON s.id = p.subsong_id "
+                         "WHERE s.subsong >= 0 AND EXISTS (SELECT 1 FROM locations l WHERE l.track_id = s.track_id AND l.missing = 0) "
+                         "GROUP BY s.id ";
+    std::string sql;
+    switch (pl.history) {
+        case PlaylistRow::Auto::MostPlayed: sql = std::string(played) + "ORDER BY COUNT(*) DESC, MAX(p.played_at) DESC LIMIT 100"; break;
+        case PlaylistRow::Auto::Recent: sql = std::string(played) + "ORDER BY MAX(p.played_at) DESC LIMIT 100"; break;
+        case PlaylistRow::Auto::Once: sql = std::string(played) + "HAVING COUNT(*) = 1 ORDER BY MAX(p.played_at) DESC LIMIT 500"; break;
+        case PlaylistRow::Auto::Never:
+            // One row per file: its default tune, when none of its tunes has played.
+            sql = "SELECT s.id FROM tracks t JOIN subsongs s ON s.track_id = t.id "
+                  "AND s.subsong = CASE WHEN t.default_subsong < t.subsong_count THEN t.default_subsong ELSE 0 END "
+                  "JOIN locations l ON l.track_id = t.id AND l.missing = 0 "
+                  "WHERE NOT EXISTS (SELECT 1 FROM plays p JOIN subsongs o ON o.id = p.subsong_id WHERE o.track_id = t.id) "
+                  "GROUP BY s.id ORDER BY MIN(l.path) COLLATE NOCASE LIMIT 500";
+            break;
+        default: return {};
+    }
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+    Stmt s(db_, sql.c_str());
+    std::vector<long> out;
+    while (s.step()) out.push_back(s.i64(0));
+    return out;
+}
+
 std::vector<SearchHit> Database::search(const std::string& text, SearchBy by, const std::string& folder, bool subfolders,
                                         size_t limit) {
-    std::vector<std::string> words;
+    // Each word becomes one or more patterns: a "?" stands for one character
+    // or none, so a word with them tries both.
+    std::vector<std::vector<std::string>> words;
     for (size_t i = 0; i < text.size();) {
         size_t e = std::min(text.find(' ', i), text.size());
-        if (e > i) words.push_back("%" + like_prefix(text.substr(i, e - i)));
+        if (e > i) {
+            std::vector<std::string> forms = {""};
+            int marks = 0;
+            for (char c : text.substr(i, e - i)) {
+                if (c != '?') {
+                    std::string one = like_prefix(std::string(1, c));
+                    one.pop_back();  // like_prefix adds a trailing %
+                    for (auto& f : forms) f += one;
+                } else if (++marks <= 4) {
+                    std::vector<std::string> more;
+                    for (auto& f : forms) {
+                        more.push_back(f);
+                        more.push_back(f + "_");
+                    }
+                    forms.swap(more);
+                } else {
+                    for (auto& f : forms) f += "_";
+                }
+            }
+            for (auto& f : forms) f = "%" + f + "%";
+            words.push_back(forms);
+        }
         i = e + 1;
     }
     std::vector<SearchHit> out;
@@ -791,16 +842,23 @@ std::vector<SearchHit> Database::search(const std::string& text, SearchBy by, co
     // One row stands for the file as a whole; its other subsongs are found by
     // their own names.
     const std::string whole = "s.subsong = CASE WHEN t.default_subsong < t.subsong_count THEN t.default_subsong ELSE 0 END";
+    std::vector<std::string> patterns;
+    for (auto& w : words) patterns.insert(patterns.end(), w.begin(), w.end());
     auto all_words = [&](const std::string& field) {
         std::string sql;
-        for (size_t i = 0; i < words.size(); ++i)
-            sql += (i ? " AND " : "(") + field + " LIKE ?" + std::to_string(i + 1) + " ESCAPE '\\'";
+        int k = 0;
+        for (size_t i = 0; i < words.size(); ++i) {
+            sql += i ? " AND (" : "((";
+            for (size_t f = 0; f < words[i].size(); ++f)
+                sql += (f ? " OR " : "") + field + " LIKE ?" + std::to_string(++k) + " ESCAPE '\\'";
+            sql += ")";
+        }
         return sql + ")";
     };
     std::string field = by == SearchBy::Artist ? "t.author" : by == SearchBy::File ? file : title;
     std::string where = "(" + whole + " AND " + all_words(field) + ")";
     if (by == SearchBy::Title) where += " OR (t.subsong_count > 1 AND s.title <> '' AND " + all_words("s.title") + ")";
-    int n = static_cast<int>(words.size());
+    int n = static_cast<int>(patterns.size());
     std::string scope;
     if (!folder.empty()) {
         scope = "(l.dir = ?" + std::to_string(n + 1);
@@ -817,7 +875,7 @@ std::vector<SearchHit> Database::search(const std::string& text, SearchBy by, co
 
     std::lock_guard<std::recursive_mutex> lock(mu_);
     Stmt s(db_, sql.c_str());
-    for (int i = 0; i < n; ++i) s.bind(i + 1, words[static_cast<size_t>(i)]);
+    for (int i = 0; i < n; ++i) s.bind(i + 1, patterns[static_cast<size_t>(i)]);
     if (!folder.empty()) {
         s.bind(n + 1, folder);
         if (subfolders) s.bind(n + 2, like_prefix(folder + "/"));
