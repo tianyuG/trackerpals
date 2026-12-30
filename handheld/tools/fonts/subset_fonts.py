@@ -19,8 +19,10 @@ RANGES = [
     (0x20A0, 0x20BF), (0x2100, 0x218F),  # currency, letterlike, fractions
     (0x2190, 0x21FF), (0x2200, 0x22FF),  # arrows, maths
     (0x2300, 0x23FF),                    # technical, media symbols
+    (0x2460, 0x24FF),                    # circled letters and digits: buttons to press
     (0x2500, 0x25FF),                    # box drawing, blocks, shapes
     (0x2600, 0x266F),                    # stars, card suits, music notes
+    (0x1F150, 0x1F169),                  # negative circled letters: buttons to hold
     (0xFFFD, 0xFFFD),                    # replacement character
 ]
 

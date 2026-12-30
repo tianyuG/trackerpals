@@ -1,0 +1,106 @@
+"""Runs every visualizer effect that ships with the app, and a few broken or
+unusual ones, in the desktop build. Needs a display (xvfb-run) with OpenGL ES.
+
+    xvfb-run -s "-screen 0 1024x768x24" python3 handheld/tests/test_visualizer.py
+
+TP_SHOTS=folder keeps the pictures as BMP files.
+"""
+
+import os
+import struct
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE.parent / "tools"), str(HERE.parent.parent / "tests")]
+from screenshots import FONTS, demo_mod  # noqa: E402
+
+BIN = os.environ.get("TP_BIN", str(HERE.parent / "build" / "trackerpals-desktop"))
+SHADERS = HERE.parent / "app" / "TrackerPals" / "shaders"
+SHOTS = os.environ.get("TP_SHOTS")
+
+HEAD = '/*{"INPUTS": [{"NAME": "wave", "TYPE": "audio", "MAX": 64}, {"NAME": "fft", "TYPE": "audioFFT", "MAX": 4}%s]%s}*/\n'
+
+OWN = {
+    # name: (source, text the log must have, or None when it should run)
+    "sizes": (HEAD % ("", ', "PASSES": [{"TARGET": "small", "WIDTH": "floor($WIDTH / 4) + 1", "HEIGHT": "16"}, {}]')
+              + "void main() {\n"
+                "  bool ok = IMG_SIZE(wave) == vec2(64.0, 2.0) && IMG_SIZE(fft).x == 4.0 && IMG_SIZE(small) == vec2(129.0, 16.0);\n"
+                "  gl_FragColor = PASSINDEX == 0 ? vec4(1.0) : ok ? IMG_PIXEL(small, vec2(3.5, 2.5)) * vec4(0.0, 1.0, 0.0, 1.0)\n"
+                "                                                 : vec4(1.0, 0.0, 0.0, 1.0);\n}\n", None),
+    "syntax": (HEAD % ("", "") + "void main() {\n  gl_FragColor = vec4(nothing);\n}\n", "nothing"),
+    "json": ('/*{"INPUTS": [}*/\nvoid main() { gl_FragColor = vec4(1.0); }\n', "JSON header has a mistake near line 1"),
+    "picture": (HEAD % (', {"NAME": "inputImage", "TYPE": "image"}', "") + "void main() { gl_FragColor = vec4(1.0); }\n",
+                "changes a picture or video"),
+    "header": ("void main() { gl_FragColor = vec4(1.0); }\n", "must start with"),
+}
+
+
+def run(tmp: Path, music: Path, name: str, es2: bool, scale: int = 1):
+    data = tmp / f"{name}-{es2}-{scale}"
+    (data / "shaders").mkdir(parents=True)
+    if name in OWN:
+        (data / "shaders" / f"{name}.fs").write_text(OWN[name][0])
+    import sqlite3
+    env = dict(os.environ, SDL_AUDIODRIVER="dummy", TP_DATA=str(data), TP_FONTS=str(FONTS), TP_SHADERS=str(SHADERS),
+               SDL_RENDER_DRIVER="opengles2", TP_SCREENSHOT=str(data / "shot.bmp"))
+    subprocess.run([BIN, str(music)], env=dict(env, SDL_VIDEODRIVER="dummy", SDL_RENDER_DRIVER="software"), check=True,
+                   capture_output=True, timeout=60)  # makes the database
+    db = sqlite3.connect(data / "trackerpals.db")
+    db.executemany("INSERT OR REPLACE INTO settings(key, value) VALUES (?, ?)",
+                   [("viz_effect", name), ("viz_scale", str(scale)), ("last_folder", str(music))])
+    db.commit()
+    db.close()
+    if es2:
+        env["TP_GLES2"] = "1"
+    # The tune, its menu, Visualizer, then hide the frame rate.
+    out = subprocess.run([BIN, str(music)], env=dict(env, TP_KEYS="A,Y,A,X", TP_FRAMES="90"), capture_output=True, text=True,
+                         timeout=100)
+    assert out.returncode == 0, out.stderr
+    bmp = (data / "shot.bmp").read_bytes()
+    if SHOTS:
+        Path(SHOTS, f"{name}-es{2 if es2 else 3}-{scale}.bmp").write_bytes(bmp)
+    offset, w, h, bpp = struct.unpack_from("<10xI4xii2xH", bmp)
+    pitch = (w * bpp // 8 + 3) // 4 * 4
+    # The middle half of the picture, away from the text.
+    rows = [bmp[offset + y * pitch + w // 4 * 3: offset + y * pitch + w * 3 // 4 * 3] for y in range(h // 4, h * 3 // 4)]
+    return out.stderr, b"".join(rows)
+
+
+def check(job):
+    tmp, music, name, es2, scale = job
+    log, px = run(tmp, music, name, es2, scale)
+    assert "visualizer: OpenGL ES" in log, log
+    wanted = OWN[name][1] if name in OWN else None
+    if wanted:
+        assert wanted in log, f"{name}: {log}"
+    else:
+        assert log.count(".fs: ") == 0, f"{name}: {log}"
+        mean = sum(px) / len(px)
+        if name == "sizes":
+            assert px[1] == 255 and px[2] == 0, f"{name}: not green: {px[:3]}"
+        else:
+            assert 1 < mean < 200, f"{name}: average brightness {mean:.1f}"
+    return f"ok  {name}  ES {2 if es2 else 3}  {(25, 50, 75, 100)[scale]}%"
+
+
+def main() -> None:
+    with tempfile.TemporaryDirectory() as t:
+        tmp = Path(t)
+        music = tmp / "Music"
+        music.mkdir()
+        demo_mod(music / "a.mod", "visualizer test", seed=3)
+        names = sorted(p.stem for p in SHADERS.glob("*.fs"))
+        assert names, SHADERS
+        jobs = [(tmp, music, n, es2, 1) for n in names + sorted(OWN) for es2 in (False, True)]
+        jobs += [(tmp, music, names[0], False, 3), (tmp, music, names[1], False, 0)]
+        with ThreadPoolExecutor(4) as pool:
+            for line in pool.map(check, jobs):
+                print(line)
+
+
+if __name__ == "__main__":
+    main()

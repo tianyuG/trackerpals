@@ -31,6 +31,13 @@ struct Snapshot {
     std::vector<float> wave;  // mono mix, -1..1, for the oscilloscope
 };
 
+// The sound reaching the speaker now, for the visualizer.
+struct AudioView {
+    std::vector<float> left, right;  // -1..1, newest last
+    std::vector<float> levels;       // one per channel, 0..1
+    std::vector<float> pitches;      // each channel's last note: 0 lowest, 1 highest
+};
+
 struct NowPlaying {
     std::string path;
     int subsong = 0;
@@ -52,6 +59,10 @@ public:
     std::string shuffle_folder() const { return shuffler_ ? shuffler_->folder() : ""; }
     bool snapshot(Snapshot& out);  // newest snapshot that should be audible by now
     double position();
+    // Sound is only kept for audio_view() between these two calls.
+    void start_view();
+    void stop_view();
+    void audio_view(AudioView& out, int frames);
     const std::string& error() const { return error_; }
     void clear_error() { error_.clear(); }
     AudioOut& output() { return *out_; }
@@ -113,8 +124,26 @@ private:
     bool counted_ = false;
     std::unique_ptr<Shuffler> shuffler_;
     std::string error_;
+    // What the picture is drawn from. Its own lock (taken after mu_), so the UI
+    // never waits for a slow engine that is rendering.
+    std::mutex view_mu_;
     std::deque<Snapshot> snaps_;
     std::vector<float> levels_scratch_;
+
+    struct ChannelState {
+        double at = 0;
+        std::vector<float> levels, pitches;
+    };
+    void record_channels(const Snapshot& s);
+    void clear_snapshots();
+    void record(const int16_t* out, int frames, double audible_at);
+    double clock_ = 0;           // audio thread only: when its next block is heard
+    bool viewing_ = false;
+    std::vector<int16_t> ring_;  // stereo
+    long long ring_end_ = 0;     // frames written so far
+    double ring_time_ = 0;       // when frame ring_end_ is heard
+    std::deque<ChannelState> states_;
+    std::vector<float> pitches_;  // audio thread only
 };
 
 double monotonic_seconds();

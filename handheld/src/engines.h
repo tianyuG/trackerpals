@@ -23,6 +23,7 @@ struct EngineOptions {
     int sid_engine = 3;      // 0 reSIDfp, 1 reSIDfp fast, 2 reSID, 3 reSID fast (default)
     std::string rom_dir;     // C64 kernal/basic/chargen for RSID tunes; optional
     std::string songlengths; // HVSC Songlengths.md5; optional
+    int loop_passes = 2;     // how often a marked loop plays in all, 1 to 3
     double default_seconds = 180;  // play time for tunes that never end on their own
 };
 
@@ -64,7 +65,7 @@ public:
     std::string format, title, author;
     int subsong = 0;
     int subsong_count = 1;
-    double duration = 0;
+    double duration = 0;  // everything that will play, repeats and fade included
     // Where the music goes back to when it loops, and where it jumps from, in
     // seconds. -1 when the format or file doesn't say; a start of 0 means the
     // whole tune repeats.

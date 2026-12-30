@@ -22,9 +22,10 @@ import fixtures  # noqa: E402
 BIN = os.environ.get("TP_BIN", str(HERE.parent / "build" / "trackerpals-desktop"))
 
 
-def info(path, *args):
+def info(path, *args, loops=2):
     """What `trackerpals --info` prints: facts, and notes by heading."""
-    out = subprocess.run([BIN, "--info", str(path), *args], capture_output=True, timeout=60)
+    out = subprocess.run([BIN, "--info", str(path), *args], capture_output=True, timeout=60,
+                         env=dict(os.environ, TP_LOOPS=str(loops)))
     assert out.returncode == 0, out.stderr.decode()
     facts, notes, heading = {}, {}, None
     for line in out.stdout.decode().splitlines():
@@ -112,6 +113,14 @@ def make_mp3_comment(path):
     return path
 
 
+def played(path, loops):
+    """How many seconds of sound a tune gives before it ends."""
+    out = subprocess.run([BIN, "--peak", str(path), "0", "300"], capture_output=True, timeout=60, text=True,
+                         env=dict(os.environ, TP_LOOPS=str(loops)))
+    assert out.returncode == 0, out.stderr
+    return float(out.stdout.split("seconds=")[1])
+
+
 def test_module_notes(tmp):
     _, notes = info(make_mod(tmp / "a.mod", [b"greetings to", b"   everyone at", b"", b"the party  "]))
     assert notes == {"Sample names": ["greetings to", "   everyone at", "", "the party"]}, notes
@@ -120,12 +129,20 @@ def test_module_notes(tmp):
 
 
 def test_module_loops(tmp):
-    f, _ = info(make_mod(tmp / "jump.mod", [], jump_to=1))
+    jump = make_mod(tmp / "jump.mod", [], jump_to=1)
+    f, _ = info(jump, loops=1)
     close(f["duration"], 23.04)
     close(f["loop_start"], 7.68)
     close(f["loop_end"], 23.04)
-    f, _ = info(make_mod(tmp / "plain.mod", []))
+    for n in (1, 2, 3):
+        close(info(jump, loops=n)[0]["duration"], 7.68 + 15.36 * n)
+        close(played(jump, n), 7.68 + 15.36 * n, 0.3)
+    # Going back to the very start is what files say by default, so it doesn't count.
+    plain = make_mod(tmp / "plain.mod", [])
+    f, _ = info(plain, loops=3)
     close(f["loop_start"], 0)
+    close(f["duration"], 23.04)
+    close(played(plain, 3), 23.04, 0.3)
 
 
 def test_vgm_loop(tmp):
@@ -133,13 +150,17 @@ def test_vgm_loop(tmp):
     close(f["loop_start"], 4)
     close(f["loop_end"], 14)
     close(f["duration"], 27, 0.5)  # intro, two passes, fade
+    close(info(tmp / "a.vgm", loops=1)[0]["duration"], 17, 0.5)
+    close(info(tmp / "a.vgm", loops=3)[0]["duration"], 37, 0.5)
     f, _ = info(make_vgm(tmp / "b.vgm", 0, 10))
     close(f["loop_start"], 0)
 
 
 def test_ym_loop_and_comment(tmp):
-    f, notes = info(make_ym(tmp / "a.ym", 1000, 250, b"Ripped at 3 am"))
+    f, notes = info(make_ym(tmp / "a.ym", 1000, 250, b"Ripped at 3 am"), loops=1)
     close(f["duration"], 20)
+    for n in (1, 2, 3):
+        close(played(tmp / "a.ym", n), 5 + 15 * n, 0.2)
     close(f["loop_start"], 5, 0.03)
     close(f["loop_end"], 20)
     assert notes == {"Comment": ["Ripped at 3 am"]}, notes
@@ -172,7 +193,8 @@ def test_track_list(tmp):
     close(f["duration"], 9)
     f, _ = info(nsf, "2")
     close(f["loop_start"], 0)
-    close(f["duration"], 37 * 3 + 5)
+    close(f["duration"], 37 * 2 + 5)  # the setting wins over the list's own count of 3
+    close(info(nsf, "2", loops=1)[0]["duration"], 37 + 5)
 
 
 def test_track_list_in_parts(tmp):

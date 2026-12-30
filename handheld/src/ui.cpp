@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
+#include <map>
 #include <sstream>
 
 #include "screens.h"
@@ -22,6 +23,7 @@ namespace {
 const int kHeaderH = 34;
 const int kHintsH = 24;
 const int kSampleRate = 48000;
+const double kHoldSeconds = 0.45;
 #ifdef TP_TRIMUI
 const int kBlock = 2048;  // Bluetooth headsets need the longer buffer
 const char* kBatteryFile = "/sys/class/power_supply/axp2202-battery/capacity";
@@ -112,6 +114,7 @@ App::~App() {
 }
 
 bool App::init(std::string& err) {
+    power_.set(Power::Screen);
     if (!gfx_.init(cfg_.font_dir, err)) return false;
     mkdir(cfg_.data_dir.c_str(), 0755);
     db_.reset(new Database(cfg_.data_dir + "/trackerpals.db"));
@@ -155,6 +158,7 @@ void App::apply_engine_settings() {
     o.sample_rate = kSampleRate;
     o.sid_engine = setting_int("sid_engine", 3);
     o.mpt_taps = setting_int("mpt_taps", 8);
+    o.loop_passes = setting_int("loop_passes", 2);
     o.default_seconds = setting_int("default_seconds", 180);
     engines_init(o);
 }
@@ -188,7 +192,7 @@ void App::show_browser() {
 }
 
 void App::show_now_playing() {
-    while (stack_.size() > 1 && stack_.back()->overlay()) pop();
+    while (stack_.size() > 1 && (stack_.back()->overlay() || stack_.back()->uses_gpu())) pop();
     if (stack_.back()->is_now_playing()) return;
     // Keep a single Now Playing: drop an older one further down the stack.
     for (size_t i = 0; i < stack_.size(); ++i) {
@@ -262,23 +266,58 @@ void App::draw_header(Gfx& g, const std::string& title, const std::string& right
     if (!right.empty()) {
         std::string r = g.ellipsize(right, 15, 220);
         rw = g.text(g.w() - 26 - sw, 9, r, 15, theme::ACCENT, Align::Right);
-        if (select_icon) {  // U+1CD23, as printed on the button
-            const int s = 5, x = g.w() - 26 - sw - rw - 2 * s - 7, y = 13;
-            g.fill(x, y, 2 * s, s, theme::ACCENT);
-            g.fill(x + s, y + s, s, s, theme::ACCENT);
-            rw += 2 * s + 7;
+        if (select_icon) {  // the upright bar printed on the button
+            const int w = 4, x = g.w() - 26 - sw - rw - w - 8;
+            g.fill(x, 11, w, 12, theme::ACCENT);
+            rw += w + 8;
         }
     }
     g.text_fit(10, 6, g.w() - 40 - sw - rw, title, 19, theme::TEXT, -1, true);
 }
 
-void App::draw_hints(Gfx& g, const std::string& hints) {
-    int y = g.h() - kHintsH;
-    g.fill(0, y, g.w(), kHintsH, theme::PANEL);
-    std::string line = hints;
-    if (g.text_width(line, 13) > g.w() - 20)  // a long line gets narrower gaps
-        for (size_t i = 0; (i = line.find("   ", i)) != std::string::npos; i += 2) line.erase(i, 1);
-    if (!line.empty()) g.text_fit(10, y + 4, g.w() - 20, line, 13, theme::TEXT_DIM);
+void App::draw_hints(Gfx& g, const std::string& hints, int y) {
+    if (y < 0) {
+        y = g.h() - kHintsH;
+        g.fill(0, y, g.w(), kHintsH, theme::PANEL);
+    }
+    struct Entry {
+        std::string button, text;  // a round button's character, then the words
+    };
+    static const std::map<std::string, std::pair<const char*, const char*>> kRound = {
+        // key: the character, and what to write when the font doesn't have it
+        {"A", {"\u24B6", "A"}}, {"B", {"\u24B7", "B"}}, {"X", {"\u24CD", "X"}}, {"Y", {"\u24CE", "Y"}},
+        {"HoldA", {"\U0001F150", "Hold A"}}, {"HoldB", {"\U0001F151", "Hold B"}},
+        {"HoldX", {"\U0001F167", "Hold X"}}, {"HoldY", {"\U0001F168", "Hold Y"}},
+    };
+    const int size = 13, gap = 5;
+    std::vector<Entry> entries;
+    int width = 0;
+    for (size_t i = 0; i < hints.size();) {
+        size_t e = std::min(hints.find("   ", i), hints.size());
+        std::string part = hints.substr(i, e - i);
+        i = std::min(hints.size(), e + 3);
+        if (part.empty()) continue;
+        Entry entry{"", part};
+        size_t space = part.find(' ');
+        auto it = kRound.find(part.substr(0, space));
+        if (it != kRound.end() && space != std::string::npos) {
+            if (g.has_character(it->second.first)) entry = {it->second.first, part.substr(space + 1)};
+            else entry.text = it->second.second + part.substr(space);
+        }
+        width += (entry.button.empty() ? 0 : g.button_width(size) + gap) + g.text_width(entry.text, size);
+        entries.push_back(entry);
+    }
+    int n = static_cast<int>(entries.size());
+    int space = n > 1 ? std::max(6, std::min(20, (g.w() - 20 - width) / (n - 1))) : 0;  // a full line gets narrower gaps
+    int x = 10;
+    for (auto& e : entries) {
+        if (!e.button.empty()) {
+            g.button(x, y + 4, e.button, size, theme::TEXT);
+            x += g.button_width(size) + gap;
+        }
+        g.text_fit(x, y + 4, std::max(0, g.w() - 10 - x), e.text, size, theme::TEXT_DIM);
+        x += g.text_width(e.text, size) + space;
+    }
 }
 
 void App::draw_mini_player(Gfx& g, int y, double t) {
@@ -314,6 +353,18 @@ void App::draw_chip(Gfx& g, int x, int y, int w, int h, const std::string& label
 }
 
 // ---- main loop ---------------------------------------------------------
+
+void App::button_down(Btn b) {
+    y_down_ = 0;
+    if (b == Btn::Y && screen_on_ && stack_.back()->wants_hold_y()) y_down_ = monotonic_seconds();  // wait and see
+    else handle(b);
+}
+
+void App::button_up(Btn b) {
+    if (b != Btn::Y || y_down_ == 0) return;
+    y_down_ = 0;
+    handle(Btn::Y);
+}
 
 void App::handle(Btn b) {
     last_input_ = monotonic_seconds();
@@ -372,32 +423,48 @@ void App::run() {
         while (std::getline(ss, k, ','))
             for (int i = 0; i < 15; ++i)
                 if (k == names[i]) script.push_back(static_cast<Btn>(i));
+                else if (i == 0 && k == "HOLDY") script.push_back(Btn::HoldY);
     }
     size_t script_pos = 0;
     int frame = 0, script_hold = 0;
     double start = monotonic_seconds();
     while (!quit_) {
+        double frame_start = monotonic_seconds();
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT) quit_ = true;
             if (e.type == SDL_KEYDOWN) {
                 Btn b = map_key(e.key.keysym.sym);
-                if (b != Btn::None) handle(b);
+                if (b != Btn::None && !(b == Btn::Y && e.key.repeat)) button_down(b);
             }
+            if (e.type == SDL_KEYUP) button_up(map_key(e.key.keysym.sym));
         }
 #ifdef TP_TRIMUI
-        pad_->poll(monotonic_seconds(), [this](Btn b) { handle(b); });
+        pad_->poll(monotonic_seconds(), [this](Btn b) { button_down(b); }, [this](Btn b) { button_up(b); });
         if (g_terminated) quit_ = true;
 #endif
+        if (y_down_ > 0 && monotonic_seconds() - y_down_ > kHoldSeconds) {
+            y_down_ = 0;
+            handle(Btn::HoldY);
+        }
         if (script_pos < script.size() && frame % 3 == 2 && !bg_->busy()) handle(script[script_pos++]);
         graveyard_.clear();
         player_->update();
 
         double now = monotonic_seconds();
         int off_min = setting_int("screen_off_min", 2);
-        if (screen_on_ && off_min > 0 && player_->playing() && now - last_input_ > off_min * 60.0) screen_off();
+        if (screen_on_ && off_min > 0 && player_->playing() && !stack_.back()->uses_gpu() &&
+            now - last_input_ > off_min * 60.0)
+            screen_off();
 
-        if (screen_on_) {
+        bool gpu = stack_.back()->uses_gpu();
+        // Full speed only for the visualizer, some for a moving picture or a
+        // button press, and the firmware's own choice for music alone.
+        bool moving = (stack_.back()->is_now_playing() && player_->playing()) || now - last_input_ < 3;
+        power_.set(!screen_on_ ? Power::Low : gpu ? Power::Full : moving ? Power::Screen : Power::Low);
+        if (screen_on_ && gpu) {
+            stack_.back()->render(now - start);
+        } else if (screen_on_) {
             draw(now - start);
             gfx_.present();
         }
@@ -405,11 +472,13 @@ void App::run() {
         if (!cfg_.screenshot.empty() && bg_->busy()) script_hold = frame;  // let indexing finish first
         if (!cfg_.screenshot.empty() && script_pos >= script.size() &&
             frame > script_hold + static_cast<int>(script.size()) * 3 + 8 + cfg_.extra_frames) {
-            gfx_.save_bmp(cfg_.screenshot.c_str());
+            if (!gpu || !stack_.back()->save_picture(cfg_.screenshot)) gfx_.save_bmp(cfg_.screenshot.c_str());
             quit_ = true;
         }
-        // ~30 fps while something moves on screen, much less when the screen is off.
-        SDL_Delay(screen_on_ ? 33 : 100);
+        // ~30 fps while something moves on screen, much less when the screen is
+        // off. The visualizer paces itself.
+        if (!screen_on_) SDL_Delay(100);
+        else if (!gpu) SDL_Delay(static_cast<Uint32>(std::max(4.0, 33 - (monotonic_seconds() - frame_start) * 1000)));
     }
     db_->set_setting("last_folder", db_->get_setting("last_folder"));
 }

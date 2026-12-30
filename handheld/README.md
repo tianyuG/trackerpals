@@ -53,7 +53,7 @@ To update, copy the new `Apps/TrackerPals` over the old one. Keep its `data`
 folder: it holds the database, settings and log. Delete it to start over.
 
 If it doesn't start or misbehaves, `Apps/TrackerPals/data/log.txt` says what
-happened.
+happened. `log.1.txt` to `log.5.txt` are from the sessions before, newest first.
 
 ## Buttons
 
@@ -64,6 +64,9 @@ screen off while the music keeps playing; any button wakes it. **Power**
 belongs to the firmware and probably puts the whole device to sleep, which
 stops the music.
 The bottom line lists the main buttons of the current screen.
+
+In the bottom line, a round button means press it; a filled one means hold it for
+half a second.
 
 **File manager**
 
@@ -88,8 +91,23 @@ The bottom line lists the main buttons of the current screen.
 | L1 / R1 | Previous or next tune in the queue |
 | L2 / R2 | Previous or next subsong |
 | X | Queue |
-| Y | Menu: info, artist notes, next channels (for modules with more than fit), add to a playlist, clear the rating, stop random play, stop |
+| Y | Menu: visualizer, info, artist notes, next channels, add to a playlist, clear the rating, stop random play, stop |
+| Hold Y | Next channels, for modules with more than fit |
 | B | Back |
+
+**Visualizer** (Y in Now Playing)
+
+| Button | Does |
+|---|---|
+| Left / Right | Previous or next effect |
+| Up / Down | Sharper or softer: the effect is drawn at 25, 50 (the default), 75 or 100% of the screen's resolution. Softer is faster |
+| X | What stays on screen: the tune and frame rate, only the tune, or nothing |
+| A | Pause or resume |
+| L1 / R1, L2 / R2 | Previous or next tune, previous or next subsong |
+| B / Start | Back to Now Playing |
+
+The screen stays on while the visualizer is open. See
+[Visualizer effects](#visualizer-effects) for adding your own.
 
 **Queue:** a folder that was added or played as a whole is one row, such as
 "3/24", which Right opens and Left folds up again. A plays from the highlighted
@@ -127,9 +145,45 @@ switch between them:
 | SID | Comment, when present | No, the format has no place for it |
 | MP3 | ID3 comment | No |
 
+**Looped section plays** (in Settings) is how often a tune's marked loop plays
+in all: 1, 2 (the default) or 3 times. It wins over the time limit for tunes
+that never end, and over the count in an `.m3u`. Modules, AHX/HVL and YM files
+that go back to their very start play once, because that is what those formats
+say when no loop was set. A change applies from the next tune.
+
 **Settings** (Y in the browser): the SID engine (reSID fast by default; see
 [SID quality](#sid-quality)), tracker interpolation (8-tap sinc
 by default), screen-off delay, and how long tunes without an end play.
+
+## Visualizer effects
+
+![Neon Bloom](docs/screenshots/visualizer-bloom.png)
+![Channel Orbs](docs/screenshots/visualizer-orbs.png)
+
+Each effect is one text file in the
+[Interactive Shader Format](https://docs.isf.video) (ISF): a short JSON header,
+then a GLSL shader. To add one, put a `.fs` file in
+`Apps/TrackerPals/data/shaders/`, which updates leave alone. A file there with
+the same name as a built-in effect replaces it. The built-in ones are in
+`Apps/TrackerPals/shaders/`; `Oscilloscope.fs` is commented as a starting point.
+
+Files are read again whenever you switch to an effect. If one has a mistake,
+the screen shows the line number. `data/log.txt` has the same message, and the
+average frame rate of each effect at each resolution.
+
+What effects get:
+
+| Input | Contents |
+|---|---|
+| `"TYPE": "audio"` | The waveform now: up to 512 columns, left channel in row 1, right in row 2, 0.5 is silence |
+| `"TYPE": "audioFFT"` | The spectrum: up to 512 columns from 0 to 24 kHz, 0 to 1, on a decibel scale with the treble lifted |
+| `"NAME": "channels", "TYPE": "image"` | TrackerPals' own addition: one pixel per channel of the tune. Red is its loudness, green its last note from low (0) to high (1). Formats without notes stay at 0.5 |
+
+Several passes, buffers that persist between frames, float buffers, buffer
+sizes and `.vs` files work. Values such as `float` and `color` keep their
+`DEFAULT`, so change them in the file. Effects that need a picture, a video or
+`IMPORTED` files don't run. Shaders must be valid GLSL ES 3.00, which is
+stricter than desktop GLSL: write `1.0`, not `1`, for a decimal number.
 
 ## Library and database
 
@@ -185,7 +239,7 @@ To try the UI on a desktop, install `libsdl2-dev`, `libsdl2-ttf-dev`,
 `libsqlite3-dev`, `libopenmpt-dev`, `libgme-dev` and `libsidplayfp-dev`, then
 run `make -C handheld desktop` (it also builds the HivelyTracker and ST-Sound
 replayers for the host). Run it from `handheld/` with
-`TP_FONTS=app/TrackerPals/fonts build/trackerpals-desktop ~/Music`. The keyboard
+`TP_FONTS=app/TrackerPals/fonts TP_SHADERS=app/TrackerPals/shaders build/trackerpals-desktop ~/Music`. The keyboard
 stands in for the buttons: Space is A, Left Ctrl is B, Left Shift is X, Left
 Alt is Y, E and T are L1 and R1, Tab and Backspace are L2 and R2, Right Ctrl is
 Select, Return is Start and Esc is Menu.
@@ -225,9 +279,16 @@ resolution.
 
 ## How it fits the firmware
 
+- The visualizer opens its own OpenGL ES 3 context (or ES 2) on SDL's window.
 - The menu lists folders in `Apps/` that have a `config.json` and runs their
   `launch.sh`.
 - Buttons are read from the input device the firmware calls `TRIMUI Player1`.
+- CPU and GPU speed: the firmware speeds up only after the player has been busy
+  for a while, which can make animations stutter at first. While Now Playing
+  moves, the player raises the lowest CPU speed to about 1.2 GHz, and in the
+  visualizer to the highest the firmware allows, with the GPU where it can be
+  set (`scaling_min_freq`, and `min_freq` under `/sys/class/devfreq`). It puts
+  the old values back for music alone, with the screen off, and on exit.
 - Screen off sets the brightness to 0 through `/dev/disp` and puts the old
   value back.
 - `launch.sh` sets `AUDIODEV=bluealsa` when a Bluetooth output is connected,
