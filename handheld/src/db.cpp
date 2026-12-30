@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "engines.h"
+#include "library.h"
 #include "vfs.h"
 
 namespace tp {
@@ -704,6 +705,80 @@ std::vector<PlaylistRow> Database::playlists() {
                 "GROUP BY p.id ORDER BY p.name");
     std::vector<PlaylistRow> out;
     while (s.step()) out.push_back({s.i64(0), s.text(1), static_cast<int>(s.i64(2))});
+    return out;
+}
+
+std::vector<long> Database::starred(int min, int max) {
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+    Stmt s(db_, "SELECT s.id FROM subsongs s JOIN locations l ON l.track_id = s.track_id AND l.missing = 0 "
+                "WHERE s.rating BETWEEN ? AND ? AND s.subsong >= 0 "
+                "GROUP BY s.id ORDER BY s.rating DESC, MIN(l.path) COLLATE NOCASE, s.subsong");
+    s.bind(1, min).bind(2, max);
+    std::vector<long> out;
+    while (s.step()) out.push_back(s.i64(0));
+    return out;
+}
+
+std::vector<SearchHit> Database::search(const std::string& text, SearchBy by, const std::string& folder, bool subfolders,
+                                        size_t limit) {
+    std::vector<std::string> words;
+    for (size_t i = 0; i < text.size();) {
+        size_t e = std::min(text.find(' ', i), text.size());
+        if (e > i) words.push_back("%" + like_prefix(text.substr(i, e - i)));
+        i = e + 1;
+    }
+    std::vector<SearchHit> out;
+    if (words.empty()) return out;
+
+    const std::string file = "substr(l.path, length(l.dir) + 2)";
+    const std::string title = "COALESCE(NULLIF(t.title, ''), " + file + ")";
+    // One row stands for the file as a whole; its other subsongs are found by
+    // their own names.
+    const std::string whole = "s.subsong = CASE WHEN t.default_subsong < t.subsong_count THEN t.default_subsong ELSE 0 END";
+    auto all_words = [&](const std::string& field) {
+        std::string sql;
+        for (size_t i = 0; i < words.size(); ++i)
+            sql += (i ? " AND " : "(") + field + " LIKE ?" + std::to_string(i + 1) + " ESCAPE '\\'";
+        return sql + ")";
+    };
+    std::string field = by == SearchBy::Artist ? "t.author" : by == SearchBy::File ? file : title;
+    std::string where = "(" + whole + " AND " + all_words(field) + ")";
+    if (by == SearchBy::Title) where += " OR (t.subsong_count > 1 AND s.title <> '' AND " + all_words("s.title") + ")";
+    int n = static_cast<int>(words.size());
+    std::string scope;
+    if (!folder.empty()) {
+        scope = "(l.dir = ?" + std::to_string(n + 1);
+        if (subfolders) scope += " OR l.dir LIKE ?" + std::to_string(n + 2) + " ESCAPE '\\'";
+        scope += ") AND ";
+    } else if (!subfolders) {
+        return out;
+    }
+    std::string sql = "SELECT l.path, " + title + ", s.title, t.author, t.format, s.subsong, " + whole + " AND " + all_words(field) +
+                      " AS file_hit FROM locations l JOIN tracks t ON t.id = l.track_id JOIN subsongs s ON s.track_id = t.id "
+                      "WHERE l.missing = 0 AND s.subsong >= 0 AND " + scope + "(" + where + ") "
+                      "ORDER BY " + (by == SearchBy::File ? file : by == SearchBy::Artist ? "t.author COLLATE NOCASE, " + title : title) +
+                      " COLLATE NOCASE, l.path, s.subsong";
+
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+    Stmt s(db_, sql.c_str());
+    for (int i = 0; i < n; ++i) s.bind(i + 1, words[static_cast<size_t>(i)]);
+    if (!folder.empty()) {
+        s.bind(n + 1, folder);
+        if (subfolders) s.bind(n + 2, like_prefix(folder + "/"));
+    }
+    while (out.size() < limit && s.step()) {
+        SearchHit hit;
+        hit.path = s.text(0);
+        if (!is_listed(hit.path)) continue;
+        hit.title = s.text(1);
+        hit.artist = s.text(3);
+        hit.format = s.text(4);
+        if (!s.i64(6)) {
+            hit.subsong = static_cast<int>(s.i64(5));
+            hit.title = s.text(2) + "  (" + hit.title + ")";
+        }
+        out.push_back(hit);
+    }
     return out;
 }
 

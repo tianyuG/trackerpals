@@ -70,8 +70,13 @@ Btn map_key(SDL_Keycode k) {
         case SDLK_RCTRL: return Btn::Select;
         case SDLK_RETURN: return Btn::Start;
         case SDLK_ESCAPE: return Btn::Menu;
-#ifndef TP_TRIMUI  // there the firmware handles the power button
+#ifndef TP_TRIMUI  // there Pad reads these, and the firmware the power button
         case SDLK_POWER: return Btn::Power;
+        case SDLK_F1: return Btn::Fn1;
+        case SDLK_F2: return Btn::Fn2;
+        case SDLK_KP_8: return Btn::LUp;
+        case SDLK_KP_2: return Btn::LDown;
+        case SDLK_KP_5: return Btn::LPress;
 #endif
         default: return Btn::None;
     }
@@ -191,6 +196,54 @@ void App::show_browser() {
     stack_.back()->on_show();
 }
 
+void App::show_search() {
+    while (stack_.size() > 1 && (stack_.back()->overlay() || stack_.back()->uses_gpu())) pop();
+    if (stack_.back()->is_search()) {
+        pop();
+        return;
+    }
+    for (size_t i = 0; i < stack_.size(); ++i) {
+        if (!stack_[i]->is_search()) continue;
+        while (stack_.size() > i + 1) {  // back to the one already open
+            graveyard_.push_back(std::move(stack_.back()));
+            stack_.pop_back();
+        }
+        stack_.back()->on_show();
+        return;
+    }
+    push(make_search(*this));
+}
+
+void App::locate(const std::string& path) {
+    show_browser();
+    stack_.front()->locate(path);
+}
+
+std::string App::browser_folder() {
+    std::string f = db_->get_setting("last_folder");
+    return f.empty() && cfg_.roots.size() == 1 ? cfg_.roots[0] : f;
+}
+
+std::string App::folder_label(const std::string& folder) {
+    for (auto& r : cfg_.roots)
+        if (folder == r || folder.compare(0, r.size() + 1, r + "/") == 0) return basename_of(r) + folder.substr(r.size());
+    return folder.empty() ? "Library" : basename_of(folder);
+}
+
+void App::play_file(const std::string& path, int subsong, std::vector<std::string> files) {
+    std::string folder = path.substr(0, path.find_last_of('/'));
+    if (files.empty())
+        for (auto& it : list_folder(folder, *db_, static_cast<Sort>(setting_int("sort", 0))))
+            if (it.kind == ItemKind::File) files.push_back(it.path);
+    int left_out = 0;
+    if (player_->play_from(path, subsong, folder, files, &left_out)) {
+        show_now_playing();
+        if (left_out) toast(std::to_string(left_out) + " files of this folder aren't in the queue", 3);
+    } else {
+        toast(player_->error(), 4);
+    }
+}
+
 void App::show_now_playing() {
     while (stack_.size() > 1 && (stack_.back()->overlay() || stack_.back()->uses_gpu())) pop();
     if (stack_.back()->is_now_playing()) return;
@@ -256,7 +309,7 @@ std::string App::tunes_text(size_t tunes, int left_out) {
 
 // ---- shared drawing ----------------------------------------------------
 
-void App::draw_header(Gfx& g, const std::string& title, const std::string& right, bool select_icon) {
+void App::draw_header(Gfx& g, const std::string& title, const std::string& right, bool select_icon, bool keep_end) {
     g.fill(0, 0, g.w(), kHeaderH, theme::PANEL);
     std::string status = clock_text();
     std::string bat = battery_text();
@@ -272,7 +325,13 @@ void App::draw_header(Gfx& g, const std::string& title, const std::string& right
             rw += w + 8;
         }
     }
-    g.text_fit(10, 6, g.w() - 40 - sw - rw, title, 19, theme::TEXT, -1, true);
+    int room = g.w() - 40 - sw - rw - (rw ? 6 : 0);
+    std::string shown = title;
+    for (size_t cut = 0; keep_end && cut < title.size() && g.text_width(shown, 19, 1) > room;) {
+        do ++cut; while (cut < title.size() && (static_cast<unsigned char>(title[cut]) & 0xC0) == 0x80);
+        shown = "..." + title.substr(cut);
+    }
+    g.text_fit(10, 6, room, shown, 19, theme::TEXT, -1, true);
 }
 
 void App::draw_hints(Gfx& g, const std::string& hints, int y) {
@@ -288,6 +347,9 @@ void App::draw_hints(Gfx& g, const std::string& hints, int y) {
         {"A", {"\u24B6", "A"}}, {"B", {"\u24B7", "B"}}, {"X", {"\u24CD", "X"}}, {"Y", {"\u24CE", "Y"}},
         {"HoldA", {"\U0001F150", "Hold A"}}, {"HoldB", {"\U0001F151", "Hold B"}},
         {"HoldX", {"\U0001F167", "Hold X"}}, {"HoldY", {"\U0001F168", "Hold Y"}},
+        // the sticks, moved and pressed
+        {"L", {"\u24C1", "L stick"}}, {"R", {"\u24C7", "R stick"}},
+        {"PressL", {"\U0001F15B", "Press L"}}, {"PressR", {"\U0001F161", "Press R"}},
     };
     const int size = 13, gap = 5;
     std::vector<Entry> entries;
@@ -355,15 +417,30 @@ void App::draw_chip(Gfx& g, int x, int y, int w, int h, const std::string& label
 // ---- main loop ---------------------------------------------------------
 
 void App::button_down(Btn b) {
-    y_down_ = 0;
-    if (b == Btn::Y && screen_on_ && stack_.back()->wants_hold_y()) y_down_ = monotonic_seconds();  // wait and see
-    else handle(b);
+    held_ = Btn::None;
+    if (screen_on_ && !stack_.back()->wants_sticks()) {
+        switch (b) {
+            case Btn::LUp: b = Btn::Up; break;
+            case Btn::LDown: b = Btn::Down; break;
+            case Btn::LLeft: b = Btn::Left; break;
+            case Btn::LRight: b = Btn::Right; break;
+            case Btn::LPress: case Btn::RPress: b = Btn::Power; break;
+            case Btn::RUp: case Btn::RDown: case Btn::RLeft: case Btn::RRight: return;
+            default: break;
+        }
+    }
+    if ((b == Btn::X || b == Btn::Y) && screen_on_ && stack_.back()->wants_hold(b)) {  // wait and see
+        held_ = b;
+        held_since_ = monotonic_seconds();
+    } else {
+        handle(b);
+    }
 }
 
 void App::button_up(Btn b) {
-    if (b != Btn::Y || y_down_ == 0) return;
-    y_down_ = 0;
-    handle(Btn::Y);
+    if (b == Btn::None || b != held_) return;
+    held_ = Btn::None;
+    handle(b);
 }
 
 void App::handle(Btn b) {
@@ -390,6 +467,10 @@ void App::handle(Btn b) {
     }
     if (b == Btn::Start && !stack_.back()->is_now_playing()) {
         show_now_playing();
+        return;
+    }
+    if (b == Btn::Fn2) {
+        show_search();
         return;
     }
     stack_.back()->key(b);
@@ -419,11 +500,12 @@ void App::run() {
     {
         std::stringstream ss(cfg_.script);
         std::string k;
-        const char* names[] = {"UP", "DOWN", "LEFT", "RIGHT", "A", "B", "X", "Y", "L1", "R1", "L2", "R2", "SELECT", "START", "MENU"};
+        const char* names[] = {"UP", "DOWN", "LEFT", "RIGHT", "A", "B", "X", "Y", "L1", "R1", "L2", "R2", "SELECT", "START", "MENU",
+                               "POWER", "HOLDX", "HOLDY", "FN1", "FN2", "LUP", "LDOWN", "LLEFT", "LRIGHT", "LPRESS",
+                               "RUP", "RDOWN", "RLEFT", "RRIGHT", "RPRESS"};
         while (std::getline(ss, k, ','))
-            for (int i = 0; i < 15; ++i)
+            for (int i = 0; i < static_cast<int>(sizeof names / sizeof *names); ++i)
                 if (k == names[i]) script.push_back(static_cast<Btn>(i));
-                else if (i == 0 && k == "HOLDY") script.push_back(Btn::HoldY);
     }
     size_t script_pos = 0;
     int frame = 0, script_hold = 0;
@@ -435,7 +517,7 @@ void App::run() {
             if (e.type == SDL_QUIT) quit_ = true;
             if (e.type == SDL_KEYDOWN) {
                 Btn b = map_key(e.key.keysym.sym);
-                if (b != Btn::None && !(b == Btn::Y && e.key.repeat)) button_down(b);
+                if (b != Btn::None && !((b == Btn::X || b == Btn::Y) && e.key.repeat)) button_down(b);
             }
             if (e.type == SDL_KEYUP) button_up(map_key(e.key.keysym.sym));
         }
@@ -443,9 +525,10 @@ void App::run() {
         pad_->poll(monotonic_seconds(), [this](Btn b) { button_down(b); }, [this](Btn b) { button_up(b); });
         if (g_terminated) quit_ = true;
 #endif
-        if (y_down_ > 0 && monotonic_seconds() - y_down_ > kHoldSeconds) {
-            y_down_ = 0;
-            handle(Btn::HoldY);
+        if (held_ != Btn::None && monotonic_seconds() - held_since_ > kHoldSeconds) {
+            Btn b = held_ == Btn::X ? Btn::HoldX : Btn::HoldY;
+            held_ = Btn::None;
+            handle(b);
         }
         if (script_pos < script.size() && frame % 3 == 2 && !bg_->busy()) handle(script[script_pos++]);
         graveyard_.clear();

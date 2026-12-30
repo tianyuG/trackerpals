@@ -58,9 +58,9 @@ happened.
 ## Buttons
 
 Everywhere: **Select** opens the file manager, **Start** opens Now Playing,
-**Menu** asks to quit, Up / Down move, L1 / R1 page through lists.
-The left stick works like the D-pad. **Clicking either stick** turns the
-screen off while the music keeps playing; any button wakes it. **Power**
+**FN2** opens search, **Menu** asks to quit, Up / Down move, L1 / R1 page through lists.
+Except in search, the left stick works like the D-pad and **clicking either
+stick** turns the screen off while the music keeps playing; any button wakes it. **Power**
 belongs to the firmware and probably puts the whole device to sleep, which
 stops the music.
 The bottom line lists the main buttons of the current screen.
@@ -74,9 +74,9 @@ half a second.
 |---|---|
 | A | Open the folder, or play the tune (the rest of its folder is queued too) |
 | B / Left | Go up a folder (Left also folds subsongs away) |
-| Right | Show a file's subsongs |
+| Right / Left | Expand or collapse a file's subsongs |
 | X | Tick tunes for the queue or a playlist; Y then opens the actions |
-| Y | Menu: play a folder or add it to the queue, sort, show, random play, queue, playlists, library and database, settings |
+| Y | Menu: locate Now Playing (jumps to the file that is playing), search, show, random play, queue, playlists, library and database, settings |
 | Select | Change the sort: A-Z, Z-A, recently played, least played |
 | L2 | Change what's shown: trackers and chip only (the default), MP3 only, or all |
 | R2 | On a folder or zip: play everything in it. On a tune: its info and the artist's notes |
@@ -91,9 +91,25 @@ half a second.
 | L1 / R1 | Previous or next tune in the queue |
 | L2 / R2 | Previous or next subsong |
 | X | Queue |
+| Hold X | Artist notes |
 | Y | Menu: visualizer, info, artist notes, next channels, add to a playlist, clear the rating, stop random play, stop |
 | Hold Y | Next channels, for modules with more than fit |
 | B | Back |
+
+**Search** (FN2, or Y in the file manager)
+
+| Button | Does |
+|---|---|
+| Left stick | Pick a result (left and right, L1 and R1: a page) |
+| Press the left stick | Play it, and queue the rest of its folder |
+| Right stick or D-pad | Move over the keyboard |
+| Press the right stick, or A | Type the key |
+| X | Search by track name (also finds named subsongs), artist or file name |
+| Y | This folder, or this folder and its subfolders. It starts from the folder open in the file manager |
+| B | Delete a letter; with nothing typed, go back |
+
+Every typed word has to match. Search covers indexed files that the Show
+setting includes, and lists up to 200.
 
 **Visualizer** (Y in Now Playing)
 
@@ -119,6 +135,9 @@ around it, in the order shown and without subfolders. Playing a subsong queues
 the other subsongs of that file. Playing from the same folder again updates its
 row in the queue.
 
+**Playlists** starts with three lists that keep themselves up to date: 5 stars,
+4 stars, and both.
+
 A green bracket around the progress bar marks the part that repeats, when the
 tune loops back to somewhere other than its start.
 
@@ -134,6 +153,7 @@ switch between them:
 
 ![Artist notes](docs/screenshots/info-notes.png)
 ![A folder in the queue](docs/screenshots/queue-folder.png)
+![Search](docs/screenshots/search.png)
 
 | Format | Artist notes | Loop point |
 |---|---|---|

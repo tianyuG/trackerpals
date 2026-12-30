@@ -34,6 +34,15 @@ struct PlaylistRow {
     long id = 0;
     std::string name;
     int count = 0;
+    int min_stars = 0, max_stars = 0;  // set for the built-in star lists
+    bool dynamic() const { return min_stars > 0; }
+};
+
+enum class SearchBy { Title, Artist, File };
+
+struct SearchHit {
+    std::string path, title, artist, format;
+    int subsong = -1;  // -1 = the file as a whole
 };
 
 struct FileStats {
@@ -133,6 +142,12 @@ public:
     std::vector<long> playlist_items(long playlist_id);
     void add_to_playlist(long playlist_id, const std::vector<long>& subsong_ids);
     void delete_playlist(long playlist_id);
+    // Tunes on the card rated from `min` to `max` stars, most stars first.
+    std::vector<long> starred(int min, int max);
+
+    // Tunes on the card with every word of `text` in one field, up to `limit`.
+    // Under `folder` ("" = everywhere), with or without its subfolders.
+    std::vector<SearchHit> search(const std::string& text, SearchBy by, const std::string& folder, bool subfolders, size_t limit);
 
     // queue
     std::vector<QueueItem> queue();

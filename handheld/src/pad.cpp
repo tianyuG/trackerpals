@@ -30,10 +30,10 @@ Btn key_button(int code) {
         case 314: return Btn::Select;
         case 315: return Btn::Start;
         case 316: return Btn::Menu;
-        // Clicking either stick turns the screen off. The power button stays
-        // with the firmware, which puts the whole device to sleep.
-        case 317:
-        case 318: return Btn::Power;
+        case 317: return Btn::LPress;
+        case 318: return Btn::RPress;
+        case 59: return Btn::Fn1;  // KEY_F1, the left one
+        case 60: return Btn::Fn2;
         default: return Btn::None;
     }
 }
@@ -52,7 +52,7 @@ void Pad::close_device() {
     fd_ = -1;
     held_ = Btn::None;
     l2_ = r2_ = false;
-    hat_x_ = hat_y_ = stick_x_ = stick_y_ = 0;
+    hat_x_ = hat_y_ = stick_x_ = stick_y_ = right_x_ = right_y_ = 0;
 }
 
 void Pad::open_device() {
@@ -99,8 +99,10 @@ void Pad::event(const input_event& e, double now, const std::function<void(Btn)>
         switch (e.code) {
             case ABS_HAT0X: direction(Btn::Left, Btn::Right, (e.value > 0) - (e.value < 0), hat_x_, now, press); break;
             case ABS_HAT0Y: direction(Btn::Up, Btn::Down, (e.value > 0) - (e.value < 0), hat_y_, now, press); break;
-            case ABS_X: direction(Btn::Left, Btn::Right, stick_dir(e.value, stick_x_), stick_x_, now, press); break;
-            case ABS_Y: direction(Btn::Up, Btn::Down, stick_dir(e.value, stick_y_), stick_y_, now, press); break;
+            case ABS_X: direction(Btn::LLeft, Btn::LRight, stick_dir(e.value, stick_x_), stick_x_, now, press); break;
+            case ABS_Y: direction(Btn::LUp, Btn::LDown, stick_dir(e.value, stick_y_), stick_y_, now, press); break;
+            case ABS_RX: direction(Btn::RLeft, Btn::RRight, stick_dir(e.value, right_x_), right_x_, now, press); break;
+            case ABS_RY: direction(Btn::RUp, Btn::RDown, stick_dir(e.value, right_y_), right_y_, now, press); break;
             // The triggers report 255 when pressed and 0 when released.
             case ABS_Z:
                 if (e.value > 127 && !l2_) press(Btn::L2);
