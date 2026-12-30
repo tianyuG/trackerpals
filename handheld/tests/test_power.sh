@@ -11,6 +11,7 @@ echo 408000 > "$CPU/scaling_min_freq"; echo 1800000 > "$CPU/scaling_max_freq"; e
 echo "408000 816000 1200000 1608000 1800000 2000000" > "$CPU/scaling_available_frequencies"; echo 408000 > "$CPU/scaling_cur_freq"
 echo 200000000 > "$GPU/min_freq"; echo 600000000 > "$GPU/max_freq"; echo "200000000 600000000" > "$GPU/available_frequencies"
 echo 200000000 > "$GPU/cur_freq"
+mkdir -p "$T/sys/class/thermal/thermal_zone0"; echo 61000 > "$T/sys/class/thermal/thermal_zone0/temp"
 python3 -c "import sys; sys.path[:0] = ['tools', '../tests']
 from pathlib import Path
 from screenshots import demo_mod

@@ -640,9 +640,11 @@ public:
 
     void render(double) override {
         double now = monotonic_seconds();
+        lap_ = drawn_ > 0 ? drawn_ : now;  // since the last picture, the rest of the app ran
+        lap(Rest);
         if (!runner_.vsync() && now - last_ < 1.0 / 61) {  // no display timing: hold it at 60
             SDL_Delay(static_cast<Uint32>((1.0 / 60 - (now - last_)) * 1000));
-            now = monotonic_seconds();
+            now = lap_ = monotonic_seconds();
         }
         double dt = last_ > 0 ? now - last_ : 0;
         if (dt > 0.5) {  // back from a menu or a dark screen
@@ -656,15 +658,20 @@ public:
         app.player().audio_view(audio_, kFftSize);
         left_.update(audio_.left, dt, left_bins_);
         right_.update(audio_.right, dt, right_bins_);
+        lap(Sound);
 
         runner_.begin();
         runner_.draw(audio_, left_bins_, right_bins_, time_, dt, kScales[scale_]);
+        lap(Effect);
         draw_text(now);
+        lap(Text);
         if (!picture_.empty()) {
             saved_ = runner_.save(picture_);
             picture_.clear();
         }
         runner_.swap();
+        lap(Swap);
+        drawn_ = lap_;
     }
 
     bool save_picture(const std::string& bmp) override {
@@ -674,6 +681,15 @@ public:
     }
 
 private:
+    // Where a frame's time goes, for the log. Swap is the wait for the GPU and
+    // the display.
+    enum Stage { Rest, Sound, Effect, Text, Swap, kStages };
+    void lap(Stage s) {
+        double now = monotonic_seconds();
+        spent_[s] += now - lap_;
+        lap_ = now;
+    }
+
     void show_bars() { bars_until_ = monotonic_seconds() + kBarSeconds; }
 
     void step(int by) {
@@ -702,13 +718,20 @@ private:
             failure_ = err;
             fprintf(stderr, "visualizer: %s: %s\n", e.path.c_str(), err.c_str());
         }
+        drawn_ = 0;
         last_ = 0;  // the time compiling took isn't part of the animation
         time_ = 0;
     }
 
     // Frames per second over the last half second, and since the effect started.
     void measure(double now) {
-        if (count_ == 0) first_ = window_start_ = now;
+        if (count_ == 0) {
+            first_ = window_start_ = now;
+            std::fill(spent_, spent_ + kStages, 0.0);
+            slowest_ = 0;
+        } else {
+            slowest_ = std::max(slowest_, now - latest_);
+        }
         ++count_;
         ++window_count_;
         if (now - first_ < 1) first_second_ = count_;
@@ -722,10 +745,19 @@ private:
 
     // Into the log on the card, so speeds can be compared later.
     void log_rate() {
-        if (count_ > 60 && !effects_.empty())
-            fprintf(stderr, "visualizer: %s at %dx%d: %.1f fps, first second %d fps, %s\n",
+        if (count_ > 60 && !effects_.empty()) {
+            const NowPlaying* np = app.player().current();
+            std::string tune = !np ? "no tune" : np->song->format + " with " + std::to_string(audio_.levels.size()) + " channels";
+            if (np && app.player().paused()) tune += ", paused";
+            double ms = 1000.0 / count_;
+            fprintf(stderr,
+                    "visualizer: %s at %dx%d: %.1f fps for %.0f s, first second %d fps, slowest frame %.0f ms, %s, %s, text %d; "
+                    "ms a frame: app %.1f, sound %.1f, effect %.1f, text %.1f, display %.1f\n",
                     effects_[static_cast<size_t>(current_)].name.c_str(), runner_.out_w, runner_.out_h,
-                    (count_ - 1) / (latest_ - first_), first_second_, app.power().speeds().c_str());
+                    (count_ - 1) / (latest_ - first_), latest_ - first_, first_second_, slowest_ * 1000,
+                    app.power().speeds().c_str(), tune.c_str(), text_, spent_[Rest] * ms, spent_[Sound] * ms,
+                    spent_[Effect] * ms, spent_[Text] * ms, spent_[Swap] * ms);
+        }
         count_ = window_count_ = 0;
         rate_ = 0;
     }
@@ -794,6 +826,7 @@ private:
     std::string failure_, note_, text_key_, picture_;
     double bars_until_ = 0, last_ = 0, time_ = 0;
     double first_ = 0, latest_ = 0, window_start_ = 0, rate_ = 0;
+    double spent_[kStages] = {}, lap_ = 0, drawn_ = 0, slowest_ = 0;
     int count_ = 0, window_count_ = 0, first_second_ = 0;
     AudioView audio_;
     Spectrum left_, right_;

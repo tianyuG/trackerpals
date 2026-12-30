@@ -17,7 +17,7 @@ public:
     PowerControl();
     ~PowerControl() { set(Power::Low); }
     void set(Power p);
-    // "cpu 1608 MHz, gpu 624 MHz", for the log.
+    // "cpu 1608 MHz, gpu 624 MHz, 61 C", for the log.
     std::string speeds() const;
 
 private:
@@ -32,6 +32,7 @@ private:
     static bool write(const std::string& path, const std::string& value);
 
     std::vector<Unit> units_;
+    std::string thermal_;  // folder of temperature sensors
     Power now_ = Power::Low;
 };
 
