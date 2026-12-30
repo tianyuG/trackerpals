@@ -65,12 +65,12 @@ def main() -> None:
 
     # In the queue: X ticks, Y held with the D-pad ticks a range, L2 turns them
     # off. A tune that is off is passed over.
-    assert play("A,FN1,RIGHT,DOWN,X,YDOWN,DOWN,DOWN,YUP,L2,B,B,R1", amiga) == tunes[4]
+    assert play("A,FN1,RIGHT,DOWN,X,YDOWN,DOWN,DOWN,YUP,L2,B,R1", amiga) == tunes[4]
     assert column("off") == [0, 1, 1, 1, 0, 0, 0, 0, 0], column("off")
-    play("A,FN1,RIGHT,DOWN,X,DOWN,X,L2,R2", amiga)
-    assert not any(column("off")), "R2 turns them on again"
-    play("A,FN1,RIGHT,DOWN,L2,DOWN,X,UP,X,A", amiga)
-    assert column("off")[1:3] == [0, 1], "A turns each ticked one the other way"
+    play("A,FN1,RIGHT,DOWN,X,DOWN,X,L2,X,UP,X,R2", amiga)
+    assert not any(column("off")), "R2 turns them on again; L2 ended the ticking"
+    play("A,FN1,RIGHT,DOWN,L2,X,L2,DOWN,X,UP,X,A", amiga)
+    assert column("off")[1:3] == [0, 1], "A turns each ticked one the other way; L2 needs ticks"
     # Y removes the row, or the ticked ones.
     play("A,FN1,RIGHT,DOWN,X,DOWN,X,Y", amiga)
     assert queue() == [tunes[0]] + tunes[3:], queue()

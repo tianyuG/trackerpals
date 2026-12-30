@@ -1238,15 +1238,19 @@ public:
         const Row row = rows_[list_.sel];
         switch (b) {
             case Btn::A:
-                if (ticking()) set_off(ticked_, -1);
-                else play_from(row.first);
+                if (ticking()) {
+                    set_off(ticked_, -1);
+                    ticked_.clear();
+                } else {
+                    play_from(row.first);
+                }
                 break;
             case Btn::Right:
                 if (row.folder) open_group(row);
                 break;
             case Btn::Left:
                 if (items_[row.first].group) {
-                    open_.erase(items_[row.first].group);
+                    open_.erase(run_key(row.first));
                     build();
                     select(row.first);
                 }
@@ -1263,7 +1267,10 @@ public:
                 if (editable() && !ticking()) clear_all();
                 break;
             case Btn::L2: case Btn::R2:
-                if (editable()) set_off(ticking() ? indices(ticked_) : indices(row), b == Btn::L2 ? 1 : 0);
+                if (editable() && ticking()) {
+                    set_off(ticked_, b == Btn::L2 ? 1 : 0);
+                    ticked_.clear();
+                }
                 break;
             default: break;
         }
@@ -1286,7 +1293,7 @@ public:
             const Row& row = rows_[i];
             bool sel = i == list_.sel;
             draw_row_back(g, y, line, sel);
-            if (box) draw_box(g, (row.inside ? 54 : 30), y, sel, indices(row));
+            if (box) draw_box(g, row.inside ? 54 : row.folder ? 40 : 30, y, sel, indices(row));
             if (!row.folder) {
                 const QueueItem& q = items_[row.first];
                 draw_tune(g, q.id, y, sel, row.first == pos, (row.inside ? 24 : 0) + box, t, row.first < pos, q.off);
@@ -1296,17 +1303,16 @@ public:
             bool all_off = true;
             for (int k : indices(row)) all_off = all_off && items_[k].off;
             played = played || all_off;
-            bool open = open_.count(items_[row.first].group) > 0;
-            if (playing) draw_marker(g, y);
+            bool open = open_.count(run_key(row.first)) > 0;
+            g.text(8, y + 9, open ? "[-]" : "[+]", 16, playing ? theme::ACCENT : played ? theme::HIDDEN_NAME : theme::TEXT_DIM);
             const std::string& source = items_[row.first].folder;
             bool list = source.compare(0, strlen(kPlaylistSource), kPlaylistSource) == 0;
             bool song = !list && is_playable(source);  // the subsongs of one file
-            int x = 30 + box;
+            int x = 40 + box;
             if (song) app.draw_chip(g, x, y + 7, kChipW, 22, label_for(source));
             else if (list) draw_list_icon(g, x + 8, y + 6, theme::ACCENT_DIM);
             else draw_folder_icon(g, x + 8, y + 6, theme::ACCENT_DIM);
-            std::string pill = (playing ? std::to_string(shown_before(pos + 1) - shown_before(row.first)) + "/" : "") + std::to_string(row.count) +
-                               (open ? " [-]" : " [+]");
+            std::string pill = (playing ? std::to_string(shown_before(pos + 1) - shown_before(row.first)) + "/" : "") + std::to_string(row.count);
             if (played) g.blend(x, y + 6, kChipW, 24, row_back(y, sel), kPlayedShade);
             int w = g.text_width(pill, 14) + 14, rx = g.w() - 12;
             g.fill(rx - w, y + 8, w, 20, theme::PANEL_HI);
@@ -1322,14 +1328,14 @@ public:
         std::string fold, sort = block_sort() >= 0 ? "PressR Sort   " : "";
         if (list_.sel < static_cast<int>(rows_.size())) {
             const Row& row = rows_[list_.sel];
-            bool open = open_.count(items_[row.first].group) > 0;
+            bool open = open_.count(run_key(row.first)) > 0;
             if (row.folder && !open) fold = "\xe2\x86\x92 Expand   ";
             else if (row.folder || row.inside) fold = "\xe2\x86\x90 Collapse   ";
         }
         if (!editable()) return play_hint() + "   " + fold + sort + "B Back";
         if (ticking())
             return "X Tick   HoldY+\xe2\x86\x91\xe2\x86\x93 More   L2 Off   R2 On   A Off/On   Y Remove   " + sort + "B Done";
-        return play_hint() + "   " + fold + "X Tick   Y Remove   HoldY " + clear_label() + "   L2/R2 Off/On   " + sort + "B Back";
+        return play_hint() + "   " + fold + "X Tick   Y Remove   HoldY " + clear_label() + "   " + sort + "B Back";
     }
 
 protected:
@@ -1408,7 +1414,7 @@ protected:
                 continue;
             }
             rows_.push_back(row);
-            if (open_.count(items_[i].group)) {
+            if (open_.count(run_key(i))) {
                 for (int k = i; k < end; ++k) {
                     if (!shown(k)) continue;
                     Row tune;
@@ -1427,14 +1433,14 @@ protected:
     void select(int index) {
         for (size_t i = 0; i < rows_.size(); ++i) {
             const Row& row = rows_[i];
-            bool open = row.folder && open_.count(items_[row.first].group);
+            bool open = row.folder && open_.count(run_key(row.first));
             if (index >= row.first && index < row.end && !open) list_.sel = static_cast<int>(i);
         }
         list_.clamp(static_cast<int>(rows_.size()), rows());
     }
 
     void open_group(const Row& row) {
-        open_.insert(items_[row.first].group);
+        open_.insert(run_key(row.first));
         build();
         int pos = position();
         if (pos >= row.first && pos < row.end) {  // to what is playing, in the middle of the screen
@@ -1576,7 +1582,15 @@ protected:
     std::set<long> hidden_;          // subsong ids
     std::vector<int> shown_before_;  // for every index
     std::vector<Row> rows_;
-    std::set<long> open_;  // groups folded open
+    // Runs of a group folded open, by group and which of its runs (0 the
+    // first): the two parts of a split group open and close on their own.
+    std::set<std::pair<long, long>> open_;
+    std::pair<long, long> run_key(int i) const {
+        long g = items_[i].group, run = 0;
+        for (int k = 0; k <= i; ++k)
+            if (items_[k].group == g && (k == 0 || items_[k - 1].group != g)) ++run;
+        return {g, run};
+    }
     std::set<int> ticked_;  // indices
     bool ranging_ = false;
     int anchor_ = 0;

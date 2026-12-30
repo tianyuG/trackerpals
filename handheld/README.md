@@ -180,15 +180,16 @@ The screen stays on while the visualizer is open. See
 | Right / Left | Expand or collapse a folder, playlist or file's subsongs |
 | X | Tick the row (for a folded row, all its tunes) |
 | Hold Y with Up / Down | Once something is ticked: tick every row on the way, as shift and an arrow key do on a computer |
-| L2 / R2 | Turn the ticked tunes (or the highlighted row) off or on. A tune that is off stays in the list, grey, with the name in italics, but is not played |
-| A, with tunes ticked | Turn each ticked tune the other way |
+| L2 / R2 | Turn the ticked tunes off or on, and stop ticking. A tune that is off stays in the list, grey, with the name in italics, but is not played |
+| A, with tunes ticked | Turn each ticked tune the other way, and stop ticking |
 | Y | Remove the ticked tunes, or the highlighted row |
 | Hold Y | Clear the queue, or empty the playlist. It asks first |
 | Press the right stick | Inside an open folder or file: change its order: Custom (the order it came in), A-Z, Z-A, [A-Z], [Z-A] |
 | Right stick up / down | Move |
 | B | Clear the ticks, or go back |
 
-A folder or playlist that was added or played as a whole is one row, such as
+A folder or playlist that was added or played as a whole is one row, with
+[+] in front when it is folded and [-] when it is open, and its count, such as
 "3/24". Expanding the one that is playing goes to the tune being played, in the
 middle of the screen. Tunes before it are grey. A folder brings in up to 5,000
 tunes, subfolders included.

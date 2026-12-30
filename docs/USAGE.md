@@ -171,8 +171,8 @@ that the **L2** filter lets through.
 **FN1** opens the queue from anywhere. Tunes stay in it after they play, and an
 arrow marks the current one. The tunes before it are grey.
 
-A folder or a playlist is one row: **Right** expands it
-and **Left** collapses it. Expanding the one that is playing goes straight to the tune
+A folder or a playlist is one row, with [+] in front while folded and [-] while
+open: **Right** expands it and **Left** collapses it. Expanding the one that is playing goes straight to the tune
 you hear.
 
 **A** plays from the highlighted row, **Y** removes it, and holding **Y** clears
@@ -183,10 +183,8 @@ and press Up or Down to tick every row on the way. Then:
 
 - **L2** turns the ticked tunes off: they stay in the queue, grey and in
   italics, but are skipped. **R2** turns them on again, and **A** turns each one
-  the other way.
+  the other way. Each of these ends the ticking.
 - **Y** removes them, and **B** clears the ticks.
-
-Without anything ticked, L2 and R2 turn the highlighted row off and on.
 
 ![Two tunes ticked, one turned off](screenshots/brick-pro/queue-ticked.png)
 
