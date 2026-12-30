@@ -208,9 +208,9 @@ TTF_Font* Gfx::font(int size, int face) {
     auto key = std::make_pair(size, face);
     auto it = fonts_.find(key);
     if (it != fonts_.end()) return it->second;
-    static const char* const kFiles[] = {"Regular", "Bold", "Italic", "BoldItalic"};
+    static const char* const kFiles[] = {"Regular", "Bold", "Italic", "BoldItalic", "Regular"};
     std::string path = font_dir_ + "/IosevkaTerm-" + kFiles[face] + ".ttf";
-    TTF_Font* f = TTF_OpenFont(path.c_str(), font_px(size));
+    TTF_Font* f = TTF_OpenFont(path.c_str(), font_px(size) + (face == kSignFace ? kSignLarger : 0));
     fonts_[key] = f;
     return f;
 }
@@ -261,6 +261,21 @@ Uint32 code_point(const std::string& s) {
     return v;
 }
 }  // namespace
+
+int Gfx::sign(int x, int y, const std::string& ch, int size, Color c, Align a) {
+    TTF_Font *small = font(size, 0), *large = font(size, kSignFace);
+    SDL_Surface* surf = small && large && !ch.empty() ? rendered(ch, size, c, kSignFace) : nullptr;
+    if (!surf) return 0;
+    // From the top of a line to the middle of the character.
+    auto middle = [&](TTF_Font* f) {
+        int x0, x1, y0 = 0, y1 = 0, adv;
+        TTF_GlyphMetrics32(f, code_point(ch), &x0, &x1, &y0, &y1, &adv);
+        return TTF_FontAscent(f) - (y0 + y1) / 2;
+    };
+    SDL_Rect dst = {px(x) - (a == Align::Right ? surf->w : a == Align::Center ? surf->w / 2 : 0), px(y) + middle(small) - middle(large), 0, 0};
+    SDL_BlitSurface(surf, nullptr, screen_, &dst);
+    return units(surf->w);
+}
 
 bool Gfx::has_character(const std::string& ch) {
     TTF_Font* f = font(16, 0);

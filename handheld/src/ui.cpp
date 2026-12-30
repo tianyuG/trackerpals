@@ -391,15 +391,16 @@ void App::draw_hints(Gfx& g, const std::string& hints, int y) {
         Entry entry{"", part};
         size_t space = part.find(' ');
         std::string sign = space == std::string::npos ? "" : button_sign(g, part.substr(0, space));
-        if (!sign.empty() && sign != part.substr(0, space)) entry = {sign, part.substr(space + 1)};
-        width += (entry.button.empty() ? 0 : g.text_width(entry.button, size) + gap) + g.text_width(entry.text, size);
+        if (is_sign(sign) && sign != part.substr(0, space)) entry = {sign, part.substr(space + 1)};
+        else if (!sign.empty()) entry.text = sign + part.substr(space);
+        width += (entry.button.empty() ? 0 : g.sign_width(entry.button, size) + gap) + g.text_width(entry.text, size);
         entries.push_back(entry);
     }
     int n = static_cast<int>(entries.size());
     int space = n > 1 ? std::max(6, std::min(20, (g.w() - 20 - width) / (n - 1))) : 0;  // a full line gets narrower gaps
     int x = 10;
     for (auto& e : entries) {
-        if (!e.button.empty()) x += g.text(x, y + 4, e.button, size, theme::TEXT) + gap;
+        if (!e.button.empty()) x += g.sign(x, y + 4, e.button, size, theme::TEXT) + gap;
         g.text_fit(x, y + 4, std::max(0, g.w() - 10 - x), e.text, size, theme::TEXT_DIM);
         x += g.text_width(e.text, size) + space;
     }

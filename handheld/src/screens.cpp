@@ -104,8 +104,12 @@ public:
             int ry = y + 48 + i * row;
             if (i == list_.sel) g.fill(x + 6, ry, w - 12, row - 2, theme::SELECTED);
             int room = w - 36;
-            if (!items_[i].button.empty())
-                room -= g.text(x + w - 18, ry + (row - 22) / 2, App::button_sign(g, items_[i].button), 18, theme::TEXT_DIM, Align::Right) + 12;
+            if (!items_[i].button.empty()) {
+                std::string sign = App::button_sign(g, items_[i].button);
+                int sx = x + w - 18, sy = ry + (row - 22) / 2;
+                room -= 12 + (App::is_sign(sign) ? g.sign(sx, sy, sign, 18, theme::TEXT_DIM, Align::Right)
+                                                 : g.text(sx, sy, sign, 18, theme::TEXT_DIM, Align::Right));
+            }
             g.text_fit(x + 18, ry + (row - 22) / 2, room, items_[i].label, 18, i == list_.sel ? theme::TEXT : theme::TEXT_DIM);
         }
     }

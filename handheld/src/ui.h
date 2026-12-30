@@ -105,6 +105,7 @@ public:
     void draw_hints(Gfx& g, const std::string& hints, int y = -1);
     // How a button is written: "Y" is a circled Y, "HoldY" a filled one, others stay as they are.
     static std::string button_sign(Gfx& g, const std::string& button);
+    static bool is_sign(const std::string& s) { return !s.empty() && (s[0] & 0x80); }
     void draw_mini_player(Gfx& g, int y, double t);
     void draw_stars(Gfx& g, int x, int y, int rating, int size);
     // The sign in front of a hidden file's name. Returns the width it takes.

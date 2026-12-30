@@ -68,6 +68,10 @@ public:
     void text_fit(int x, int y, int max_w, const std::string& s, int size, Color c, double scroll_t = -1, int face = 0);
     std::string ellipsize(const std::string& s, int size, int max_w, int face = 0);
 
+    // A button sign such as U+24CE for a line of `size` text: a little larger,
+    // with its middle where it would be at the text's size. Returns the width.
+    int sign(int x, int y, const std::string& ch, int size, Color c, Align a = Align::Left);
+    int sign_width(const std::string& ch, int size) { return text_width(ch, size, kSignFace); }
     bool has_character(const std::string& ch);
 
     // Monospace text from a glyph atlas (fast for pattern data). ASCII only.
@@ -81,6 +85,8 @@ public:
     void set_backlight(bool on);
 
 private:
+    static const int kSignFace = 4;  // regular, kSignLarger screen pixels larger
+    static const int kSignLarger = 2;
     TTF_Font* font(int size, int face);
     // Layout units to screen pixels, and back (rounded up).
     int px(double v) const { return static_cast<int>(std::floor(v * scale_)); }
