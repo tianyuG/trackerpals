@@ -34,12 +34,23 @@ struct PlaylistRow {
     long id = 0;
     std::string name;
     int count = 0;
+    int min_stars = 0, max_stars = 0;  // set for the built-in star lists
+    bool dynamic() const { return min_stars > 0; }
+};
+
+enum class SearchBy { Title, Artist, File };
+
+struct SearchHit {
+    std::string path, title, artist, format;
+    int subsong = -1;  // -1 = the file as a whole
+    bool hidden = false;
 };
 
 struct FileStats {
     double last_played = 0;
     int rating = 0;
     int subsong_count = 1;
+    bool hidden = false;
     // HES and KSS files can't say how many tunes they hold: without a track
     // list they count as 256, most of them silent.
     bool guessed = false;
@@ -52,6 +63,7 @@ struct Described {
     int rating = 0;
     int subsong = 0;
     double duration = 0;
+    bool hidden = false;
 };
 
 struct FileFacts {
@@ -121,6 +133,12 @@ public:
     std::vector<RatedPath> rated_paths(int min_rating);  // main and archive
     std::vector<std::string> missing_paths();             // main and archive
 
+    // Hidden files stay in every list but are never played from the queue, a
+    // playlist or random play. Kept with the track, so it survives a rename.
+    void set_hidden(const std::string& path, bool hidden);
+    bool is_hidden(const std::string& path);
+    bool is_hidden(long subsong_id);
+
     // ratings and history
     void set_rating(long subsong_id, int rating);  // 0 clears
     void record_play(long subsong_id, double at = 0);
@@ -133,6 +151,12 @@ public:
     std::vector<long> playlist_items(long playlist_id);
     void add_to_playlist(long playlist_id, const std::vector<long>& subsong_ids);
     void delete_playlist(long playlist_id);
+    // Tunes on the card rated from `min` to `max` stars, most stars first.
+    std::vector<long> starred(int min, int max);
+
+    // Tunes on the card with every word of `text` in one field, up to `limit`.
+    // Under `folder` ("" = everywhere), with or without its subfolders.
+    std::vector<SearchHit> search(const std::string& text, SearchBy by, const std::string& folder, bool subfolders, size_t limit);
 
     // queue
     std::vector<QueueItem> queue();

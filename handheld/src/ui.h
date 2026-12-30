@@ -17,7 +17,13 @@
 
 namespace tp {
 
-enum class Btn { Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Select, Start, Menu, Power, HoldY, None };
+enum class Btn {
+    Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Select, Start, Menu, Power, HoldX, HoldY, Fn1, Fn2,
+    // The sticks. A screen gets these only when it wants_sticks(). Otherwise the
+    // left one is the D-pad and pressing either turns the screen off.
+    LUp, LDown, LLeft, LRight, LPress, RUp, RDown, RLeft, RRight, RPress,
+    None
+};
 Btn map_key(SDL_Keycode k);
 
 class App;
@@ -32,7 +38,11 @@ public:
     virtual void draw(Gfx& g, double t) = 0;
     virtual std::string hints() { return ""; }
     virtual bool overlay() const { return false; }  // drawn over the screen below
-    virtual bool wants_hold_y() const { return false; }  // Y held down is a button of its own
+    // X or Y held down is a button of its own: HoldX, HoldY.
+    virtual bool wants_hold(Btn b) const { (void)b; return false; }
+    virtual bool wants_sticks() const { return false; }
+    virtual bool is_search() const { return false; }
+    virtual void locate(const std::string& path) { (void)path; }  // the file manager: highlight this file
     virtual bool animated() const { return false; } // wants a redraw every frame
     virtual bool is_now_playing() const { return false; }
     // Full-screen graphics: called instead of draw() while nothing is above it.
@@ -70,6 +80,15 @@ public:
     void replace_top(std::unique_ptr<Screen> s);
     void show_now_playing();
     void show_browser();  // the file manager, at the bottom of the stack
+    void show_search();   // or leave it, when it is open
+    void locate(const std::string& path);  // in the file manager
+    // Plays a file (subsong -1) or one subsong, and queues the rest of its
+    // folder. `files` is the folder as listed; empty = list it now.
+    void play_file(const std::string& path, int subsong, std::vector<std::string> files = {});
+    std::string browser_folder();  // the folder open in the file manager, "" = all roots
+    std::string folder_label(const std::string& folder);  // "Music/amiga"
+    // Marks a file as hidden or not. Hiding what is playing moves on to the next tune.
+    void set_hidden(const std::string& path, bool hidden);
     void menu(const std::string& title, std::vector<MenuItem> items);
     void confirm(const std::string& question, std::function<void()> yes);
     void toast(const std::string& msg, double seconds = 2.5);
@@ -78,12 +97,15 @@ public:
 
     // shared drawing
     void draw_header(Gfx& g, const std::string& title, const std::string& right = "",
-                     bool select_icon = false);  // the Select button's sign, in front of `right`
+                     bool select_icon = false,  // the Select button's sign, in front of `right`
+                     bool keep_end = false);    // a long title loses its start, not its end
     // `hints` is "A Open   Y Menu   HoldY Next": three spaces between entries.
     // A, B, X and Y are drawn as the round buttons, filled when held.
     void draw_hints(Gfx& g, const std::string& hints, int y = -1);
     void draw_mini_player(Gfx& g, int y, double t);
     void draw_stars(Gfx& g, int x, int y, int rating, int size);
+    // The sign in front of a hidden file's name. Returns the width it takes.
+    int draw_hidden(Gfx& g, int x, int y);
     void draw_chip(Gfx& g, int x, int y, int w, int h, const std::string& label);
 
     // play a list of subsong ids right after the current queue entry, from `start`
@@ -131,7 +153,8 @@ private:
     bool quit_ = false;
     bool screen_on_ = true;
     double last_input_ = 0;
-    double y_down_ = 0;  // since when Y is held, while it may still become HoldY
+    double held_since_ = 0;  // since when X or Y is held, while it may still become HoldX or HoldY
+    Btn held_ = Btn::None;
 };
 
 std::string fmt_time(double seconds);

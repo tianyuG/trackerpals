@@ -235,6 +235,7 @@ std::vector<Item> list_folder(const std::string& folder, Database& db, Sort sort
                 it.subsong_count = s->second.subsong_count;
                 it.last_played = s->second.last_played;
                 it.rating = s->second.rating;
+                it.hidden = s->second.hidden;
             }
             files.push_back(it);
         }
@@ -264,6 +265,7 @@ std::vector<Item> subsong_items(const Item& file, Database& db) {
         it.last_played = r.last_played;
         it.rating = r.rating;
         it.duration = r.duration;
+        it.hidden = file.hidden;
         out.push_back(it);
     }
     return out;
@@ -323,6 +325,7 @@ std::vector<Entry> collect_entries(const std::string& folder, Database& db) {
             stats = db.folder_stats(d);
         }
         auto s = stats.find(f);
+        if (s != stats.end() && s->second.hidden) continue;
         int count = s == stats.end() ? 1 : s->second.playable_count();
         for (int i = 0; i < count; ++i) out.push_back({f, i});
     }

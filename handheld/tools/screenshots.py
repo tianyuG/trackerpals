@@ -100,9 +100,10 @@ def build_library(music: Path) -> None:
         z.writestr("readme.txt", "not a tune")
     # An MP3 (only if ffmpeg can make one), shown when the Show setting allows.
     mp3 = music / "NES" / "chiptune_cover.mp3"
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
-                    "sine=frequency=330:duration=20,volume=6", "-ac", "2", "-ar", "44100",
-                    "-metadata", "title=Chiptune Cover", "-metadata", "artist=Demo Band", str(mp3)], check=False)
+    if shutil.which("ffmpeg"):
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                        "sine=frequency=330:duration=20,volume=6", "-ac", "2", "-ar", "44100",
+                        "-metadata", "title=Chiptune Cover", "-metadata", "artist=Demo Band", str(mp3)], check=False)
     src = HANDHELD / "build" / "host-deps-src"
     for f in ["hivelytracker/Songs/karma.ahx", "hivelytracker/Songs/sunspots.hvl"]:
         if (src / f).exists():
@@ -169,7 +170,7 @@ def main() -> None:
 
     # Root folders sort A-Z: AHX, Amiga, Atari ST, C64, NES.
     shot("browser-folders", music)
-    shot("queue", music, "Y,DOWN,DOWN,DOWN,DOWN,DOWN,A")  # before anything plays and changes the queue
+    shot("queue", music, "Y,DOWN,DOWN,DOWN,A")  # before anything plays and changes the queue
     shot("browser-recent", amiga, sort=2)
     shot("browser-select", amiga, "X,DOWN,DOWN,X,DOWN,DOWN,X")
     shot("browser-subsongs", music / "C64", "RIGHT")
@@ -178,16 +179,22 @@ def main() -> None:
     shot("now-playing-sid", music / "C64", "RIGHT,DOWN,DOWN,A", frames=120)
     shot("now-playing-ahx", music / "AHX", "A", frames=200)
     shot("now-playing-ym", music / "Atari ST", "DOWN,A", frames=200)
-    shot("info", amiga, "R2")
-    shot("info-notes", amiga, "R2,RIGHT")
-    shot("playlists", music, "Y,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,A")
+    shot("info", amiga, "HOLDX")
+    shot("info-notes", amiga, "HOLDX,RIGHT")
+    shot("playlists", music, "Y,DOWN,DOWN,DOWN,DOWN,A")
     shot("browser-show-mp3", music / "NES", "L2")
     shot("now-playing-mp3", music / "NES", "L2,A", frames=120)
     shot("browser-zip", music / "Amiga", "DOWN")
     shot("browser-in-zip", music / "Amiga" / "module_pack.zip" / "Collection")
-    shot("library", music, "Y,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,A")
+    shot("library", music, "Y,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,A")
+    # "li": from Q, eight right to O... down to L, then up and one left to I.
+    shot("search", music, "FN2,Y" + ",RRIGHT" * 8 + ",RDOWN,RPRESS,RUP,RLEFT,RPRESS,LDOWN", frames=8)
     shot("queue-folder", music, "R2,X,RIGHT", sel=1)  # last: it changes the queue
-    shot("settings", music, "Y,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,A")
+    shot("settings", music, "Y,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,A")
+    db.execute("UPDATE tracks SET hidden = 1 WHERE id IN (SELECT track_id FROM locations WHERE path LIKE '%binary_sunrise%' OR path LIKE '%glass_rain%')")
+    db.commit()
+    shot("browser-hidden", amiga, "DOWN,DOWN")
+    shot("unhide", amiga, "DOWN,A")
 
 if __name__ == "__main__":
     main()

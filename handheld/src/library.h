@@ -64,6 +64,7 @@ struct Item {
     int rating = 0;
     double duration = 0;
     bool expanded = false;
+    bool hidden = false;
     // Identity for selection: whole file or folder, or one subsong.
     std::pair<std::string, int> key() const { return {path, subsong}; }
 };

@@ -27,7 +27,7 @@ private:
     int fd_ = -1;
     double retry_at_ = 0;
     bool l2_ = false, r2_ = false;
-    int hat_x_ = 0, hat_y_ = 0, stick_x_ = 0, stick_y_ = 0;  // -1, 0 or 1
+    int hat_x_ = 0, hat_y_ = 0, stick_x_ = 0, stick_y_ = 0, right_x_ = 0, right_y_ = 0;  // -1, 0 or 1
     Btn held_ = Btn::None;
     double repeat_at_ = 0;
 };

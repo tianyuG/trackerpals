@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "engines.h"
+#include "library.h"
 #include "vfs.h"
 
 namespace tp {
@@ -122,6 +123,7 @@ void migrate(sqlite3* db) {
     add_column(db, "locations", "missing", "INTEGER NOT NULL DEFAULT 0");
     // Stays NULL for tracks indexed before this column existed.
     add_column(db, "tracks", "added_at", "REAL");
+    add_column(db, "tracks", "hidden", "INTEGER NOT NULL DEFAULT 0");
     // The .m3u track list a file was indexed with, and the track number inside
     // the file when that list renumbers them (NULL = the same as subsong).
     add_column(db, "locations", "track_list", "TEXT");
@@ -401,7 +403,7 @@ bool Database::resolve(long subsong_id, std::string& path, int& subsong) {
 
 bool Database::describe(long subsong_id, Described& out) {
     std::lock_guard<std::recursive_mutex> lock(mu_);
-    Stmt s(db_, "SELECT s.subsong, s.title, s.rating, s.duration_ms, t.title, t.format, t.subsong_count "
+    Stmt s(db_, "SELECT s.subsong, s.title, s.rating, s.duration_ms, t.title, t.format, t.subsong_count, t.hidden "
                 "FROM subsongs s JOIN tracks t ON t.id = s.track_id WHERE s.id = ?");
     s.bind(1, subsong_id);
     if (!s.step()) return false;
@@ -413,6 +415,7 @@ bool Database::describe(long subsong_id, Described& out) {
     std::string title = s.text(4);
     out.format = s.text(5);
     int count = static_cast<int>(s.i64(6));
+    out.hidden = s.i64(7) != 0;
     std::string path;
     int sub;
     if (resolve(subsong_id, path, sub)) {
@@ -446,7 +449,7 @@ bool Database::file_facts(const std::string& path, FileFacts& out) {
 std::map<std::string, FileStats> Database::folder_stats(const std::string& folder) {
     std::lock_guard<std::recursive_mutex> lock(mu_);
     Stmt s(db_, "SELECT l.path, MAX(p.played_at), MAX(s.rating), t.subsong_count, "
-                "t.subsong_count = 256 AND t.format IN ('HES', 'KSS') AND COALESCE(l.track_list, '') = '' FROM locations l "
+                "t.subsong_count = 256 AND t.format IN ('HES', 'KSS') AND COALESCE(l.track_list, '') = '', t.hidden FROM locations l "
                 "JOIN tracks t ON t.id = l.track_id JOIN subsongs s ON s.track_id = l.track_id AND s.subsong >= 0 "
                 "LEFT JOIN plays p ON p.subsong_id = s.id WHERE l.dir = ? GROUP BY l.path");
     s.bind(1, folder);
@@ -457,6 +460,7 @@ std::map<std::string, FileStats> Database::folder_stats(const std::string& folde
         f.rating = s.null(2) ? 0 : static_cast<int>(s.i64(2));
         f.subsong_count = std::max(1, static_cast<int>(s.i64(3)));
         f.guessed = s.i64(4) != 0;
+        f.hidden = s.i64(5) != 0;
         out[s.text(0)] = f;
     }
     return out;
@@ -533,8 +537,8 @@ int Database::archive_missing(int* kept) {
     if (ids.empty()) return 0;
     exec("BEGIN");
     for (long id : ids) {
-        Stmt t(db_, "INSERT INTO archive.tracks(content_hash, format, title, author, channels, subsong_count, default_subsong, added_at) "
-                    "SELECT content_hash, format, title, author, channels, subsong_count, default_subsong, added_at FROM main.tracks WHERE id = ? "
+        Stmt t(db_, "INSERT INTO archive.tracks(content_hash, format, title, author, channels, subsong_count, default_subsong, added_at, hidden) "
+                    "SELECT content_hash, format, title, author, channels, subsong_count, default_subsong, added_at, hidden FROM main.tracks WHERE id = ? "
                     "ON CONFLICT(content_hash) DO NOTHING");
         t.bind(1, id).run();
         long aid = 0;
@@ -609,7 +613,7 @@ void Database::restore_from_archive(const std::string& content_hash, long track_
     copy_track(aid, track_id, "archive", "main");
     {
         // It was first added back then, not now.
-        Stmt u(db_, "UPDATE main.tracks SET added_at = (SELECT added_at FROM archive.tracks WHERE id = ?) WHERE id = ?");
+        Stmt u(db_, "UPDATE main.tracks SET (added_at, hidden) = (SELECT added_at, hidden FROM archive.tracks WHERE id = ?) WHERE id = ?");
         u.bind(1, aid).bind(2, track_id).run();
     }
     Stmt d(db_, "DELETE FROM archive.tracks WHERE id = ?");
@@ -651,6 +655,28 @@ std::vector<std::string> Database::missing_paths() {
     Stmt s(db_, sql.c_str());
     while (s.step()) out.push_back(s.text(0));
     return out;
+}
+
+// ---- hidden files ------------------------------------------------------
+
+void Database::set_hidden(const std::string& path, bool hidden) {
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+    Stmt s(db_, "UPDATE tracks SET hidden = ? WHERE id = (SELECT track_id FROM locations WHERE path = ?)");
+    s.bind(1, hidden ? 1 : 0).bind(2, path).run();
+}
+
+bool Database::is_hidden(const std::string& path) {
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+    Stmt s(db_, "SELECT t.hidden FROM tracks t JOIN locations l ON l.track_id = t.id WHERE l.path = ?");
+    s.bind(1, path);
+    return s.step() && s.i64(0);
+}
+
+bool Database::is_hidden(long subsong_id) {
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+    Stmt s(db_, "SELECT t.hidden FROM tracks t JOIN subsongs s ON s.track_id = t.id WHERE s.id = ?");
+    s.bind(1, subsong_id);
+    return s.step() && s.i64(0);
 }
 
 // ---- ratings and history -----------------------------------------------
@@ -704,6 +730,81 @@ std::vector<PlaylistRow> Database::playlists() {
                 "GROUP BY p.id ORDER BY p.name");
     std::vector<PlaylistRow> out;
     while (s.step()) out.push_back({s.i64(0), s.text(1), static_cast<int>(s.i64(2))});
+    return out;
+}
+
+std::vector<long> Database::starred(int min, int max) {
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+    Stmt s(db_, "SELECT s.id FROM subsongs s JOIN locations l ON l.track_id = s.track_id AND l.missing = 0 "
+                "WHERE s.rating BETWEEN ? AND ? AND s.subsong >= 0 "
+                "GROUP BY s.id ORDER BY s.rating DESC, MIN(l.path) COLLATE NOCASE, s.subsong");
+    s.bind(1, min).bind(2, max);
+    std::vector<long> out;
+    while (s.step()) out.push_back(s.i64(0));
+    return out;
+}
+
+std::vector<SearchHit> Database::search(const std::string& text, SearchBy by, const std::string& folder, bool subfolders,
+                                        size_t limit) {
+    std::vector<std::string> words;
+    for (size_t i = 0; i < text.size();) {
+        size_t e = std::min(text.find(' ', i), text.size());
+        if (e > i) words.push_back("%" + like_prefix(text.substr(i, e - i)));
+        i = e + 1;
+    }
+    std::vector<SearchHit> out;
+    if (words.empty()) return out;
+
+    const std::string file = "substr(l.path, length(l.dir) + 2)";
+    const std::string title = "COALESCE(NULLIF(t.title, ''), " + file + ")";
+    // One row stands for the file as a whole; its other subsongs are found by
+    // their own names.
+    const std::string whole = "s.subsong = CASE WHEN t.default_subsong < t.subsong_count THEN t.default_subsong ELSE 0 END";
+    auto all_words = [&](const std::string& field) {
+        std::string sql;
+        for (size_t i = 0; i < words.size(); ++i)
+            sql += (i ? " AND " : "(") + field + " LIKE ?" + std::to_string(i + 1) + " ESCAPE '\\'";
+        return sql + ")";
+    };
+    std::string field = by == SearchBy::Artist ? "t.author" : by == SearchBy::File ? file : title;
+    std::string where = "(" + whole + " AND " + all_words(field) + ")";
+    if (by == SearchBy::Title) where += " OR (t.subsong_count > 1 AND s.title <> '' AND " + all_words("s.title") + ")";
+    int n = static_cast<int>(words.size());
+    std::string scope;
+    if (!folder.empty()) {
+        scope = "(l.dir = ?" + std::to_string(n + 1);
+        if (subfolders) scope += " OR l.dir LIKE ?" + std::to_string(n + 2) + " ESCAPE '\\'";
+        scope += ") AND ";
+    } else if (!subfolders) {
+        return out;
+    }
+    std::string sql = "SELECT l.path, " + title + ", s.title, t.author, t.format, s.subsong, " + whole + " AND " + all_words(field) +
+                      " AS file_hit, t.hidden FROM locations l JOIN tracks t ON t.id = l.track_id JOIN subsongs s ON s.track_id = t.id "
+                      "WHERE l.missing = 0 AND s.subsong >= 0 AND " + scope + "(" + where + ") "
+                      "ORDER BY " + (by == SearchBy::File ? file : by == SearchBy::Artist ? "t.author COLLATE NOCASE, " + title : title) +
+                      " COLLATE NOCASE, l.path, s.subsong";
+
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+    Stmt s(db_, sql.c_str());
+    for (int i = 0; i < n; ++i) s.bind(i + 1, words[static_cast<size_t>(i)]);
+    if (!folder.empty()) {
+        s.bind(n + 1, folder);
+        if (subfolders) s.bind(n + 2, like_prefix(folder + "/"));
+    }
+    while (out.size() < limit && s.step()) {
+        SearchHit hit;
+        hit.path = s.text(0);
+        if (!is_listed(hit.path)) continue;
+        hit.title = s.text(1);
+        hit.artist = s.text(3);
+        hit.format = s.text(4);
+        hit.hidden = s.i64(7) != 0;
+        if (!s.i64(6)) {
+            hit.subsong = static_cast<int>(s.i64(5));
+            hit.title = s.text(2) + "  (" + hit.title + ")";
+        }
+        out.push_back(hit);
+    }
     return out;
 }
 

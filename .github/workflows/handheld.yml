@@ -19,8 +19,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libsdl2-dev libsdl2-ttf-dev \
             libsqlite3-dev libopenmpt-dev libgme-dev libsidplayfp-dev pkg-config \
-            xvfb xauth libegl1 libgles2 libgl1-mesa-dri
+            python3-pil xvfb xauth libegl1 libgles2 libgl1-mesa-dri
           make -C handheld desktop
+
+      - name: Search, playlists and locate
+        run: python3 handheld/tests/test_search.py
+
+      - name: Hidden files
+        run: python3 handheld/tests/test_hide.py
 
       - name: Check notes and loop points
         run: python3 handheld/tests/test_info.py
