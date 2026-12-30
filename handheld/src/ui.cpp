@@ -295,17 +295,6 @@ bool App::skip(Btn b) {
         return true;
     }
     if (step > 0 ? p.next_song() : p.previous_song()) return true;
-    if (p.has_subsongs() && !p.shuffling() && p.one_file_group()) {
-        // Picking a subsong queued only this file: carry on in its folder.
-        std::string path = p.current()->path, folder = path.substr(0, path.find_last_of('/'));
-        std::vector<std::string> files;
-        for (auto& it : list_folder(folder, *db_, static_cast<Sort>(setting_int("sort", 0))))
-            if (it.kind == ItemKind::File) files.push_back(it.path);
-        int n = static_cast<int>(files.size());
-        int i = static_cast<int>(std::find(files.begin(), files.end(), path) - files.begin());
-        for (i = i < n ? i + step : -1; i >= 0 && i < n; i += step)
-            if (!db_->is_hidden(files[i]) && p.play_from(files[i], -1, folder, files)) return true;
-    }
     if (step < 0) {
         p.seek(0);
         return true;
@@ -345,15 +334,8 @@ void App::screen_off() {
     gfx_.set_backlight(false);
 }
 
-void App::play_ids(const std::vector<long>& ids, size_t start) {
-    if (start >= ids.size()) return;
-    std::vector<QueueItem> items;
-    for (size_t i = start; i < ids.size(); ++i) {
-        QueueItem item;
-        item.id = ids[i];
-        items.push_back(item);
-    }
-    if (player_->play_items(items)) show_now_playing();
+void App::play_playlist(const std::string& name, const std::vector<long>& ids, size_t start) {
+    if (player_->play_items(player_->playlist_group(name, ids), start)) show_now_playing();
     else toast("Those files are missing or hidden");
 }
 
@@ -418,7 +400,8 @@ void App::draw_hints(Gfx& g, const std::string& hints, int y) {
         g.fill(0, y, g.w(), kHintsH, theme::PANEL);
     }
     struct Entry {
-        std::string button, text;
+        std::vector<std::string> buttons;  // more than one: any of them does it
+        std::string text;
     };
     const int size = 13, gap = 5;
     std::vector<Entry> entries;
@@ -428,19 +411,35 @@ void App::draw_hints(Gfx& g, const std::string& hints, int y) {
         std::string part = hints.substr(i, e - i);
         i = std::min(hints.size(), e + 3);
         if (part.empty()) continue;
-        Entry entry{"", part};
+        Entry entry{{}, part};
         size_t space = part.find(' ');
-        std::string sign = space == std::string::npos ? "" : button_sign(g, part.substr(0, space));
-        if (is_sign(sign) && sign != part.substr(0, space)) entry = {sign, part.substr(space + 1)};
-        else if (!sign.empty()) entry.text = sign + part.substr(space);
-        width += (entry.button.empty() ? 0 : g.sign_width(entry.button, size) + gap) + g.text_width(entry.text, size);
+        if (space != std::string::npos) {
+            std::stringstream names(part.substr(0, space));
+            std::vector<std::string> signs;
+            std::string joined;
+            bool drawn = true;
+            for (std::string name; std::getline(names, name, '/');) {
+                signs.push_back(button_sign(g, name));
+                joined += (joined.empty() ? "" : "/") + signs.back();
+                drawn = drawn && is_sign(signs.back()) && signs.back() != name;
+            }
+            if (drawn) entry = {signs, part.substr(space + 1)};
+            else entry.text = joined + part.substr(space);
+        }
+        for (auto& b : entry.buttons) width += g.sign_width(b, size);
+        if (!entry.buttons.empty()) width += gap + static_cast<int>(entry.buttons.size() - 1) * g.text_width("/", size);
+        width += g.text_width(entry.text, size);
         entries.push_back(entry);
     }
     int n = static_cast<int>(entries.size());
     int space = n > 1 ? std::max(6, std::min(20, (g.w() - 20 - width) / (n - 1))) : 0;  // a full line gets narrower gaps
     int x = 10;
     for (auto& e : entries) {
-        if (!e.button.empty()) x += g.sign(x, y + 4, e.button, size, theme::TEXT) + gap;
+        for (size_t i = 0; i < e.buttons.size(); ++i) {
+            if (i) x += g.text(x, y + 4, "/", size, theme::TEXT_DIM);
+            x += g.sign(x, y + 4, e.buttons[i], size, theme::TEXT);
+        }
+        if (!e.buttons.empty()) x += gap;
         g.text_fit(x, y + 4, std::max(0, g.w() - 10 - x), e.text, size, theme::TEXT_DIM);
         x += g.text_width(e.text, size) + space;
     }

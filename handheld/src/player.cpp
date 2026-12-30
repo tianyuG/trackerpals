@@ -240,56 +240,59 @@ bool Player::play_from(const std::string& path, int subsong, const std::string& 
     stop_shuffle();
     std::vector<SubsongRow> rows;
     if (scanner_.index_file(path)) rows = db_.subsongs_for_path(path);
-    bool whole_file = subsong < 0;
-    if (whole_file && !rows.empty()) subsong = db_.default_subsong(rows[0].track_id);
+    if (subsong < 0 && !rows.empty()) subsong = db_.default_subsong(rows[0].track_id);
     if (!start(path, subsong)) return false;
     long id = current_->subsong_id;
     if (!id) return true;
 
-    std::vector<QueueItem> items;
-    if (whole_file) {
-        // A window around the tune, so a huge folder still fits the limit.
-        size_t at = static_cast<size_t>(std::find(files.begin(), files.end(), path) - files.begin());
-        size_t first = files.size() > kMaxFolderTunes && at > kMaxFolderTunes / 4 ? at - kMaxFolderTunes / 4 : 0;
-        items = group_items(std::vector<std::string>(files.begin() + static_cast<long>(first), files.end()), folder,
-                            kPickIndexSeconds, left_out);
-    } else {
-        auto stats = db_.folder_stats(path.substr(0, path.find_last_of('/')));
-        auto known = stats.find(path);
-        // Without a track list most of the 256 tracks are silent: don't queue them.
-        if (known == stats.end() || !known->second.guessed) items = group_items({path}, path, kPickIndexSeconds, nullptr);
-    }
     auto is_it = [&](const QueueItem& q) { return q.id == id; };
-    if (items.size() < 2 || std::none_of(items.begin(), items.end(), is_it)) {
+    // Of a file with a guessed number of tracks the group has only the default one.
+    auto same_file = [&](const QueueItem& q) {
+        return std::any_of(rows.begin(), rows.end(), [&](const SubsongRow& r) { return r.id == q.id; });
+    };
+    auto group_from = [&](size_t first) {
+        auto out = group_items(std::vector<std::string>(files.begin() + static_cast<long>(first), files.end()), folder,
+                               kPickIndexSeconds, left_out);
+        if (std::none_of(out.begin(), out.end(), is_it)) {
+            auto other = std::find_if(out.begin(), out.end(), same_file);
+            if (other == out.end()) out.clear();
+            else other->id = id;
+        }
+        return out;
+    };
+    // A window around the tune, so a huge folder still fits the limit.
+    size_t at = static_cast<size_t>(std::find(files.begin(), files.end(), path) - files.begin());
+    size_t first = files.size() > kMaxFolderTunes && at > kMaxFolderTunes / 4 ? at - kMaxFolderTunes / 4 : 0;
+    std::vector<QueueItem> items = group_from(first);
+    // The files before it can have enough subsongs to fill the group.
+    if (items.empty() && at > first && at < files.size()) items = group_from(at);
+    if (items.size() < 2) {
         QueueItem item;
         item.id = id;
         items = {item};
         if (left_out) *left_out = 0;
     }
-    int first = place(items);
+    int placed = place(items);
     int offset = static_cast<int>(std::find_if(items.begin(), items.end(), is_it) - items.begin());
-    db_.set_queue_position(first + offset);
+    db_.set_queue_position(placed + offset);
     return true;
 }
 
-// Puts tunes into the queue after what is playing now and returns where they
-// start. A folder already in the queue is moved there, not added again.
+// Puts tunes into the queue after the tune playing now and returns where they
+// start. A group that is playing is split there, and goes on after them. A folder already in the queue is moved there, not added again.
 int Player::place(const std::vector<QueueItem>& items) {
     auto q = db_.queue();
     int pos = db_.queue_position();
     int at = static_cast<int>(q.size());
-    if (pos >= 0 && pos < at) {
-        at = pos + 1;
-        if (q[pos].group)
-            while (at < static_cast<int>(q.size()) && q[at].group == q[pos].group) ++at;
-    }
+    if (pos >= 0 && pos < at) at = pos + 1;  // what was coming up follows the new tunes
     bool one_group = items[0].group && items[0].group == items.back().group;
     if (one_group) {
-        for (size_t i = 0; i < q.size(); ++i) {  // the same list again: use it where it is
+        for (size_t i = 0; i < q.size(); ++i) {  // the list being played: stay in it
             if (!q[i].group || q[i].folder != items[0].folder || (i && q[i - 1].group == q[i].group)) continue;
             size_t n = 0;
             while (i + n < q.size() && n < items.size() && q[i + n].group == q[i].group && q[i + n].id == items[n].id) ++n;
-            if (n == items.size() && (i + n == q.size() || q[i + n].group != q[i].group)) return static_cast<int>(i);
+            bool playing = pos >= static_cast<int>(i) && pos < static_cast<int>(i + n);
+            if (playing && n == items.size() && (i + n == q.size() || q[i + n].group != q[i].group)) return static_cast<int>(i);
         }
         std::vector<QueueItem> kept;
         int before = 0;
@@ -334,10 +337,28 @@ void Player::enqueue(const std::vector<QueueItem>& items, bool next_up) {
     db_.set_queue(q);
 }
 
-bool Player::play_items(const std::vector<QueueItem>& items) {
-    if (items.empty()) return false;
+bool Player::play_items(const std::vector<QueueItem>& items, size_t start) {
+    if (start >= items.size()) return false;
     stop_shuffle();
-    return play_queue_index(place(items));
+    return play_queue_index(place(items) + static_cast<int>(start));
+}
+
+std::vector<QueueItem> Player::playlist_group(const std::string& name, const std::vector<long>& ids) {
+    std::vector<QueueItem> out;
+    long group = new_group();
+    for (long id : ids) {
+        QueueItem item;
+        item.id = id;
+        item.group = group;
+        item.folder = kPlaylistSource + name;
+        out.push_back(item);
+    }
+    return out;
+}
+
+long Player::new_group() {
+    for (auto& q : db_.queue()) last_group_ = std::max(last_group_, q.group);
+    return ++last_group_;
 }
 
 std::vector<QueueItem> Player::folder_items(const std::string& folder, int* left_out) {
@@ -348,8 +369,7 @@ std::vector<QueueItem> Player::group_items(const std::vector<std::string>& files
                                            double seconds, int* left_out) {
     if (left_out) *left_out = 0;
     std::vector<QueueItem> out;
-    for (auto& q : db_.queue()) last_group_ = std::max(last_group_, q.group);
-    ++last_group_;
+    new_group();
     double give_up = monotonic_seconds() + seconds;
     std::string dir;
     std::map<std::string, FileStats> stats;
@@ -482,12 +502,6 @@ bool Player::previous_song() {
         }
     }
     return false;
-}
-
-bool Player::one_file_group() {
-    auto q = db_.queue();
-    int pos = db_.queue_position();
-    return current_ && pos >= 0 && pos < static_cast<int>(q.size()) && q[pos].group && q[pos].folder == current_->path;
 }
 
 void Player::seek(double seconds) {

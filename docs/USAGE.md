@@ -48,8 +48,9 @@ starting from the music folder. **L1** and **R1** move a page at a time. Zip fil
 open like folders. The ƒ after folder names is a nod to the classic Mac OS and only
 appears on the screen: the folders on the card keep their names.
 
-**A** on a tune plays it and queues the other tunes of its folder. To play a whole
-folder with its subfolders, highlight it and press **R2**.
+**A** on a tune or subsong plays it and queues the other tunes of its folder. What
+was playing before, such as a playlist, goes on where it was once the folder has
+ended. To play a whole folder with its subfolders, highlight it and press **R2**.
 
 ### Files with several tunes
 
@@ -61,8 +62,9 @@ Each subsong has its own rating and history.
 
 ### Sorting and filtering
 
-**Select (━)** changes the sort: A-Z, Z-A, recently played, least recently
-played. The last two show when each file was last played.
+**Select (━)** changes the sort: A-Z, Z-A, [A-Z], [Z-A], recently
+played, least recently played. The two in brackets group the files by type, then
+sort each type by name. The last two show when each file was last played.
 
 ![Sorted by most recently played](screenshots/brick-pro/browser-recent.png)
 
@@ -91,7 +93,8 @@ you are in, and repeats nothing until every tune has played once.
 
 ![A module in Now Playing](screenshots/brick-pro/now-playing-mod.png)
 
-From top to bottom: the title, the format and file name, the stars, an
+From top to bottom: the title, the format, the file name (after the
+artist, when the tune names one: "Artist [file name]"), the stars, an
 oscilloscope, one lane per channel, and the progress bar.
 
 Modules scroll their patterns, with the playing row highlighted. SID tunes show
@@ -109,8 +112,9 @@ channel is. If a tune has more channels than fit, hold **Y** for the next ones.
 - **X** opens the artist's notes. Hold **X** for info about the tune, as in the file
   manager.
 
-A green bracket around the progress bar marks the part that repeats, when a tune
-loops back to somewhere other than its start.
+A green bracket under the progress bar marks the part of a tune that repeats. When the
+tune plays it again, a bracket above the bar marks each of those times. How often it
+repeats is a [setting](#settings).
 
 ![The menu in Now Playing](screenshots/brick-pro/menu-now-playing.png)
 
@@ -136,9 +140,14 @@ that the **L2** filter lets through.
 ![A folder in the queue](screenshots/brick-pro/queue-folder.png)
 
 **FN1** opens the queue from anywhere. Tunes stay in it after they play, and an
-arrow marks the current one. A folder is one row: **Right** expands it, **Left**
-collapses it. **A** plays from the highlighted row, **X** removes it, and **Y**
-offers to clear the queue.
+arrow marks the current one. The tunes before it are grey.
+
+A folder or a playlist is one row: **Right** expands it
+and **Left** collapses it. Expanding the one that is playing goes straight to the tune
+you hear.
+
+**A** plays from the highlighted row and **X** removes it. Hold **X** to clear the whole
+queue; it doesn't ask first, and the current tune plays on.
 
 ## Playlists and ratings
 
@@ -151,6 +160,8 @@ To make your own, tick tunes with **X** in the file manager, press **Y** and pic
 **New playlist**. In Now Playing, the menu has **Add to playlist**. Deleting a
 playlist leaves the files alone.
 
+Playing any tune of a playlist puts the whole playlist into the queue, as one row.
+
 Ratings and the last 10 plays belong to the contents of a file, so they survive
 renaming and moving it. A play counts after 30 seconds, or at the end of a
 shorter tune.
@@ -160,8 +171,8 @@ shorter tune.
 ![Hidden files](screenshots/brick-pro/browser-hidden.png)
 
 Choose **Hide** in the menu of the file manager or Now Playing for tunes you never
-want to hear. They stay in the list with a burgundy ∅, but the queue, playlists
-and random play skip them. Hiding a file hides all its subsongs.
+want to hear. They stay in the list with a burgundy ∅, but the queue leaves
+them out, and playlists and random play skip them. Hiding a file hides all its subsongs.
 
 Press **A** on a hidden file to unhide it, or use the menu.
 
@@ -170,7 +181,8 @@ Press **A** on a hidden file to unhide it, or use the menu.
 ## Info and artist notes
 
 Hold **X** on a file in the file manager, or while a tune plays in Now Playing.
-**Left** and **Right** switch between the two pages.
+**Left** and **Right** switch between the two pages. **B** goes back, and so does **X**,
+pressed or held.
 
 ![Info](screenshots/brick-pro/info.png)
 

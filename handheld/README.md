@@ -99,7 +99,7 @@ A menu entry that has a button of its own shows the same sign.
 | Right / Left | Expand or collapse a file's subsongs. On a folder, open it or go up |
 | X | Tick tunes for the queue or a playlist; Y then opens the actions |
 | Y | Menu: hide or unhide the file, locate Now Playing (jumps to the file that is playing), random play, playlists, screen off, library and database, settings, quit |
-| Select (━) | Change the sort: A-Z, Z-A, recently played, least played |
+| Select (━) | Change the sort: A-Z, Z-A, by file type and then name ([A-Z], [Z-A]), recently played, least recently played |
 | L2 | Filter: trackers and chip only (the default), MP3 only, or all |
 | R2 | Play everything in the highlighted folder or zip |
 | Hold X | The highlighted tune's info and the artist's notes |
@@ -148,29 +148,32 @@ filter includes, and lists up to 200.
 The screen stays on while the visualizer is open. See
 [Visualizer effects](#visualizer-effects) for adding your own.
 
-**Queue** (FN1)**:** a folder that was added or played as a whole is one row, such as
-"3/24", which Right opens and Left folds up again. A plays from the highlighted
-row and X removes it, for a folder with all its tunes. A folder brings in up to
-5,000 tunes, subfolders included.
+**Queue** (FN1)**:** a folder or playlist that was added or played as a whole is one
+row, such as "3/24", which Right expands and Left collapses. Expanding the one
+that is playing goes to the tune being played, in the middle of the screen. Tunes
+before it are grey. A plays from the highlighted row, X removes it, for a folder
+or playlist with all its tunes, and holding X clears the queue at once. A folder
+brings in up to 5,000 tunes, subfolders included.
 
 Playing one tune from the file manager queues the other tunes of that folder
-around it, in the order shown and without subfolders. Playing a subsong queues
-the other subsongs of that file. Playing from the same folder again updates its
-row in the queue.
+around it, in the order shown and without subfolders. Playing a subsong does the
+same, starting from that subsong. A folder or playlist that was playing goes on
+from its next tune once the new folder has ended, so it can show as two rows.
+Playing from the same folder again moves its row to the new place.
 
 **Hidden files** have a burgundy ∅ in front of a darker name. The queue,
 playlists and random play pass over them, and A on one asks whether to unhide
-it. Hiding covers all subsongs of the file. Hiding the tune that is playing
+it. The queue leaves them out of its list. Hiding covers all subsongs of the file. Hiding the tune that is playing
 moves on to the next one.
 
 **Playlists** starts with three lists that keep themselves up to date: 5 stars,
 4 stars, and both.
 
-A green bracket around the progress bar marks the part that repeats, when the
-tune loops back to somewhere other than its start.
+A green bracket under the progress bar marks the part that repeats. When the tune
+plays it again, a bracket above the bar marks each of those times.
 
 **Info** (hold X in the file manager and in Now Playing) has two pages; Left and Right
-switch between them:
+switch between them, and B or X goes back:
 
 - **Info:** title, artist, format, the program it was made with, length, where
   it loops, file size, file date, date added, last played (and the plays before

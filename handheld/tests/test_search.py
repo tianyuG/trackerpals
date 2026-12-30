@@ -70,8 +70,36 @@ def main() -> None:
 
     # FN1 opens the queue at the tune that is playing, and closes it again.
     tunes = sorted(f.name for f in amiga.iterdir())
-    assert play("A,FN1,RIGHT,DOWN,DOWN,A", amiga) == tunes[1]
+    assert play("A,FN1,RIGHT,DOWN,A", amiga) == tunes[1]
     assert play("A,SELECT,FN1,FN1,DOWN,DOWN,A", amiga) == tunes[2], "back in the file manager"
+
+    # X, pressed or held, closes the info screens that it opens.
+    for keys in ("A,X,X,R1", "A,X,HOLDX,R1", "A,HOLDX,X,R1", "A,HOLDX,HOLDX,R1"):
+        assert play(keys, amiga) == tunes[1], keys
+    assert play("DOWN,HOLDX,X,A", amiga) == tunes[1], "back in the file manager"
+
+    # Sorting by type: the types A-Z, by name within each. Playing follows the order.
+    mixed = music / "Mixed"
+    mixed.mkdir()
+    for source, name in ((amiga / tunes[0], "b.mod"), (amiga / tunes[1], "d.mod"), (music / "AHX" / "karma.ahx", "a.ahx"),
+                         (music / "C64" / "rasterline.sid", "c.sid"), (music / "C64" / "rasterline.sid", "a2.sid")):
+        (mixed / name).write_bytes(source.read_bytes() + name.encode())  # not a copy of a known tune
+    orders = {0: "a.ahx a2.sid b.mod c.sid d.mod", 1: "d.mod c.sid b.mod a2.sid a.ahx",
+              4: "a.ahx b.mod d.mod a2.sid c.sid", 5: "a.ahx d.mod b.mod c.sid a2.sid"}
+    for number, order in orders.items():
+        db.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('sort', ?)", (number,))
+        got = play("A,R1,R1", mixed)
+        assert got == order.split()[2], (number, order, got)
+        paths = [Path(r[0]).name for r in db.execute(
+            "SELECT (SELECT path FROM locations l JOIN subsongs s ON s.track_id = l.track_id WHERE s.id = q.subsong_id "
+            "AND l.path LIKE '%/Mixed/%') FROM queue q ORDER BY q.position")]
+        assert paths == order.split(), (number, paths)
+    for number, after in ((0, 1), (1, 4), (4, 5), (5, 2), (2, 3), (3, 0)):  # the order Select goes through
+        db.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('sort', ?)", (number,))
+        play("SELECT", mixed)
+        assert db.execute("SELECT value FROM settings WHERE key = 'sort'").fetchone()[0] == str(after), number
+    db.execute("DELETE FROM settings WHERE key = 'sort'")
+    db.commit()
 
     # The stars wrap around: none, down to 5, up to none, up to 1.
     assert [rate("DOWN"), rate("DOWN"), rate("UP"), rate("UP"), rate("UP")] == [5, 4, 5, 0, 1]

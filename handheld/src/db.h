@@ -77,8 +77,9 @@ struct FileFacts {
 struct QueueItem {
     long id = 0;     // subsong
     long group = 0;  // 0 = added on its own
-    std::string folder;
+    std::string folder;  // for a playlist, kPlaylistSource and its name
 };
+const char* const kPlaylistSource = "playlist://";
 
 struct LibraryCounts {
     long tracks = 0;    // in the main database
@@ -160,6 +161,7 @@ public:
 
     // queue
     std::vector<QueueItem> queue();
+    std::set<long> hidden_in_queue();  // subsong ids
     void set_queue(const std::vector<QueueItem>& items);
     int queue_position();
     void set_queue_position(int index);

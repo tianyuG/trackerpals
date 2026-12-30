@@ -171,11 +171,23 @@ const char* sort_label(Sort s) {
         case Sort::ZA: return "Z-A";
         case Sort::Recent: return "Recent";
         case Sort::Least: return "Least recent";
+        case Sort::TypeAZ: return "[A-Z]";
+        case Sort::TypeZA: return "[Z-A]";
     }
     return "";
 }
 
-Sort next_sort(Sort s) { return static_cast<Sort>((static_cast<int>(s) + 1) % 4); }
+Sort next_sort(Sort s) {
+    switch (s) {
+        case Sort::AZ: return Sort::ZA;
+        case Sort::ZA: return Sort::TypeAZ;
+        case Sort::TypeAZ: return Sort::TypeZA;
+        case Sort::TypeZA: return Sort::Recent;
+        case Sort::Recent: return Sort::Least;
+        case Sort::Least: break;
+    }
+    return Sort::AZ;
+}
 
 // Numbers compare by value ("track2" before "track10"), letters ignore case.
 bool natural_less(const std::string& a, const std::string& b) {
@@ -241,7 +253,7 @@ std::vector<Item> list_folder(const std::string& folder, Database& db, Sort sort
         }
     }
     auto by_name = [&](const Item& a, const Item& b) {
-        return sort == Sort::ZA ? natural_less(b.name, a.name) : natural_less(a.name, b.name);
+        return sort == Sort::ZA || sort == Sort::TypeZA ? natural_less(b.name, a.name) : natural_less(a.name, b.name);
     };
     std::sort(dirs.begin(), dirs.end(), by_name);
     std::sort(files.begin(), files.end(), by_name);
@@ -249,6 +261,8 @@ std::vector<Item> list_folder(const std::string& folder, Database& db, Sort sort
         std::stable_sort(files.begin(), files.end(), [](const Item& a, const Item& b) { return a.last_played > b.last_played; });
     else if (sort == Sort::Least)  // never played first, then the longest ago
         std::stable_sort(files.begin(), files.end(), [](const Item& a, const Item& b) { return a.last_played < b.last_played; });
+    else if (sort == Sort::TypeAZ || sort == Sort::TypeZA)  // the types A-Z, by name within each
+        std::stable_sort(files.begin(), files.end(), [](const Item& a, const Item& b) { return a.label < b.label; });
     dirs.insert(dirs.end(), files.begin(), files.end());
     return dirs;
 }

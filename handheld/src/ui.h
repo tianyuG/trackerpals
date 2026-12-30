@@ -125,8 +125,8 @@ public:
     int draw_hidden(Gfx& g, int x, int y);
     void draw_chip(Gfx& g, int x, int y, int w, int h, const std::string& label);
 
-    // play a list of subsong ids right after the current queue entry, from `start`
-    void play_ids(const std::vector<long>& ids, size_t start = 0);
+    // puts a playlist into the queue as one group and plays it from `start`
+    void play_playlist(const std::string& name, const std::vector<long>& ids, size_t start = 0);
     // the same for everything in a folder or zip
     void play_folder(const std::string& folder);
     // "12 tunes", with a note when some files had to be left out

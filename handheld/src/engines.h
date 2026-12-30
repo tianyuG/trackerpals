@@ -70,6 +70,7 @@ public:
     // seconds. -1 when the format or file doesn't say; a start of 0 means the
     // whole tune repeats.
     double loop_start = -1, loop_end = -1;
+    int loop_plays = 1;  // how often that part plays in all
     std::vector<std::string> channel_names;
 };
 
