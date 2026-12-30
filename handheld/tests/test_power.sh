@@ -22,7 +22,9 @@ run() {  # keys: prints the highest CPU and GPU floor seen, then what is left af
     PID=$!; C=0; G=0
     while kill -0 $PID 2>/dev/null; do
         c=$(cat "$CPU/scaling_min_freq"); g=$(cat "$GPU/min_freq")
-        [ "${c:-0}" -gt $C ] && C=$c; [ "${g:-0}" -gt $G ] && G=$g
+        # A read during a write can mix the old and new digits: only count real speeds.
+        case " $(cat "$CPU/scaling_available_frequencies") " in *" $c "*) [ "$c" -gt $C ] && C=$c ;; esac
+        case " $(cat "$GPU/available_frequencies") " in *" $g "*) [ "$g" -gt $G ] && G=$g ;; esac
         sleep 0.02
     done
     wait $PID || { cat "$T/log/err"; exit 1; }
