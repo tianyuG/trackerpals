@@ -10,6 +10,9 @@
 #include <mutex>
 #include <set>
 #include <sstream>
+#include <thread>
+
+#include <csignal>
 
 #include <gme/gme.h>
 #include <libopenmpt/libopenmpt.h>
@@ -29,6 +32,9 @@ extern "C" {
 void hvl_play_irq(struct hvl_tune* ht);  // in replay.c, not in its header
 }
 #include <stsound/StSoundLibrary.h>
+extern "C" {
+#include <uade/uade.h>
+}
 
 #define DR_MP3_IMPLEMENTATION
 #define DR_MP3_NO_STDIO_W
@@ -1016,6 +1022,263 @@ bool probe_ym(const std::string& path, Probe& p, std::string& err) {
 }
 
 
+// ---- UADE (Amiga formats with their own replay routines) ---------------
+
+// The extensions (or Amiga-style prefixes) sent to UADE. Only formats no other
+// engine plays, and not ones that also name other kinds of files.
+const std::set<std::string>& uade_extensions() {
+    static const std::set<std::string> exts = {
+        "abk", "amad", "aon", "aon4", "aon8", "ash", "bds", "bp", "bp3", "bss", "core", "cus", "cust", "custom",
+        "dln", "dm", "dm1", "dm2", "dmu", "dmu2", "dsr", "dum", "dw", "dwold", "emod", "emul", "ems", "fc", "fc13",
+        "fc14", "fc3", "fc4", "fcm", "fp", "fred", "glue", "gm", "gray", "hip", "hip7", "hipc", "hot", "hp", "hpc",
+        "hrt", "ims", "jam", "jc", "jmf", "jp", "jpn", "jpnd", "kef", "kh", "kim", "kris", "lme", "ma", "mcmd", "mcr",
+        "mdat", "mfp", "mk2", "mkii", "ml", "mms", "mok", "mon", "mon_old", "mso", "mug", "mug2", "ntp", "osp", "pap",
+        "pha", "psa", "psf", "pt", "qpa", "rh", "rho", "rj", "rjp", "s7g", "sas", "scn", "scr", "sct", "sdc", "sdr",
+        "sid1", "sid2", "sjs", "skt", "smn", "smod", "sndmon", "soc", "sog", "sonic", "st", "sun", "syn", "synmod",
+        "tf", "tfmx", "tfx", "thn", "thx", "tits", "tme", "trc", "tro", "tronic", "ufo", "vss", "zen"};
+    return exts;
+}
+
+// Names some collections use that UADE's list of players doesn't know. UADE
+// looks inside the file first; these are what to call it if that fails.
+const char* uade_alias(const std::string& ext) {
+    if (ext == "hp") return "hip";
+    if (ext == "hpc") return "hipc";
+    return nullptr;
+}
+
+// One helper program per state. A spare one is kept, so the next UADE tune
+// starts without waiting for it.
+class UadeHost {
+public:
+    static UadeHost& get() {
+        static UadeHost* host = new UadeHost();  // never freed: songs may outlive static destructors
+        return *host;
+    }
+
+    uade_state* take(std::string& err) {
+        {
+            std::lock_guard<std::mutex> lock(mu_);
+            if (!spare_.empty()) {
+                uade_state* s = spare_.back();
+                spare_.pop_back();
+                return s;
+            }
+        }
+        uade_state* s = create();
+        if (!s) err = "UADE could not start (is the uade folder next to the player?)";
+        return s;
+    }
+
+    // A state that played and stopped cleanly. Only one is kept.
+    void give(uade_state* s) {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (spare_.empty()) spare_.push_back(s);
+        else uade_cleanup_state(s);
+    }
+
+    void prepare() {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (!spare_.empty() || starting_ || g_opts.uade_dir.empty()) return;
+        starting_ = true;
+        if (worker_.joinable()) worker_.join();
+        worker_ = std::thread([this] {
+            uade_state* s = create();
+            std::lock_guard<std::mutex> lock(mu_);
+            starting_ = false;
+            if (s && spare_.empty()) spare_.push_back(s);
+            else if (s) uade_cleanup_state(s);
+        });
+    }
+
+    void release() {
+        std::vector<uade_state*> spare;
+        {
+            std::lock_guard<std::mutex> lock(mu_);
+            spare.swap(spare_);
+        }
+        for (auto* s : spare) uade_cleanup_state(s);
+    }
+
+private:
+    static uade_state* create() {
+        const EngineOptions& o = g_opts;
+        if (o.uade_dir.empty()) return nullptr;
+        uade_config* c = uade_new_config();
+        if (!c) return nullptr;
+        std::string core = o.uade_dir + "/uadecore", rate = std::to_string(o.sample_rate);
+        uade_config_set_option(c, UC_BASE_DIR, o.uade_dir.c_str());
+        uade_config_set_option(c, UC_UADECORE_FILE, core.c_str());
+        uade_config_set_option(c, UC_FREQUENCY, rate.c_str());
+        uade_config_set_option(c, UC_ONE_SUBSONG, nullptr);  // the player moves between subsongs itself
+        // The player decides how long a tune plays; UADE still ends one that falls silent.
+        uade_config_set_option(c, UC_TIMEOUT_VALUE, "-1");
+        uade_config_set_option(c, UC_SUBSONG_TIMEOUT_VALUE, "-1");
+        uade_state* s = uade_new_state(c);
+        free(c);
+        return s;
+    }
+
+    std::mutex mu_;
+    std::vector<uade_state*> spare_;
+    bool starting_ = false;
+    std::thread worker_;
+};
+
+// Starts `path` on a state: the default subsong, or `sub` counted from 0.
+// Returns false with the state left stopped.
+bool uade_start(uade_state* st, const std::string& path, int sub, std::string& err) {
+    std::vector<uint8_t> data = read_file(path);
+    if (data.empty()) {
+        err = "can't read " + basename_of(path);
+        return false;
+    }
+    std::string name = path;
+    int r = uade_play_from_buffer(name.c_str(), data.data(), data.size(), -1, st);
+    if (r == 0) {
+        if (const char* alias = uade_alias(extension_of(path))) {
+            name = path.substr(0, path.find_last_of('.') + 1) + alias;
+            r = uade_play_from_buffer(name.c_str(), data.data(), data.size(), -1, st);
+        }
+    }
+    if (r <= 0) {
+        err = "UADE has no player for " + basename_of(path);
+        return false;
+    }
+    const struct uade_song_info* info = uade_get_song_info(st);
+    int want = info->subsongs.min + sub;
+    if (sub >= 0 && want != info->subsongs.cur && want <= info->subsongs.max) {
+        uade_stop(st);
+        if (uade_play_from_buffer(name.c_str(), data.data(), data.size(), want, st) <= 0) {
+            err = "UADE could not play subsong " + std::to_string(sub + 1);
+            return false;
+        }
+    }
+    return true;
+}
+
+class UadeSong : public Song {
+public:
+    UadeSong(uade_state* st, const std::string& path, const EngineOptions& opts) : st_(st), path_(path), rate_(opts.sample_rate) {
+        const struct uade_song_info* info = uade_get_song_info(st);
+        min_ = info->subsongs.min;
+        subsong_count = std::max(1, info->subsongs.max - info->subsongs.min + 1);
+        subsong = std::max(0, info->subsongs.cur - min_);
+        format = label_for(path);
+        format_name = trim(info->formatname);
+        if (format_name.compare(0, 6, "type: ") == 0) format_name.erase(0, 6);
+        if (format_name.empty()) format_name = trim(info->playername);
+        title = latin1(info->modulename);
+        if (title.empty()) title = stem_of(path);
+        if (subsong_count > 1) title += " #" + std::to_string(subsong + 1);
+        // Most of these formats can't say how long they last: play the usual time and fade out.
+        if (info->duration > 0) {
+            duration = info->duration;
+        } else {
+            duration = opts.default_seconds + kFadeSeconds;
+            fade_ = kFadeSeconds;
+        }
+        channel_names = {"L", "R"};
+    }
+    ~UadeSong() override {
+        if (uade_stop(st_) == 0) UadeHost::get().give(st_);
+        else uade_cleanup_state(st_);
+    }
+
+    int render(int16_t* out, int frames) override {
+        long end = static_cast<long>(duration * rate_);
+        int want = static_cast<int>(std::min<long>(frames, std::max(0L, end - frames_out_)));
+        int done = 0;
+        while (done < want && !ended_) {
+            ssize_t n = uade_read(out + 2 * done, static_cast<size_t>(want - done) * 4, st_);
+            if (n <= 0) {
+                ended_ = true;
+                break;
+            }
+            done += static_cast<int>(n / 4);
+        }
+        float peak[2] = {0, 0};
+        for (int i = 0; i < done; ++i) {
+            if (fade_ > 0) {
+                double left = (end - frames_out_ - i) / static_cast<double>(rate_);
+                if (left < fade_) {
+                    double g = std::max(0.0, left / fade_);
+                    out[2 * i] = static_cast<int16_t>(out[2 * i] * g);
+                    out[2 * i + 1] = static_cast<int16_t>(out[2 * i + 1] * g);
+                }
+            }
+            for (int c = 0; c < 2; ++c) peak[c] = std::max(peak[c], std::fabs(out[2 * i + c] / 32768.0f));
+        }
+        level_[0] = peak[0];
+        level_[1] = peak[1];
+        frames_out_ += done;
+        return done;
+    }
+
+    double position() override { return static_cast<double>(frames_out_) / rate_; }
+
+    // UADE can only play forward: going back starts the tune again.
+    void seek(double s) override {
+        long target = static_cast<long>(std::max(0.0, std::min(s, duration)) * rate_);
+        if (target < frames_out_) {
+            std::string err;
+            uade_stop(st_);
+            if (!uade_start(st_, path_, subsong, err)) {
+                ended_ = true;
+                return;
+            }
+            frames_out_ = 0;
+            ended_ = false;
+        }
+        std::vector<int16_t> scratch(8192);
+        while (frames_out_ < target && !ended_) {
+            ssize_t n = uade_read(scratch.data(), static_cast<size_t>(std::min<long>(4096, target - frames_out_)) * 4, st_);
+            if (n <= 0) ended_ = true;
+            else frames_out_ += n / 4;
+        }
+    }
+
+    void channel_levels(std::vector<float>& out) override { out.assign(level_, level_ + 2); }
+
+private:
+    uade_state* st_;
+    std::string path_;
+    int rate_, min_ = 0;
+    long frames_out_ = 0;
+    double fade_ = 0;
+    bool ended_ = false;
+    float level_[2] = {0, 0};
+};
+
+std::unique_ptr<Song> open_uade(const std::string& path, int subsong, const EngineOptions& opts, std::string& err) {
+    uade_state* st = UadeHost::get().take(err);
+    if (!st) return nullptr;
+    if (!uade_start(st, path, subsong, err)) {
+        UadeHost::get().give(st);
+        return nullptr;
+    }
+    return std::unique_ptr<Song>(new UadeSong(st, path, opts));
+}
+
+bool probe_uade(const std::string& path, Probe& p, std::string& err) {
+    uade_state* st = UadeHost::get().take(err);
+    if (!st) return false;
+    if (!uade_start(st, path, -1, err)) {
+        UadeHost::get().give(st);
+        return false;
+    }
+    const struct uade_song_info* info = uade_get_song_info(st);
+    int count = std::max(1, info->subsongs.max - info->subsongs.min + 1);
+    for (int i = 0; i < count; ++i) p.subsongs.push_back({i, "", 0});
+    p.default_subsong = std::max(0, std::min(count - 1, info->subsongs.def - info->subsongs.min));
+    p.format = label_for(path);
+    p.title = latin1(info->modulename);
+    p.channels = 4;
+    if (uade_stop(st) == 0) UadeHost::get().give(st);
+    else uade_cleanup_state(st);
+    return true;
+}
+
 // ---- MP3 (dr_mp3) ------------------------------------------------------
 
 // Title and artist from ID3v2 (2.3 and 2.4: TIT2, TPE1) or ID3v1.
@@ -1214,7 +1477,13 @@ bool probe_mp3(const std::string& path, Probe& p, std::string& err) {
 
 }  // namespace
 
-void engines_init(const EngineOptions& opts) { g_opts = opts; }
+void engines_init(const EngineOptions& opts) {
+    g_opts = opts;
+    signal(SIGPIPE, SIG_IGN);  // UADE's helper going away must not take the player with it
+}
+
+void uade_prepare() { UadeHost::get().prepare(); }
+void uade_release() { UadeHost::get().release(); }
 const EngineOptions& engine_options() { return g_opts; }
 
 std::string basename_of(const std::string& path) {
@@ -1246,12 +1515,17 @@ Family family_of(const std::string& path) {
     }
     std::string pre = amiga_prefix(path);
     if (!pre.empty() && openmpt_extensions().count(pre)) return Family::Openmpt;
+    if (g_opts.uade_dir.empty()) return Family::None;
+    if (uade_extensions().count(ext)) return Family::Uade;
+    if (!pre.empty() && uade_extensions().count(pre)) return Family::Uade;
     return Family::None;
 }
 
 std::string label_for(const std::string& path) {
     std::string ext = extension_of(path);
-    if (family_of(path) == Family::Openmpt && !openmpt_extensions().count(ext)) return upper(amiga_prefix(path));
+    Family f = family_of(path);
+    if (f == Family::Openmpt && !openmpt_extensions().count(ext)) return upper(amiga_prefix(path));
+    if (f == Family::Uade && !uade_extensions().count(ext)) return upper(amiga_prefix(path));
     return upper(ext);
 }
 
@@ -1271,6 +1545,7 @@ std::unique_ptr<Song> open_song(const std::string& path, int subsong, std::strin
         }
         case Family::Ym: return open_ym(path, opts, err);
         case Family::Mp3: return open_mp3(path, opts, err);
+        case Family::Uade: return open_uade(path, subsong, opts, err);
         default:
             err = "unsupported format";
             return nullptr;
@@ -1286,6 +1561,7 @@ bool probe(const std::string& path, Probe& out, std::string& err, const M3u& m3u
         case Family::Hvl: return probe_hvl(path, out, err);
         case Family::Ym: return probe_ym(path, out, err);
         case Family::Mp3: return probe_mp3(path, out, err);
+        case Family::Uade: return probe_uade(path, out, err);
         default:
             err = "unsupported format";
             return false;
@@ -1345,6 +1621,7 @@ bool read_details(const std::string& path, int subsong, Details& d, std::string&
         d.duration = song->duration;
         d.loop_start = song->loop_start;
         d.loop_end = song->loop_end;
+        if (!song->format_name.empty()) d.format = song->format_name;
     }
     switch (d.family) {
         case Family::Openmpt: {

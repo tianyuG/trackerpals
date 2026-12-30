@@ -275,6 +275,7 @@ bool Player::play_from(const std::string& path, int subsong, const std::string& 
     int placed = place(items);
     int offset = static_cast<int>(std::find_if(items.begin(), items.end(), is_it) - items.begin());
     db_.set_queue_position(placed + offset);
+    prepare_next(placed + offset);
     return true;
 }
 
@@ -318,6 +319,7 @@ bool Player::play_queue_index(int index, int step) {
         int sub;
         if (!db_.is_hidden(q[index].id) && db_.resolve(q[index].id, path, sub) && start(path, sub)) {
             db_.set_queue_position(index);
+            prepare_next(index);
             return true;
         }
         index += step;
@@ -498,10 +500,23 @@ bool Player::previous_song() {
         int sub;
         if (db_.resolve(q[i].id, file, sub) && start(file, sub)) {
             db_.set_queue_position(i);
+            prepare_next(i);
             return true;
         }
     }
     return false;
+}
+
+void Player::prepare_next(int pos) {
+    if (!current_ || family_of(current_->path) == Family::Uade) return;  // its helper carries on to the next one
+    auto q = db_.queue();
+    for (int i = pos + 1; i < static_cast<int>(q.size()); ++i) {
+        if (db_.is_hidden(q[i].id)) continue;
+        if (family_of(queue_path(q[i])) == Family::Uade) uade_prepare();
+        else uade_release();
+        return;
+    }
+    uade_release();
 }
 
 void Player::seek(double seconds) {

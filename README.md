@@ -7,8 +7,8 @@ as an app on the stock firmware, so nothing needs flashing.
 |---|---|
 | ![The file manager on a Brick Pro, while the library is indexed](handheld/docs/screenshots/device-file-manager.png) | ![Now Playing on a Brick Pro: a 13-channel S3M module](handheld/docs/screenshots/device-now-playing.png) |
 
-- **Plays files as they are:** modules, C64 SID, console and computer chip
-  music, and MP3, also from inside zip files.
+- **Plays files as they are:** modules, Amiga custom formats, C64 SID, console
+  and computer chip music, and MP3, also from inside zip files.
 - **Now Playing** with scrolling patterns, a level meter per channel, an
   oscilloscope and a mark on the part that loops.
 - **Visualizer** with full-screen effects that you can add to.
@@ -28,6 +28,7 @@ as an app on the stock firmware, so nothing needs flashing.
 | HivelyTracker replayer | AHX, HVL |
 | ST-Sound | YM (YM2 to YM6) |
 | dr_mp3 | MP3 (hidden until the L2 filter allows it) |
+| UADE 3.05 | Amiga formats with their own replay routines: SoundMon (BP), Fred, Future Composer (FC3, FC4), Jochen Hippel (HIP, SOG, SOC, HPC), Art of Noise (AON), SidMon (SID1, SID2), Delta Music, Musicline, TFMX, custom players (CUS) and more, by extension or Amiga-style prefix |
 
 ## Install
 

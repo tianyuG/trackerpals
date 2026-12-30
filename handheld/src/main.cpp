@@ -5,6 +5,7 @@
 // Environment, mostly for the desktop build:
 //   TP_DATA        where the database goes (default: ./data)
 //   TP_FONTS       folder with the Iosevka fonts (default: ./fonts)
+//   TP_UADE        UADE's folder (default: uade next to the program)
 //   TP_SHADERS     folder with the visualizer effects (default: ./shaders)
 //   TP_LOOPS       how often --info and --peak count a loop (default: 2)
 //   TP_SCREENSHOT  save the screen to this BMP after TP_KEYS, then quit
@@ -17,6 +18,8 @@
 #include <cstdlib>
 #include <string>
 #include <vector>
+
+#include <unistd.h>
 
 #include "engines.h"
 #include "ui.h"
@@ -46,6 +49,16 @@ int main(int argc, char** argv) {
     tp::EngineOptions opts;
     opts.rom_dir = "roms";
     opts.songlengths = "Songlengths.md5";
+    // UADE's players and helper sit in a folder next to the program.
+    if (const char* u = getenv("TP_UADE")) {
+        opts.uade_dir = u;
+    } else {
+        char exe[4096];
+        ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+        std::string dir = n > 0 ? std::string(exe, static_cast<size_t>(n)) : "";
+        dir = dir.substr(0, dir.find_last_of('/') + 1) + "uade";
+        if (access((dir + "/uadecore").c_str(), X_OK) == 0) opts.uade_dir = dir;
+    }
     if (const char* n = getenv("TP_LOOPS")) opts.loop_passes = std::max(1, std::min(3, atoi(n)));  // for --info and --peak
     tp::engines_init(opts);
 

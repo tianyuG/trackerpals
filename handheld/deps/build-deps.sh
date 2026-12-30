@@ -19,6 +19,9 @@ HIVELY_COMMIT=f393ca7c6416f00bcb574b334a7e8b57dcb19eb2
 STSOUND_COMMIT=a27c29339bed5076cd3342cae8270d2e813b914c
 MINIZ_COMMIT=293d4db1b7d0ffee9756d035b9ac6f7431ef8492  # 3.0.2
 DRLIBS_COMMIT=dfbebc36e7a17a0f9511798c1bd77d96f0e74413  # dr_mp3 0.7.5
+UADE_COMMIT=52ca594189313870b7ac514b994b106c3a512289  # 3.05 and later fixes
+BENCODE_COMMIT=5fa73d33780cc5a70b8958b955a01d8d12aa7660
+ZAKALWE_COMMIT=f40771d472d1a3846969678d893846a48c16b025
 
 SDL2_VER=2.26.1  # what the Brick Pro's stock firmware ships
 SDL2_SHA=02537cc7ebd74071631038b237ec4bfbb3f4830ba019e569434da33f42373e04
@@ -49,6 +52,9 @@ fetch_commit() {  # repo url, folder, commit
 # miniz (MIT): reading zip files.
 # HivelyTracker's replayer (BSD 3-clause): AHX and HVL.
 # ST-Sound (MIT/BSD): Atari ST YM files.
+# UADE (GPL 2 or later, players under their own terms): Amiga formats that
+#   have their own replay routines, played by emulating an Amiga. It runs as a
+#   helper program, uadecore, that the player starts; libuade talks to it.
 build_extras() {  # C compiler, C++ compiler, ar, flags
   if [ ! -f "$PREFIX/include/dr_libs/dr_mp3.h" ]; then
     fetch_commit https://github.com/mackron/dr_libs dr_libs "$DRLIBS_COMMIT"
@@ -95,6 +101,48 @@ build_extras() {  # C compiler, C++ compiler, ar, flags
     mkdir -p "$PREFIX/include/stsound"
     cp StSound/StSoundLibrary/*.h "$PREFIX/include/stsound/"
   fi
+  if [ ! -f "$PREFIX/lib/libuade.a" ]; then
+    build_uade "$1" "$3" "$4"
+  fi
+}
+
+build_uade() {  # C compiler, ar, flags
+  fetch_commit https://gitlab.com/uade-music-player/uade.git uade "$UADE_COMMIT"
+  fetch_commit https://gitlab.com/heikkiorsila/bencodetools.git bencodetools "$BENCODE_COMMIT"
+  fetch_commit https://gitlab.com/hors/libzakalwe.git libzakalwe "$ZAKALWE_COMMIT"
+  S=$(pwd)/uade-stage
+  rm -rf "$S" uade-build
+  mkdir -p "$S/lib" "$S/include/zakalwe" "$S/include/bencodetools" libzakalwe/tp-build
+  # libzakalwe's own Makefile tests the host; set what the target lacks by hand
+  # (the TrimUI build links against glibc 2.17: no reallocarray, no strlcpy).
+  cp libzakalwe/include/zakalwe/*.h "$S/include/zakalwe/"
+  printf '#ifndef _Z_CONFIG_H_\n#define _Z_CONFIG_H_\n#define _Z_NEED_REALLOCARRAY 1\n#define _Z_NEED_STRL 1\n#define _Z_SYSCALL_SELECT 1\n#define _Z_HAS_MKDTEMP 1\n#endif\n' \
+    > "$S/include/zakalwe/config.h"
+  echo '#include <zakalwe/ztree.h>' > "$S/include/zakalwe/tree.h"
+  for f in array base bitfield endianess file input math mem norm_inv_table_65536 random string str_array time unix-support; do
+    $1 $3 -D_GNU_SOURCE -I"$S/include" -c "libzakalwe/$f.c" -o "libzakalwe/tp-build/$f.o"
+  done
+  $2 rcs "$S/lib/libzakalwe.a" libzakalwe/tp-build/*.o
+  $1 $3 -Ibencodetools/include -c bencodetools/bencode.c -o bencodetools/tp-bencode.o
+  $2 rcs "$S/lib/libbencodetools.a" bencodetools/tp-bencode.o
+  cp bencodetools/include/bencodetools/*.h "$S/include/bencodetools/"
+  # Its configure asks the compiler for --version, which the zig wrappers don't answer.
+  printf '#!/bin/sh\n[ "$1" = --version ] && echo cc && exit 0\nexec %s "$@"\n' "$(command -v "$1")" > "$S/cc"
+  chmod +x "$S/cc"
+  cp -r uade uade-build
+  # With the prefixes given, configure doesn't look for the (shared) libraries.
+  (cd uade-build && ./configure --prefix="$PREFIX" --bencode-tools-prefix="$S" --libzakalwe-prefix="$S" \
+      --target-cc="$S/cc" --target-ar="$(command -v "$2")" --no-debug --without-uade123 \
+      --without-uadesimple --without-uadefs --without-write-audio >/dev/null \
+    && make -j"$JOBS" >/dev/null)
+  cp uade-build/src/frontends/libuade/libuade.a "$S/lib/libzakalwe.a" "$S/lib/libbencodetools.a" "$PREFIX/lib/"
+  mkdir -p "$PREFIX/include/uade" "$PREFIX/share/uade"
+  cp -r "$S/include/zakalwe" "$S/include/bencodetools" "$PREFIX/include/"
+  cp uade-build/src/frontends/include/uade/uade.h uade-build/src/frontends/include/uade/options.h \
+     uade-build/src/frontends/include/uade/uadeconfstructure.h "$PREFIX/include/uade/"
+  # What the app folder needs at run time.
+  cp -r uade-build/src/uadecore uade-build/players uade-build/amigasrc/score/score uade-build/uaerc \
+     uade-build/eagleplayer.conf uade-build/uade.conf "$PREFIX/share/uade/"
 }
 
 if [ "${TP_HOST_EXTRAS:-0}" = 1 ]; then

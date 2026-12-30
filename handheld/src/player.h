@@ -119,6 +119,8 @@ private:
     bool next_shuffle();
     long new_group();
     std::string queue_path(const QueueItem& item);
+    // Starts UADE's helper ahead of a UADE tune that comes next, or stops the spare.
+    void prepare_next(int pos);
     long subsong_id_for(const std::string& path, int subsong);
 
     Database& db_;

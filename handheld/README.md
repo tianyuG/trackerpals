@@ -9,8 +9,8 @@ A native C++ player for tracker and chip music, drawn at the Brick Pro's full
 
 Both were taken on the device, with the player's own [screenshot buttons](#screenshots).
 
-- **Plays files as they are:** modules, C64 SID, console and computer chip
-  music, and MP3, also from inside zip files.
+- **Plays files as they are:** modules, Amiga custom formats, C64 SID, console
+  and computer chip music, and MP3, also from inside zip files.
 - **Now Playing** with scrolling patterns, a level meter per channel, an
   oscilloscope and a mark on the part that loops.
 - **Visualizer** with full-screen effects that you can add to.
@@ -30,6 +30,7 @@ Both were taken on the device, with the player's own [screenshot buttons](#scree
 | HivelyTracker replayer | AHX, HVL |
 | ST-Sound | YM (YM2 to YM6) |
 | dr_mp3 | MP3 (hidden until the L2 filter allows it) |
+| UADE 3.05 | Amiga formats with their own replay routines: SoundMon (BP), Fred, Future Composer (FC3, FC4), Jochen Hippel (HIP, SOG, SOC, HPC), Art of Noise (AON), SidMon (SID1, SID2), Delta Music, Musicline, TFMX, custom players (CUS) and more, by extension or Amiga-style prefix |
 
 Zip files open like folders: the file manager lists what's inside, and the
 database keeps each file in a zip as its own entry (for example
@@ -41,8 +42,17 @@ same folder or zip as the music file: TrackerPals then lists only those tracks,
 with their names, lengths and loops. An HES or KSS file without one always
 shows 256 tracks, because the file can't say which numbers hold music.
 
-VTX and AdLib formats (through AdPlug) are planned. Amiga custom formats
-that need UADE and MSX-native formats are not.
+UADE plays an Amiga tune by emulating the Amiga and running the format's
+original replay routine, in a helper program (`uade/uadecore` in the app
+folder). These tunes show the waveform and a level per side, without patterns.
+Most of these formats can't say how long they last, so a tune plays for the
+time limit in Settings and fades out, unless it ends or falls silent first.
+Seeking forward plays the tune ahead without sound, so a long jump takes a
+moment; going back starts it again. While UADE tunes play, the helper carries
+on from one to the next, and it starts while the tune before a UADE tune plays,
+so there is no wait.
+
+VTX and AdLib formats (through AdPlug) are planned. MSX-native formats are not.
 
 ## Install
 
@@ -191,6 +201,7 @@ switch between them, and B or X goes back:
 | NSF, GBS, HES, KSS, SAP, AY | Comment and ripper, when present | From an `.m3u` track list, when it has them |
 | SID | Comment, when present | No, the format has no place for it |
 | MP3 | ID3 comment | No |
+| UADE formats | None | No |
 
 **Looped section plays** (in Settings) is how often a tune's marked loop plays
 in all: 1, 2 (the default) or 3 times. It wins over the time limit for tunes
@@ -297,7 +308,7 @@ driver. GitHub Actions runs the same steps in `.github/workflows/handheld.yml`.
 To try the UI on a desktop, install `libsdl2-dev`, `libsdl2-ttf-dev`,
 `libsqlite3-dev`, `libopenmpt-dev`, `libgme-dev` and `libsidplayfp-dev`, then
 run `make -C handheld desktop` (it also builds the HivelyTracker and ST-Sound
-replayers for the host). Run it from `handheld/` with
+replayers and UADE for the host). Run it from `handheld/` with
 `TP_FONTS=app/TrackerPals/fonts TP_SHADERS=app/TrackerPals/shaders build/trackerpals-desktop ~/Music`. The keyboard
 stands in for the buttons: Space is A, Left Ctrl is B, Left Shift is X, Left
 Alt is Y, E and T are L1 and R1, Tab and Backspace are L2 and R2, Right Ctrl is
@@ -306,6 +317,14 @@ Select, Return is Start and Esc is Menu. F1 and F2 are FN1 and FN2, and 8, 2 and
 
 The checks in `tests/` press buttons in this build: run them with
 `python3 handheld/tests/test_search.py` and so on.
+
+### UADE
+
+[UADE](https://zakalwe.fi/uade/) by Heikki Orsila and others is under the GNU
+GPL (version 2 or later). Its players in `uade/players` are the original Amiga
+replay routines, each under its own author's terms. The build fetches it from
+[its GitLab](https://gitlab.com/uade-music-player/uade) together with
+bencodetools and libzakalwe.
 
 ### Fonts
 

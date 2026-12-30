@@ -100,6 +100,9 @@ oscilloscope, one lane per channel, and the progress bar.
 Modules scroll their patterns, with the playing row highlighted. SID tunes show
 the note each voice plays. The coloured bar behind each lane is how loud that
 channel is. If a tune has more channels than fit, hold **Y** for the next ones.
+Amiga custom formats such as SoundMon or Fred show a level for each side
+instead, and most of them play for the time limit in [Settings](#settings) and
+fade out, because the files don't say how long they are.
 
 - **A** or **Start** pauses and resumes.
 - **Up** and **Down** change the stars, and wrap around: **Down** on an unrated tune
