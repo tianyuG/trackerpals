@@ -180,10 +180,10 @@ The screen stays on while the visualizer is open. See
 | Right / Left | Expand or collapse a folder, playlist or file's subsongs |
 | X | Tick the row (for a folded row, all its tunes) |
 | Hold Y with Up / Down | Once something is ticked: tick every row on the way, as shift and an arrow key do on a computer |
-| L2 / R2 | Turn the ticked tunes (or the highlighted row) off or on. A tune that is off stays in the list, grey and struck through, but is not played |
+| L2 / R2 | Turn the ticked tunes (or the highlighted row) off or on. A tune that is off stays in the list, grey, with the name in italics, but is not played |
 | A, with tunes ticked | Turn each ticked tune the other way |
 | Y | Remove the ticked tunes, or the highlighted row |
-| Hold Y | Clear the queue at once (in a playlist, it asks first) |
+| Hold Y | Clear the queue, or empty the playlist. It asks first |
 | Press the right stick | Inside an open folder or file: change its order: Custom (the order it came in), A-Z, Z-A, [A-Z], [Z-A] |
 | Right stick up / down | Move |
 | B | Clear the ticks, or go back |

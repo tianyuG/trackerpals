@@ -80,7 +80,7 @@ def main() -> None:
     assert play(at_third + ",FN1,RIGHT,UP,Y,DOWN,A", p.music) == order[4]
     assert [r[0] for r in queue()] == [ids[n] for n in order if n != order[1]]
 
-    assert play(at_third + ",FN1,HOLDY", p.music) == "" and not queue()
+    assert play(at_third + ",FN1,HOLDY,A", p.music) == "" and not queue()
     print("ok")
 
 

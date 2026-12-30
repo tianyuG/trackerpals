@@ -176,13 +176,13 @@ and **Left** collapses it. Expanding the one that is playing goes straight to th
 you hear.
 
 **A** plays from the highlighted row, **Y** removes it, and holding **Y** clears
-the whole queue; it doesn't ask first, and the current tune plays on.
+the whole queue after asking; the current tune plays on.
 
 **X** ticks rows, as in the file manager. Once something is ticked, hold **Y**
 and press Up or Down to tick every row on the way. Then:
 
-- **L2** turns the ticked tunes off: they stay in the queue, grey and struck
-  through, but are skipped. **R2** turns them on again, and **A** turns each one
+- **L2** turns the ticked tunes off: they stay in the queue, grey and in
+  italics, but are skipped. **R2** turns them on again, and **A** turns each one
   the other way.
 - **Y** removes them, and **B** clears the ticks.
 

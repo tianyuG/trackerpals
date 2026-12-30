@@ -1134,7 +1134,7 @@ public:
         return it->second;
     }
 
-    // `played`: the queue is past it. `off`: turned off, so it is struck through as well.
+    // `played`: the queue is past it. `off`: turned off, so its name is in italics as well.
     void draw_tune(Gfx& g, long id, int y, bool sel, bool playing, int indent, double t, bool played = false, bool off = false) {
         const Described& dd = described(id);
         bool missing = dd.path.empty();
@@ -1156,8 +1156,7 @@ public:
         }
         if (dd.hidden) x += app.draw_hidden(g, x, y + 8);
         Color c = missing ? theme::STAR_OFF : dd.hidden || played ? theme::HIDDEN_NAME : (playing ? theme::ACCENT : sel ? theme::TEXT : Color{200, 205, 216});
-        g.text_fit(x, y + 8, right - x, dd.title, 18, c, sel ? t - t0(t) : -1);
-        if (off) g.fill(x - 2, y + kRowH / 2, std::min(g.text_width(dd.title, 18), right - x) + 4, 2, theme::HIDDEN_NAME);
+        g.text_fit(x, y + 8, right - x, dd.title, 18, c, sel ? t - t0(t) : -1, off ? 2 : 0);
     }
 
     void draw_tunes(Gfx& g, const std::vector<long>& ids, double t) {
@@ -1611,11 +1610,13 @@ protected:
     }
 
     void clear_all() override {
-        app.player().clear_queue();
-        items_.clear();
-        ticked_.clear();
-        build();
-        app.toast("Queue cleared");
+        app.confirm("Clear the queue? The tune playing plays on.", [this] {
+            app.player().clear_queue();
+            items_.clear();
+            ticked_.clear();
+            build();
+            app.toast("Queue cleared");
+        });
     }
 
 private:
