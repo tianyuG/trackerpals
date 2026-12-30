@@ -181,10 +181,10 @@ say when no loop was set. A change applies from the next tune.
 
 **Settings** (Y in the browser): the SID engine (reSID fast by default; see
 [SID quality](#sid-quality)), tracker interpolation (8-tap sinc
-by default), screen-off delay, how long tunes without an end play, and whether L1 + L2 takes a screenshot.
+by default), screen-off delay, how long tunes without an end play, and whether Select + Start takes a screenshot.
 
-**Screenshots:** press L1 and L2 together on any screen. The picture goes to
-`data/screenshots/` as a PNG. While this is on (the default), L1 and L2 do
+**Screenshots:** press Select and Start together on any screen. The picture goes to
+`data/screenshots/` as a PNG. While this is on (the default), Select and Start do
 their own job when you let go of them instead of when you press them.
 
 ## Visualizer effects

@@ -5,7 +5,9 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -344,11 +346,7 @@ void App::draw_header(Gfx& g, const std::string& title, const std::string& right
     if (!right.empty()) {
         std::string r = g.ellipsize(right, 15, 220);
         rw = g.text(g.w() - 26 - sw, 9, r, 15, theme::ACCENT, Align::Right);
-        if (select_icon) {  // the upright bar printed on the button
-            const int w = 4, x = g.w() - 26 - sw - rw - w - 8;
-            g.fill(x, 11, w, 12, theme::ACCENT);
-            rw += w + 8;
-        }
+        if (select_icon) rw += 6 + g.text(g.w() - 32 - sw - rw, 9, kSelectSign, 15, theme::ACCENT, Align::Right);
     }
     int room = g.w() - 40 - sw - rw - (rw ? 6 : 0);
     std::string shown = title;
@@ -446,21 +444,21 @@ void App::draw_chip(Gfx& g, int x, int y, int w, int h, const std::string& label
 
 // ---- main loop ---------------------------------------------------------
 
-// L1 or L2 pressed: true when it has to wait for the release.
-bool App::shoulder_down(Btn b) {
-    bool& down = b == Btn::L1 ? l1_down_ : l2_down_;
-    bool other = b == Btn::L1 ? l2_down_ : l1_down_;
+// Select or Start pressed: true when it has to wait for the release.
+bool App::pair_down(Btn b) {
+    bool& down = b == Btn::Select ? select_down_ : start_down_;
+    bool other = b == Btn::Select ? start_down_ : select_down_;
     if (down) return true;  // a keyboard repeating the key
     if (!screen_on_ || !setting_int("screenshots", 1)) return false;
     down = true;
-    shoulder_ = other ? Btn::None : b;
+    waiting_ = other ? Btn::None : b;
     if (other) handle(Btn::Screenshot);
     return true;
 }
 
 void App::button_down(Btn b) {
     held_ = Btn::None;
-    if ((b == Btn::L1 || b == Btn::L2) && shoulder_down(b)) return;
+    if ((b == Btn::Select || b == Btn::Start) && pair_down(b)) return;
     if (screen_on_ && !stack_.back()->wants_sticks()) {
         switch (b) {
             case Btn::LUp: b = Btn::Up; break;
@@ -481,10 +479,10 @@ void App::button_down(Btn b) {
 }
 
 void App::button_up(Btn b) {
-    if (b == Btn::L1 || b == Btn::L2) {
-        (b == Btn::L1 ? l1_down_ : l2_down_) = false;
-        if (shoulder_ == b) {
-            shoulder_ = Btn::None;
+    if (b == Btn::Select || b == Btn::Start) {
+        (b == Btn::Select ? select_down_ : start_down_) = false;
+        if (waiting_ == b) {
+            waiting_ = Btn::None;
             handle(b);
         }
         return;
@@ -566,9 +564,11 @@ void App::take_screenshot() {
             ok = fclose(f) == 0 && ok;
             if (!ok) unlink(path.c_str());
         }
+        fprintf(stderr, "screenshot: %s %s\n", path.c_str(), ok ? "saved" : strerror(errno));
         mz_free(png);
         SDL_FreeSurface(rgb);
     }
+    if (!rgb) fprintf(stderr, "screenshot: no picture: %s\n", SDL_GetError());
     toast(ok ? "Screenshot saved" : "Screenshot could not be saved", 1.5);
 }
 

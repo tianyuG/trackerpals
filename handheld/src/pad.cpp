@@ -105,7 +105,7 @@ void Pad::event(const input_event& e, double now, const std::function<void(Btn)>
             case ABS_RY: direction(Btn::RUp, Btn::RDown, stick_dir(e.value, right_y_), right_y_, now, press); break;
             // The triggers report 255 when pressed and 0 when released.
             case ABS_Z:
-                if ((e.value > 127) != l2_) (l2_ ? release : press)(Btn::L2);
+                if (e.value > 127 && !l2_) press(Btn::L2);
                 l2_ = e.value > 127;
                 break;
             case ABS_RZ:
@@ -129,8 +129,8 @@ void Pad::poll(double now, const std::function<void(Btn)>& press, const std::fun
     while ((n = read(fd_, &e, sizeof e)) == static_cast<ssize_t>(sizeof e)) event(e, now, press, release);
     if (n < 0 && errno != EAGAIN && errno != EINTR) {  // the input daemon restarted
         close_device();
-        release(Btn::L1);  // or they would seem held from now on
-        release(Btn::L2);
+        release(Btn::Select);  // or they would seem held from now on
+        release(Btn::Start);
         return;
     }
     if (held_ != Btn::None && now >= repeat_at_) {
