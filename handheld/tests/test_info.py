@@ -23,6 +23,7 @@ BIN = os.environ.get("TP_BIN", str(HERE.parent / "build" / "trackerpals-desktop"
 
 
 def info(path, *args):
+    """What `trackerpals --info` prints: facts, and notes by heading."""
     out = subprocess.run([BIN, "--info", str(path), *args], capture_output=True, timeout=60)
     assert out.returncode == 0, out.stderr.decode()
     facts, notes, heading = {}, {}, None
@@ -144,6 +145,43 @@ def test_ym_loop_and_comment(tmp):
     assert notes == {"Comment": ["Ripped at 3 am"]}, notes
     f, _ = info(make_ym(tmp / "b.ym", 1000, 0, b""))
     close(f["loop_start"], 0, 0.03)
+
+
+TRACK_LIST = """# @TITLE\tDemo Game\r
+# @ARTIST\tDemo Soft\r
+# @DATE\t\t1991\r
+# @COMPOSER\tSome One\r
+\r
+tune.nsf::NSF,$02,Third, with a comma,54,45,5\r
+tune.nsf::NSF,1,First,0:09,,0\r
+tune.nsf::NSF,$01,Second,37,-,5,3\r
+tune.nsf::NSF,$77,Not in the file,5\r
+"""
+
+
+def test_track_list(tmp):
+    nsf = fixtures.make_nsf(tmp / "tune.nsf", songs=4, title="Raw")
+    assert info(nsf)[0]["subsongs"] == "4"
+    (tmp / "tune.m3u").write_text(TRACK_LIST, newline="")
+    f, notes = info(nsf, "0")
+    assert (f["subsongs"], f["title"], f["artist"]) == ("3", "Demo Game: Third, with a comma", "Some One"), f
+    assert f["copyright"] == "1991 Demo Soft", f
+    close(f["loop_start"], 9)
+    close(f["duration"], 54 + 45 + 5)
+    f, _ = info(nsf, "1")
+    close(f["duration"], 9)
+    f, _ = info(nsf, "2")
+    close(f["loop_start"], 0)
+    close(f["duration"], 37 * 3 + 5)
+
+
+def test_track_list_in_parts(tmp):
+    nsf = fixtures.make_nsf(tmp / "tune.nsf", songs=4, title="Raw")
+    (tmp / "02 Second.m3u").write_text("tune.nsf::NSF,2,Second,20")
+    (tmp / "01 First.m3u").write_text("tune.nsf::NSF,1,First,10")
+    (tmp / "other.m3u").write_text("other.nsf::NSF,1,Other,10\nplain/song.nsf\n")
+    f, _ = info(nsf, "0")
+    assert f["subsongs"] == "2" and f["title"].endswith("First"), f
 
 
 def test_sid_has_no_loop(tmp):

@@ -59,7 +59,12 @@ public:
     // starting playback
     bool play_now(const std::string& path, int subsong = -1);
     bool play_queue_index(int index);
-    void enqueue(const std::vector<long>& ids, bool next_up);
+    void enqueue(const std::vector<QueueItem>& items, bool next_up);
+    // Puts tunes right after the current queue entry and plays from the first.
+    bool play_items(const std::vector<QueueItem>& items);
+    // Every tune under a folder or zip, as one queue group. Files that aren't
+    // indexed yet are indexed, but only for a few seconds; `left_out` counts the rest.
+    std::vector<QueueItem> folder_items(const std::string& folder, int* left_out = nullptr);
     std::vector<long> ids_for(const std::vector<std::pair<std::string, int>>& items);  // subsong -1 = all
     void clear_queue();
     bool start_shuffle(const std::string& folder);
@@ -92,6 +97,7 @@ private:
     std::unique_ptr<AudioOut> out_;
     int rate_, block_;
     double latency_;
+    long last_group_ = 0;
 
     std::mutex mu_;
     std::unique_ptr<NowPlaying> current_;

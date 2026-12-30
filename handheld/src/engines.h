@@ -11,6 +11,8 @@
 #include <string>
 #include <vector>
 
+#include "m3u.h"
+
 namespace tp {
 
 enum class Family { None, Openmpt, Gme, Sid, Hvl, Ym, Mp3 };
@@ -28,6 +30,7 @@ struct SubsongInfo {
     int index = 0;
     std::string title;
     double duration = 0;  // seconds; 0 when the format can't tell
+    int number = -1;  // the track number inside the file, when a track list renumbers them
 };
 
 struct Probe {
@@ -81,9 +84,9 @@ inline bool is_playable(const std::string& path) { return family_of(path) != Fam
 std::string label_for(const std::string& path);
 
 // subsong < 0 picks the file's default subsong.
-std::unique_ptr<Song> open_song(const std::string& path, int subsong, std::string& err);
-std::unique_ptr<Song> open_song(const std::string& path, int subsong, const EngineOptions& opts, std::string& err);
-bool probe(const std::string& path, Probe& out, std::string& err);
+// `m3u` is the track list that came with a console rip, from find_m3u().
+std::unique_ptr<Song> open_song(const std::string& path, int subsong, std::string& err, const M3u& m3u = M3u());
+bool probe(const std::string& path, Probe& out, std::string& err, const M3u& m3u = M3u());
 
 // What the Info screen shows about a file, beyond what the database holds.
 struct NoteSection {
@@ -99,11 +102,7 @@ struct Details {
     Family family = Family::None;
     std::vector<NoteSection> notes;
 };
-bool read_details(const std::string& path, int subsong, Details& out, std::string& err);
-
-// The quality settings the benchmark compares, per family.
-const std::vector<std::string>& variants_of(Family f);
-EngineOptions options_for_variant(Family f, int variant);
+bool read_details(const std::string& path, int subsong, Details& out, std::string& err, const M3u& m3u = M3u());
 
 std::string note_name(double freq_hz);
 

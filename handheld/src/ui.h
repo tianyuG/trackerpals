@@ -77,6 +77,10 @@ public:
 
     // play a list of subsong ids right after the current queue entry, from `start`
     void play_ids(const std::vector<long>& ids, size_t start = 0);
+    // the same for everything in a folder or zip
+    void play_folder(const std::string& folder);
+    // "12 tunes", with a note when some files had to be left out
+    static std::string tunes_text(size_t tunes, int left_out);
 
     const std::vector<std::string>& roots() const { return cfg_.roots; }
     const std::string& data_dir() const { return cfg_.data_dir; }

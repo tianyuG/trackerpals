@@ -122,6 +122,12 @@ void migrate(sqlite3* db) {
     add_column(db, "locations", "missing", "INTEGER NOT NULL DEFAULT 0");
     // Stays NULL for tracks indexed before this column existed.
     add_column(db, "tracks", "added_at", "REAL");
+    // The .m3u track list a file was indexed with, and the track number inside
+    // the file when that list renumbers them (NULL = the same as subsong).
+    add_column(db, "locations", "track_list", "TEXT");
+    add_column(db, "subsongs", "number", "INTEGER");
+    add_column(db, "queue", "grp", "INTEGER NOT NULL DEFAULT 0");
+    add_column(db, "queue", "folder", "TEXT");
 }
 
 }  // namespace
@@ -187,12 +193,13 @@ void Database::exec(const char* sql) {
 
 bool Database::location(const std::string& path, Location& out) {
     std::lock_guard<std::recursive_mutex> lock(mu_);
-    Stmt s(db_, "SELECT track_id, size, mtime FROM locations WHERE path = ?");
+    Stmt s(db_, "SELECT track_id, size, mtime, track_list FROM locations WHERE path = ?");
     s.bind(1, path);
     if (!s.step()) return false;
     out.track_id = s.i64(0);
     out.size = s.i64(1);
     out.mtime = s.dbl(2);
+    out.track_list = s.text(3);
     return true;
 }
 
@@ -203,7 +210,7 @@ void Database::touch_location(const std::string& path) {
 }
 
 long Database::upsert_file(const std::string& path, const std::string& root, long size, double mtime,
-                           const std::string& content_hash, const Probe& probe) {
+                           const std::string& content_hash, const Probe& probe, const std::string& track_list) {
     std::lock_guard<std::recursive_mutex> lock(mu_);
     exec("BEGIN");
     long track_id = 0;
@@ -225,21 +232,7 @@ long Database::upsert_file(const std::string& path, const std::string& root, lon
         track_id = static_cast<long>(sqlite3_last_insert_rowid(db_));
         restore = true;
     }
-    {
-        Stmt s(db_, "INSERT INTO subsongs(track_id, subsong, title, duration_ms) VALUES (?,?,?,?) "
-                    "ON CONFLICT(track_id, subsong) DO UPDATE SET title=excluded.title, duration_ms=excluded.duration_ms");
-        for (auto& sub : probe.subsongs) {
-            s.bind(1, track_id).bind(2, sub.index).bind(3, sub.title);
-            if (sub.duration > 0) s.bind(4, static_cast<long>(sub.duration * 1000));
-            else s.bind_null(4);
-            s.run();
-            s.reset();
-        }
-        if (probe.subsongs.empty()) {
-            Stmt i(db_, "INSERT OR IGNORE INTO subsongs(track_id, subsong) VALUES (?, 0)");
-            i.bind(1, track_id).run();
-        }
-    }
+    store_subsongs(track_id, probe);
     long root_id = 0;
     if (!root.empty()) {
         Stmt s(db_, "SELECT id FROM roots WHERE path = ?");
@@ -253,17 +246,65 @@ long Database::upsert_file(const std::string& path, const std::string& root, lon
         }
     }
     {
-        Stmt s(db_, "INSERT INTO locations(track_id, root_id, path, dir, size, mtime, last_seen) VALUES (?,?,?,?,?,?,?) "
+        Stmt s(db_, "INSERT INTO locations(track_id, root_id, path, dir, size, mtime, last_seen, track_list) VALUES (?,?,?,?,?,?,?,?) "
                     "ON CONFLICT(path) DO UPDATE SET track_id=excluded.track_id, root_id=excluded.root_id, "
-                    "size=excluded.size, mtime=excluded.mtime, last_seen=excluded.last_seen, missing=0");
+                    "size=excluded.size, mtime=excluded.mtime, last_seen=excluded.last_seen, track_list=excluded.track_list, missing=0");
         s.bind(1, track_id);
         if (root_id) s.bind(2, root_id);
         else s.bind_null(2);
-        s.bind(3, path).bind(4, dir_of(path)).bind(5, size).bind(6, mtime).bind(7, now_seconds()).run();
+        s.bind(3, path).bind(4, dir_of(path)).bind(5, size).bind(6, mtime).bind(7, now_seconds()).bind(8, track_list).run();
     }
     if (restore) restore_from_archive(content_hash, track_id);
     exec("COMMIT");
     return track_id;
+}
+
+// Writes the track's list of subsongs. When an .m3u appears, changes or goes
+// away, the same tune can get another place in the list; ratings and history
+// follow the track number inside the file. Rows that are no longer listed but
+// hold something of the user's stay, hidden, with a negative place.
+void Database::store_subsongs(long track_id, const Probe& probe) {
+    std::vector<SubsongInfo> list = probe.subsongs;
+    if (list.empty()) list.push_back(SubsongInfo());
+    std::map<int, std::vector<long>> old;  // number -> rows
+    bool same = true;
+    long lowest = 0;
+    {
+        Stmt s(db_, "SELECT id, subsong, COALESCE(number, subsong) FROM subsongs WHERE track_id = ? ORDER BY subsong < 0, subsong");
+        s.bind(1, track_id);
+        while (s.step()) {
+            long place = s.i64(1);
+            int number = static_cast<int>(s.i64(2));
+            old[number].push_back(s.i64(0));
+            lowest = std::min(lowest, place);
+            if (place < 0) continue;
+            if (place >= static_cast<long>(list.size())) same = false;
+            else if (number != (list[place].number < 0 ? list[place].index : list[place].number)) same = false;
+        }
+    }
+    if (!same) {
+        // Below every place in use, so no two rows collide on the way.
+        Stmt s(db_, "UPDATE subsongs SET number = COALESCE(number, subsong), subsong = ? - id WHERE track_id = ?");
+        s.bind(1, lowest - 1).bind(2, track_id).run();
+    }
+    Stmt move(db_, "UPDATE subsongs SET subsong = ?, number = ?, title = ?, duration_ms = ? WHERE id = ?");
+    Stmt add(db_, "INSERT INTO subsongs(subsong, number, title, duration_ms, track_id) VALUES (?,?,?,?,?)");
+    for (auto& sub : list) {
+        auto& rows = old[sub.number < 0 ? sub.index : sub.number];
+        Stmt& s = rows.empty() ? add : move;
+        s.bind(1, sub.index).bind(3, sub.title);
+        if (sub.number < 0) s.bind_null(2); else s.bind(2, sub.number);
+        if (sub.duration > 0) s.bind(4, static_cast<long>(sub.duration * 1000)); else s.bind_null(4);
+        s.bind(5, rows.empty() ? track_id : rows.front()).run();
+        s.reset();
+        if (!rows.empty()) rows.erase(rows.begin());
+    }
+    if (!same) {
+        Stmt s(db_, "DELETE FROM subsongs WHERE track_id = ? AND subsong < 0 AND rating IS NULL "
+                    "AND id NOT IN (SELECT subsong_id FROM plays) AND id NOT IN (SELECT subsong_id FROM playlist_items) "
+                    "AND id NOT IN (SELECT subsong_id FROM queue)");
+        s.bind(1, track_id).run();
+    }
 }
 
 void Database::remove_location(const std::string& path) {
@@ -318,7 +359,7 @@ std::vector<SubsongRow> Database::subsong_rows(const std::string& where, const s
 }
 
 std::vector<SubsongRow> Database::subsongs_for_path(const std::string& path) {
-    return subsong_rows("JOIN locations l ON l.track_id = s.track_id WHERE l.path = ?", {path});
+    return subsong_rows("JOIN locations l ON l.track_id = s.track_id WHERE l.path = ? AND s.subsong >= 0", {path});
 }
 
 bool Database::subsong(long subsong_id, SubsongRow& out) {
@@ -345,7 +386,7 @@ int Database::default_subsong(long track_id) {
 bool Database::resolve(long subsong_id, std::string& path, int& subsong) {
     std::lock_guard<std::recursive_mutex> lock(mu_);
     Stmt s(db_, "SELECT l.path, s.subsong FROM subsongs s JOIN locations l ON l.track_id = s.track_id "
-                "WHERE s.id = ? ORDER BY l.missing, l.last_seen DESC");
+                "WHERE s.id = ? AND s.subsong >= 0 ORDER BY l.missing, l.last_seen DESC");
     s.bind(1, subsong_id);
     while (s.step()) {
         std::string p = s.text(0);
@@ -384,7 +425,7 @@ bool Database::describe(long subsong_id, Described& out) {
     }
     if (title.empty()) title = out.file == "(missing)" ? out.file : stem_of(out.file);
     if (count > 1) {
-        title += " #" + std::to_string(out.subsong + 1);
+        if (out.subsong >= 0) title += " #" + std::to_string(out.subsong + 1);
         if (!sub_title.empty()) title += " " + sub_title;
     }
     out.title = title;
@@ -404,8 +445,9 @@ bool Database::file_facts(const std::string& path, FileFacts& out) {
 
 std::map<std::string, FileStats> Database::folder_stats(const std::string& folder) {
     std::lock_guard<std::recursive_mutex> lock(mu_);
-    Stmt s(db_, "SELECT l.path, MAX(p.played_at), MAX(s.rating), t.subsong_count FROM locations l "
-                "JOIN tracks t ON t.id = l.track_id JOIN subsongs s ON s.track_id = l.track_id "
+    Stmt s(db_, "SELECT l.path, MAX(p.played_at), MAX(s.rating), t.subsong_count, "
+                "t.subsong_count = 256 AND t.format IN ('HES', 'KSS') AND COALESCE(l.track_list, '') = '' FROM locations l "
+                "JOIN tracks t ON t.id = l.track_id JOIN subsongs s ON s.track_id = l.track_id AND s.subsong >= 0 "
                 "LEFT JOIN plays p ON p.subsong_id = s.id WHERE l.dir = ? GROUP BY l.path");
     s.bind(1, folder);
     std::map<std::string, FileStats> out;
@@ -414,6 +456,7 @@ std::map<std::string, FileStats> Database::folder_stats(const std::string& folde
         f.last_played = s.null(1) ? 0 : s.dbl(1);
         f.rating = s.null(2) ? 0 : static_cast<int>(s.i64(2));
         f.subsong_count = std::max(1, static_cast<int>(s.i64(3)));
+        f.guessed = s.i64(4) != 0;
         out[s.text(0)] = f;
     }
     return out;
@@ -513,30 +556,42 @@ int Database::archive_missing(int* kept) {
 // Copies subsongs (with ratings), plays and locations of track `from` in
 // schema `src` onto track `to` in schema `dst`.
 void Database::copy_track(long from, long to, const std::string& src, const std::string& dst) {
-    std::string sql = "SELECT id, subsong, title, duration_ms, rating FROM " + src + ".subsongs WHERE track_id = ?";
+    std::string sql = "SELECT id, subsong, title, duration_ms, rating, number FROM " + src + ".subsongs WHERE track_id = ? ORDER BY subsong < 0, subsong";
+    // Matched by the track number inside the file, as in store_subsongs().
+    std::string find = "SELECT id FROM " + dst + ".subsongs WHERE track_id = ? AND COALESCE(number, subsong) = ? ORDER BY subsong = ? DESC LIMIT 1";
+    std::string rate = "UPDATE " + dst + ".subsongs SET rating = COALESCE(?, rating) WHERE id = ?";
+    std::string add = "INSERT INTO " + dst + ".subsongs(track_id, subsong, title, duration_ms, rating, number) "
+                      "SELECT ?1, CASE WHEN EXISTS (SELECT 1 FROM " + dst + ".subsongs WHERE track_id = ?1 AND subsong = ?2) "
+                      "THEN (SELECT MIN(0, MIN(subsong)) - 1 FROM " + dst + ".subsongs WHERE track_id = ?1) ELSE ?2 END, ?3, ?4, ?5, ?6";
     Stmt subs(db_, sql.c_str());
     subs.bind(1, from);
     while (subs.step()) {
-        long sid = subs.i64(0);
-        std::string up = "INSERT INTO " + dst + ".subsongs(track_id, subsong, title, duration_ms, rating) VALUES (?,?,?,?,?) "
-                         "ON CONFLICT(track_id, subsong) DO UPDATE SET rating = COALESCE(excluded.rating, rating)";
-        Stmt u(db_, up.c_str());
-        u.bind(1, to).bind(2, subs.i64(1)).bind(3, subs.text(2));
-        if (subs.null(3)) u.bind_null(4); else u.bind(4, subs.i64(3));
-        if (subs.null(4)) u.bind_null(5); else u.bind(5, subs.i64(4));
-        u.run();
-        std::string q = "SELECT id FROM " + dst + ".subsongs WHERE track_id = ? AND subsong = ?";
-        Stmt f(db_, q.c_str());
-        f.bind(1, to).bind(2, subs.i64(1));
-        if (!f.step()) continue;
+        long sid = subs.i64(0), place = subs.i64(1);
+        long number = subs.null(5) ? place : subs.i64(5);
+        Stmt f(db_, find.c_str());
+        f.bind(1, to).bind(2, number).bind(3, place);
+        long to_id = f.step() ? f.i64(0) : 0;
+        if (to_id) {
+            Stmt u(db_, rate.c_str());
+            if (subs.null(4)) u.bind_null(1); else u.bind(1, subs.i64(4));
+            u.bind(2, to_id).run();
+        } else {
+            Stmt u(db_, add.c_str());
+            u.bind(1, to).bind(2, place).bind(3, subs.text(2));
+            if (subs.null(3)) u.bind_null(4); else u.bind(4, subs.i64(3));
+            if (subs.null(4)) u.bind_null(5); else u.bind(5, subs.i64(4));
+            u.bind(6, number).run();
+            Stmt last(db_, "SELECT last_insert_rowid()");
+            if (last.step()) to_id = last.i64(0);
+        }
         std::string pl = "INSERT INTO " + dst + ".plays(subsong_id, played_at) SELECT ?, played_at FROM " + src +
                          ".plays WHERE subsong_id = ? AND played_at NOT IN (SELECT played_at FROM " + dst +
                          ".plays WHERE subsong_id = ?) ORDER BY played_at";
         Stmt p(db_, pl.c_str());
-        p.bind(1, f.i64(0)).bind(2, sid).bind(3, f.i64(0)).run();
+        p.bind(1, to_id).bind(2, sid).bind(3, to_id).run();
     }
-    std::string loc = "INSERT INTO " + dst + ".locations(track_id, path, dir, size, mtime, last_seen, missing) "
-                      "SELECT ?, path, dir, size, mtime, last_seen, 1 FROM " + src + ".locations WHERE track_id = ? "
+    std::string loc = "INSERT INTO " + dst + ".locations(track_id, path, dir, size, mtime, last_seen, track_list, missing) "
+                      "SELECT ?, path, dir, size, mtime, last_seen, track_list, 1 FROM " + src + ".locations WHERE track_id = ? "
                       "ON CONFLICT(path) DO NOTHING";
     Stmt l(db_, loc.c_str());
     l.bind(1, to).bind(2, from).run();
@@ -569,7 +624,7 @@ std::vector<RatedPath> Database::rated_paths(int min_rating) {
     for (auto& sc : schemas) {
         std::string sql = "SELECT s.rating, l.path, s.subsong, t.subsong_count, t.title, t.format, l.missing FROM " + sc +
                           ".subsongs s JOIN " + sc + ".tracks t ON t.id = s.track_id JOIN " + sc +
-                          ".locations l ON l.track_id = s.track_id WHERE s.rating >= ? ORDER BY l.path, s.subsong";
+                          ".locations l ON l.track_id = s.track_id WHERE s.rating >= ? AND s.subsong >= 0 ORDER BY l.path, s.subsong";
         Stmt s(db_, sql.c_str());
         s.bind(1, min_rating);
         while (s.step()) {
@@ -686,21 +741,23 @@ void Database::delete_playlist(long playlist_id) {
 
 // ---- queue -------------------------------------------------------------
 
-std::vector<long> Database::queue() {
+std::vector<QueueItem> Database::queue() {
     std::lock_guard<std::recursive_mutex> lock(mu_);
-    Stmt s(db_, "SELECT subsong_id FROM queue ORDER BY position");
-    std::vector<long> out;
-    while (s.step()) out.push_back(s.i64(0));
+    Stmt s(db_, "SELECT subsong_id, grp, folder FROM queue ORDER BY position");
+    std::vector<QueueItem> out;
+    while (s.step()) out.push_back({s.i64(0), s.i64(1), s.text(2)});
     return out;
 }
 
-void Database::set_queue(const std::vector<long>& ids) {
+void Database::set_queue(const std::vector<QueueItem>& items) {
     std::lock_guard<std::recursive_mutex> lock(mu_);
     exec("BEGIN");
     exec("DELETE FROM queue");
-    Stmt s(db_, "INSERT INTO queue(position, subsong_id) VALUES (?, ?)");
-    for (size_t i = 0; i < ids.size(); ++i) {
-        s.bind(1, static_cast<long>(i)).bind(2, ids[i]).run();
+    Stmt s(db_, "INSERT INTO queue(position, subsong_id, grp, folder) VALUES (?, ?, ?, ?)");
+    for (size_t i = 0; i < items.size(); ++i) {
+        s.bind(1, static_cast<long>(i)).bind(2, items[i].id).bind(3, items[i].group);
+        if (items[i].group) s.bind(4, items[i].folder); else s.bind_null(4);
+        s.run();
         s.reset();
     }
     exec("COMMIT");

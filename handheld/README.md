@@ -26,6 +26,11 @@ database keeps each file in a zip as its own entry (for example
 `.../collection.zip/Purple Motion/fishy.mod`). A tune is extracted to `/tmp`
 when it plays.
 
+Console rips often come with an `.m3u` that names their tracks. Keep it in the
+same folder or zip as the music file: TrackerPals then lists only those tracks,
+with their names, lengths and loops. An HES or KSS file without one always
+shows 256 tracks, because the file can't say which numbers hold music.
+
 VTX and AdLib formats (through AdPlug) are planned. Amiga custom formats
 that need UADE and MSX-native formats are not.
 
@@ -67,10 +72,10 @@ The bottom line always lists what the buttons do on the current screen.
 | B / Left | Go up a folder (Left also folds subsongs away) |
 | Right | Show a file's subsongs |
 | X | Tick tunes for the queue or a playlist; Y then opens the actions |
-| Y | Menu: sort, show, random play from this folder, queue, playlists, library and database, settings |
+| Y | Menu: play a folder or add it to the queue, sort, show, random play, queue, playlists, library and database, settings |
 | Select | Change the sort: A-Z, Z-A, recently played, least played |
 | L2 | Change what's shown: trackers and chip only (the default), MP3 only, or all |
-| R2 | Info about the highlighted tune, and the artist's notes |
+| R2 | On a folder or zip: play everything in it. On a tune: its info and the artist's notes |
 | Start | Go to Now Playing |
 
 **Now Playing**
@@ -87,6 +92,11 @@ The bottom line always lists what the buttons do on the current screen.
 | Y | Menu: info, artist notes, add to a playlist, clear the rating, stop random play, stop |
 | B / Start | Back to the browser |
 
+**Queue:** a folder that was added or played as a whole is one row, such as
+"3/24", which Right opens and Left folds up again. A plays from the highlighted
+row and X removes it, for a folder with all its tunes. A folder brings in up to
+5,000 tunes, subfolders included.
+
 A green bracket around the progress bar marks the part that repeats, when the
 tune loops back to somewhere other than its start.
 
@@ -101,6 +111,7 @@ switch between them:
 - **Artist notes:** the text the artist left in the file, in its own layout.
 
 ![Artist notes](docs/screenshots/info-notes.png)
+![A folder in the queue](docs/screenshots/queue-folder.png)
 
 | Format | Artist notes | Loop point |
 |---|---|---|
@@ -108,7 +119,7 @@ switch between them:
 | AHX, HVL | Instrument names | Yes |
 | YM | Comment | Yes |
 | VGM, VGZ, GYM, some SPC | Comment, ripper | When the file states it |
-| NSF, GBS, HES, KSS, SAP, AY | Comment and ripper, when present | Rarely stated |
+| NSF, GBS, HES, KSS, SAP, AY | Comment and ripper, when present | From an `.m3u` track list, when it has them |
 | SID | Comment, when present | No, the format has no place for it |
 | MP3 | ID3 comment | No |
 

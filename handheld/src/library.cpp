@@ -81,8 +81,9 @@ long Scanner::index_file(const std::string& path, const std::string& root) {
     long size = 0;
     double mtime = 0;
     if (!vfs_stat(path, size, mtime)) return 0;
+    M3u m3u = find_m3u(path);  // before extracting the file, which may push out the oldest extraction
     Location known;
-    if (db_.location(path, known) && known.size == size && known.mtime == mtime) {
+    if (db_.location(path, known) && known.size == size && known.mtime == mtime && known.track_list == m3u.signature) {
         db_.touch_location(path);
         return known.track_id;
     }
@@ -91,10 +92,10 @@ long Scanner::index_file(const std::string& path, const std::string& root) {
     if (local.empty()) return 0;
     Probe p;
     std::string err;
-    if (!probe(local, p, err)) return 0;
+    if (!probe(local, p, err, m3u)) return 0;
     std::string hash = md5_file(local);
     if (hash.empty()) return 0;
-    return db_.upsert_file(path, root, size, mtime, hash, p);
+    return db_.upsert_file(path, root, size, mtime, hash, p, m3u.signature);
 }
 
 int Scanner::scan(const std::string& root, const std::atomic<bool>& stop,
@@ -322,7 +323,7 @@ std::vector<Entry> collect_entries(const std::string& folder, Database& db) {
             stats = db.folder_stats(d);
         }
         auto s = stats.find(f);
-        int count = s == stats.end() ? 1 : std::max(1, s->second.subsong_count);
+        int count = s == stats.end() ? 1 : s->second.playable_count();
         for (int i = 0; i < count; ++i) out.push_back({f, i});
     }
     return out;

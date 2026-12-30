@@ -214,15 +214,32 @@ void App::screen_off() {
 
 void App::play_ids(const std::vector<long>& ids, size_t start) {
     if (start >= ids.size()) return;
-    player_->stop_shuffle();
-    std::vector<long> rest(ids.begin() + static_cast<long>(start), ids.end());
-    auto q = db_->queue();
-    int pos = db_->queue_position();
-    int at = pos >= 0 && pos < static_cast<int>(q.size()) ? pos + 1 : static_cast<int>(q.size());
-    q.insert(q.begin() + at, rest.begin(), rest.end());
-    db_->set_queue(q);
-    if (player_->play_queue_index(at)) show_now_playing();
+    std::vector<QueueItem> items;
+    for (size_t i = start; i < ids.size(); ++i) {
+        QueueItem item;
+        item.id = ids[i];
+        items.push_back(item);
+    }
+    if (player_->play_items(items)) show_now_playing();
     else toast("Those files are missing");
+}
+
+void App::play_folder(const std::string& folder) {
+    int left_out = 0;
+    auto items = player_->folder_items(folder, &left_out);
+    if (items.empty()) {
+        toast(left_out ? "Still indexing this folder. Try again in a moment" : "Nothing playable in this folder");
+        return;
+    }
+    if (player_->play_items(items)) show_now_playing();
+    else toast(player_->error().empty() ? "Those files are missing" : player_->error(), 4);
+    if (left_out) toast("Playing " + tunes_text(items.size(), left_out), 4);
+}
+
+std::string App::tunes_text(size_t tunes, int left_out) {
+    std::string s = std::to_string(tunes) + (tunes == 1 ? " tune" : " tunes");
+    if (left_out) s += " (" + std::to_string(left_out) + " files left out)";
+    return s;
 }
 
 // ---- shared drawing ----------------------------------------------------

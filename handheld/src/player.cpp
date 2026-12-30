@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <map>
 
 namespace tp {
 
@@ -14,6 +15,8 @@ const int kRowsBefore = 12;
 const int kRowsAfter = 12;
 const size_t kMaxSnapshots = 64;
 const int kWavePoints = 160;
+const size_t kMaxFolderTunes = 5000;
+const double kFolderIndexSeconds = 5;
 }  // namespace
 
 double monotonic_seconds() {
@@ -93,8 +96,9 @@ long Player::subsong_id_for(const std::string& path, int subsong) {
 
 bool Player::start(const std::string& path, int subsong) {
     std::string err;
+    M3u m3u = find_m3u(path);
     std::string local = vfs_local(path, &err);  // zip members are extracted first
-    std::unique_ptr<Song> song = local.empty() ? nullptr : open_song(local, subsong, err);
+    std::unique_ptr<Song> song = local.empty() ? nullptr : open_song(local, subsong, err, m3u);
     if (!song) {
         error_ = err;
         return false;
@@ -131,7 +135,9 @@ bool Player::play_now(const std::string& path, int subsong) {
         auto q = db_.queue();
         int pos = db_.queue_position();
         int at = pos >= 0 && pos < static_cast<int>(q.size()) ? pos + 1 : static_cast<int>(q.size());
-        q.insert(q.begin() + at, id);
+        QueueItem item;
+        item.id = id;
+        q.insert(q.begin() + at, item);
         db_.set_queue(q);
         db_.set_queue_position(at);
     }
@@ -144,22 +150,72 @@ bool Player::play_queue_index(int index) {
         std::string path;
         int sub;
         db_.set_queue_position(index);
-        if (db_.resolve(q[index], path, sub) && start(path, sub)) return true;
+        if (db_.resolve(q[index].id, path, sub) && start(path, sub)) return true;
         ++index;  // file missing: skip it
     }
     return false;
 }
 
-void Player::enqueue(const std::vector<long>& ids, bool next_up) {
+void Player::enqueue(const std::vector<QueueItem>& items, bool next_up) {
     auto q = db_.queue();
     int pos = db_.queue_position();
     if (next_up) {
         int at = pos >= 0 && pos < static_cast<int>(q.size()) ? pos + 1 : static_cast<int>(q.size());
-        q.insert(q.begin() + at, ids.begin(), ids.end());
+        q.insert(q.begin() + at, items.begin(), items.end());
     } else {
-        q.insert(q.end(), ids.begin(), ids.end());
+        q.insert(q.end(), items.begin(), items.end());
     }
     db_.set_queue(q);
+}
+
+bool Player::play_items(const std::vector<QueueItem>& items) {
+    if (items.empty()) return false;
+    stop_shuffle();
+    int size = static_cast<int>(db_.queue().size()), pos = db_.queue_position();
+    enqueue(items, true);
+    return play_queue_index(pos >= 0 && pos < size ? pos + 1 : size);
+}
+
+std::vector<QueueItem> Player::folder_items(const std::string& folder, int* left_out) {
+    if (left_out) *left_out = 0;
+    std::vector<QueueItem> out;
+    for (auto& q : db_.queue()) last_group_ = std::max(last_group_, q.group);
+    ++last_group_;
+    double give_up = monotonic_seconds() + kFolderIndexSeconds;
+    std::string dir;
+    std::map<std::string, FileStats> stats;
+    for (auto& f : files_under(folder)) {
+        std::string d = f.substr(0, f.find_last_of('/'));
+        if (d != dir) {
+            dir = d;
+            stats = db_.folder_stats(d);
+        }
+        auto known = stats.find(f);
+        bool indexed = known != stats.end();
+        if (out.size() >= kMaxFolderTunes || (!indexed && monotonic_seconds() > give_up)) {
+            if (left_out) ++*left_out;
+            continue;
+        }
+        if (!indexed && !scanner_.index_file(f)) continue;
+        auto rows = db_.subsongs_for_path(f);
+        if (rows.empty()) continue;
+        if (!indexed) {  // for the count of tunes to take
+            stats = db_.folder_stats(d);
+            known = stats.find(f);
+        }
+        if (known != stats.end() && known->second.guessed) {
+            int wanted = db_.default_subsong(rows[0].track_id);
+            rows = {rows[std::min<size_t>(static_cast<size_t>(std::max(0, wanted)), rows.size() - 1)]};
+        }
+        for (auto& r : rows) {
+            QueueItem item;
+            item.id = r.id;
+            item.group = last_group_;
+            item.folder = folder;
+            out.push_back(item);
+        }
+    }
+    return out;
 }
 
 std::vector<long> Player::ids_for(const std::vector<std::pair<std::string, int>>& items) {
@@ -247,7 +303,7 @@ bool Player::select_subsong(int index) {
         auto q = db_.queue();
         int pos = db_.queue_position();
         if (pos >= 0 && pos < static_cast<int>(q.size())) {
-            q[pos] = current_->subsong_id;
+            q[pos].id = current_->subsong_id;
             db_.set_queue(q);
         }
     }
