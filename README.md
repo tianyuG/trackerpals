@@ -5,7 +5,7 @@ as an app on the stock firmware, so nothing needs flashing.
 
 | File manager | Now Playing |
 |---|---|
-| ![The file manager on a Brick Pro, while the library is indexed](handheld/docs/screenshots/device-file-manager.png) | ![Now Playing on a Brick Pro: a 39-channel module](handheld/docs/screenshots/device-now-playing.png) |
+| ![The file manager on a Brick Pro, while the library is indexed](handheld/docs/screenshots/device-file-manager.png) | ![Now Playing on a Brick Pro: a 13-channel S3M module](handheld/docs/screenshots/device-now-playing.png) |
 
 - **Plays files as they are:** modules, C64 SID, console and computer chip
   music, and MP3, also from inside zip files.

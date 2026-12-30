@@ -5,7 +5,7 @@ A native C++ player for tracker and chip music, drawn at the Brick Pro's full
 
 | File manager | Now Playing |
 |---|---|
-| ![The file manager on a Brick Pro, while the library is indexed](docs/screenshots/device-file-manager.png) | ![Now Playing on a Brick Pro: a 39-channel module](docs/screenshots/device-now-playing.png) |
+| ![The file manager on a Brick Pro, while the library is indexed](docs/screenshots/device-file-manager.png) | ![Now Playing on a Brick Pro: a 13-channel S3M module](docs/screenshots/device-now-playing.png) |
 
 Both were taken on the device, with the player's own [screenshot buttons](#screenshots).
 
