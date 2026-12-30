@@ -203,10 +203,10 @@ public:
         }
         selecting_ = false;
         ticked_.clear();
-        if (!is_listed(path)) {  // hidden by the Show setting
+        if (!is_listed(path)) {  // hidden by the filter
             set_show(Show::All);
             app.set_setting_int("show", static_cast<int>(Show::All));
-            app.toast(std::string("Show: ") + show_label(Show::All), 1.5);
+            app.toast(std::string("Filter: ") + show_label(Show::All), 1.5);
         }
         std::string folder = path.substr(0, path.find_last_of('/'));
         if (folder != folder_) open_folder(folder);
@@ -337,7 +337,6 @@ public:
         std::string folder = target_folder();
         if (app.player().has_current())
             items.push_back({"Locate Now Playing", [this] { app.locate(app.player().current()->path); }});
-        items.push_back({std::string("Show: ") + show_label(current_show()), [this] { cycle_show(); }, "L2"});
         if (!folder.empty())
             items.push_back({"Random play: " + basename_of(folder), [this, folder] {
                 if (app.player().start_shuffle(folder)) app.show_now_playing();
@@ -372,7 +371,7 @@ public:
         set_show(s);
         app.set_setting_int("show", static_cast<int>(s));
         refresh();
-        app.toast(std::string("Show: ") + show_label(s), 1.2);
+        app.toast(std::string("Filter: ") + show_label(s), 1.2);
     }
 
     void key(Btn b) override {
@@ -527,11 +526,10 @@ public:
         if (selecting_) title = std::to_string(ticked_.size()) + " ticked";
         std::string right = app.bg().status();
         if (right.empty()) {
-            right = std::string("Sort: ") + sort_label(sort_);
-            if (current_show() == Show::Mp3) right += "   MP3 only";
-            else if (current_show() == Show::All) right += "   With MP3";
+            if (current_show() != Show::Chip) right = std::string("L2 Filter: ") + show_label(current_show()) + "   ";
+            right += std::string(kSelectSign) + " Sort: " + sort_label(sort_);
         }
-        app.draw_header(g, title, right, app.bg().status().empty(), !selecting_);
+        app.draw_header(g, title, right, !selecting_);
         int y0 = kHeaderH;
         int n = static_cast<int>(items_.size());
         int r = rows();
@@ -551,14 +549,14 @@ public:
     }
 
     std::string hints() override {
-        if (selecting_) return "X Tick   Y Actions   L2 Show";
+        if (selecting_) return "X Tick   Y Actions   L2 Filter";
         Item* it = current();
         std::string extra;
         if (it && (it->kind == ItemKind::Subsong || it->expanded)) extra = "\xe2\x86\x90 Collapse   ";
         else if (it && it->kind == ItemKind::File && it->subsong_count > 1) extra = "\xe2\x86\x92 Expand   ";
         std::string info = it && !is_folder(*it) ? "HoldX Info   " : "";
         std::string play = it && is_folder(*it) ? "R2 Play folder   " : "";
-        return extra + "X Tick   " + info + "Y Menu   " + play + "L2 Show   FN2 Search";
+        return extra + "X Tick   " + info + "Y Menu   " + play + "L2 Filter   FN2 Search";
     }
 
 private:
@@ -649,7 +647,6 @@ public:
             bool hidden = app.db().is_hidden(p.current()->path);
             items.push_back({hidden ? "Unhide" : "Hide", [this, path = p.current()->path, hidden] { app.set_hidden(path, !hidden); }});
         }
-        items.push_back({"Queue", [this] { app.push(make_queue(app)); }, "X"});
         items.push_back({"Screen off", [this] { app.screen_off(); }});
         items.push_back({"Stop", [this] { app.player().stop(); app.pop(); }});
         app.menu("Now Playing", items);

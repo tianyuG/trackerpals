@@ -63,8 +63,10 @@ played. The last two show when each file was last played.
 
 ![Sorted by most recently played](screenshots/brick-pro/browser-recent.png)
 
-**L2** changes which files are listed: trackers and chip music only (to begin
-with), MP3 only, or all.
+**L2** is the filter: trackers and chip music only (to begin with), MP3 only, or
+all files. The top line shows the filter when it is one of the last two.
+
+![The filter set to MP3 only](screenshots/brick-pro/browser-filter.png)
 
 ### Ticking several
 
@@ -78,9 +80,8 @@ in a playlist. **B** clears the ticks.
 
 ![The file manager's menu](screenshots/brick-pro/menu.png)
 
-**Y** opens the menu. The signs on the right are the buttons that do the same
-without the menu. When something is playing, **Locate Now Playing** jumps to its
-file. **Random play** picks tunes from the highlighted folder, or from the folder
+**Y** opens the menu. When something is playing, **Locate Now Playing** jumps to
+its file. **Random play** picks tunes from the highlighted folder, or from the folder
 you are in, and repeats nothing until every tune has played once.
 
 ## Now Playing
@@ -123,7 +124,7 @@ Pick a result with the left stick and press that stick to play it.
   search everything, open the top folder in the file manager first.
 
 If you type several words, all of them have to match. Search only finds files
-that the **L2** filter shows.
+that the **L2** filter lets through.
 
 ## Queue
 

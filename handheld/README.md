@@ -29,7 +29,7 @@ Both were taken on the device, with the player's own [screenshot buttons](#scree
 | libsidplayfp 2.16 | SID, PSID, RSID (each subsong is its own entry) |
 | HivelyTracker replayer | AHX, HVL |
 | ST-Sound | YM (YM2 to YM6) |
-| dr_mp3 | MP3 (hidden until the Show setting allows it) |
+| dr_mp3 | MP3 (hidden until the L2 filter allows it) |
 
 Zip files open like folders: the file manager lists what's inside, and the
 database keeps each file in a zip as its own entry (for example
@@ -87,7 +87,7 @@ device to sleep, which stops the music.
 
 The bottom line lists the main buttons of the current screen. A circled letter
 means press that button, and a filled circle means hold it for half a second.
-The menus show the same signs beside entries that have a button of their own.
+A menu entry that has a button of its own shows the same sign.
 
 **File manager**
 
@@ -97,9 +97,9 @@ The menus show the same signs beside entries that have a button of their own.
 | B | Go up a folder |
 | Right / Left | Expand or collapse a file's subsongs. On a folder, open it or go up |
 | X | Tick tunes for the queue or a playlist; Y then opens the actions |
-| Y | Menu: hide or unhide the file, locate Now Playing (jumps to the file that is playing), show, random play, queue, playlists, screen off, library and database, settings, quit |
+| Y | Menu: hide or unhide the file, locate Now Playing (jumps to the file that is playing), random play, queue, playlists, screen off, library and database, settings, quit |
 | Select (━) | Change the sort: A-Z, Z-A, recently played, least played |
-| L2 | Change what's shown: trackers and chip only (the default), MP3 only, or all |
+| L2 | Filter: trackers and chip only (the default), MP3 only, or all |
 | R2 | Play everything in the highlighted folder or zip |
 | Hold X | The highlighted tune's info and the artist's notes |
 
@@ -114,7 +114,7 @@ The menus show the same signs beside entries that have a button of their own.
 | L2 / R2 | Previous or next subsong |
 | X | Queue |
 | Hold X | Artist notes |
-| Y | Menu: visualizer, info, next channels, add to a playlist, clear the rating, hide, queue, screen off, stop random play, stop |
+| Y | Menu: visualizer, info, next channels, add to a playlist, clear the rating, hide, screen off, stop random play, stop |
 | Hold Y | Next channels, for modules with more than fit on the screen |
 | B | Back |
 
@@ -130,8 +130,8 @@ The menus show the same signs beside entries that have a button of their own.
 | Y | This folder, or this folder and its subfolders. It starts from the folder open in the file manager |
 | B | Delete a letter; with nothing typed, go back |
 
-Every typed word has to match. Search covers indexed files that the Show
-setting includes, and lists up to 200.
+Every typed word has to match. Search covers indexed files that the L2
+filter includes, and lists up to 200.
 
 **Visualizer** (Y in Now Playing)
 

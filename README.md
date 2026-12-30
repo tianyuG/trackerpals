@@ -27,7 +27,7 @@ as an app on the stock firmware, so nothing needs flashing.
 | libsidplayfp 2.16 | SID, PSID, RSID (each subsong is its own entry) |
 | HivelyTracker replayer | AHX, HVL |
 | ST-Sound | YM (YM2 to YM6) |
-| dr_mp3 | MP3 (hidden until the Show setting allows it) |
+| dr_mp3 | MP3 (hidden until the L2 filter allows it) |
 
 ## Install
 

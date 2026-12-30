@@ -104,8 +104,7 @@ public:
 
     // shared drawing
     void draw_header(Gfx& g, const std::string& title, const std::string& right = "",
-                     bool select_icon = false,  // the Select button's sign, in front of `right`
-                     bool keep_end = false);    // a long title loses its start, not its end
+                     bool keep_end = false);  // a long title loses its start, not its end
     // `hints` is "A Open   Y Menu   HoldY Next": three spaces between entries.
     // A, B, X and Y are drawn as the round buttons, filled when held.
     void draw_hints(Gfx& g, const std::string& hints, int y = -1);

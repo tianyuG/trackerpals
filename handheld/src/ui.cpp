@@ -336,7 +336,7 @@ std::string App::tunes_text(size_t tunes, int left_out) {
 
 // ---- shared drawing ----------------------------------------------------
 
-void App::draw_header(Gfx& g, const std::string& title, const std::string& right, bool select_icon, bool keep_end) {
+void App::draw_header(Gfx& g, const std::string& title, const std::string& right, bool keep_end) {
     g.fill(0, 0, g.w(), kHeaderH, theme::PANEL);
     std::string status = clock_text();
     std::string bat = battery_text();
@@ -344,9 +344,8 @@ void App::draw_header(Gfx& g, const std::string& title, const std::string& right
     int sw = g.text(g.w() - 10, 8, status, 16, theme::TEXT_DIM, Align::Right);
     int rw = 0;
     if (!right.empty()) {
-        std::string r = g.ellipsize(right, 15, 220);
+        std::string r = g.ellipsize(right, 15, 330);
         rw = g.text(g.w() - 26 - sw, 9, r, 15, theme::ACCENT, Align::Right);
-        if (select_icon) rw += 6 + g.text(g.w() - 32 - sw - rw, 9, kSelectSign, 15, theme::ACCENT, Align::Right);
     }
     int room = g.w() - 40 - sw - rw - (rw ? 6 : 0);
     std::string shown = title;

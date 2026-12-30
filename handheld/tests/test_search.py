@@ -58,7 +58,7 @@ def main() -> None:
     db.execute("UPDATE subsongs SET rating = 4 WHERE track_id = (SELECT track_id FROM locations WHERE path = ?)",
                (str(amiga / "first_light.mod"),))
     db.commit()
-    stars = "Y,DOWN,DOWN,DOWN,A"  # Show, Random play, Queue, Playlists
+    stars = "Y,DOWN,DOWN,A"  # Random play, Queue, Playlists
     assert play(stars + ",A,A", music) == "", "5 stars"
     assert play(stars + ",DOWN,A,A", music) == "first_light.mod", "4 stars"
     assert play(stars + ",DOWN,DOWN,A,A", music) == "first_light.mod", "5 + 4 stars"
