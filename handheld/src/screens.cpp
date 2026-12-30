@@ -831,7 +831,7 @@ public:
         }
         if (pages > 1) {
             std::string s = "Channels " + std::to_string(first + 1) + "-" + std::to_string(first + shown) + " of " +
-                            std::to_string(nch);
+                            std::to_string(nch) + ", " + App::button_sign(g, "HoldY") + " scroll";
             int tw = g.text_width(s, 12) + 10;
             g.fill(x0 + w - tw - 4, y0 + h - 18, tw, 16, theme::BG);
             g.text(x0 + w - 8, y0 + h - 17, s, 12, theme::TEXT_DIM, Align::Right);
