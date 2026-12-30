@@ -474,6 +474,8 @@ public:
             if (!it.label.empty()) {  // a zip, browsed like a folder
                 app.draw_chip(g, right - kChipW, y + 7, kChipW, 22, it.label);
                 right -= kChipW + 10;
+            } else {
+                name += kFolderMark;
             }
             g.text_fit(x, y + 8, right - x, name, 18, theme::TEXT, sel ? t - scroll_t0(t) : -1);
             return;
