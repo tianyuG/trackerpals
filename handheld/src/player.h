@@ -69,15 +69,15 @@ public:
 
     // starting playback
     // Plays one tune picked in the browser and queues the rest of its folder
-    // around it as one group. `files` is the folder as listed there. With a
-    // subsong given, the group is that file's subsongs instead.
+    // around it as one group. `files` is the folder as listed there; subsong -1
+    // is the file's default one.
     bool play_from(const std::string& path, int subsong, const std::string& folder,
                    const std::vector<std::string>& files, int* left_out = nullptr);
     // Files that are missing or hidden are passed over, in the direction of `step`.
     bool play_queue_index(int index, int step = 1);
     void enqueue(const std::vector<QueueItem>& items, bool next_up);
-    // Puts tunes after what is playing (a whole group stays together) and
-    // plays from the one at `start`.
+    // Puts tunes after the one playing and plays from the one at `start`. What
+    // was coming up, also the rest of a group, follows them.
     bool play_items(const std::vector<QueueItem>& items, size_t start = 0);
     // A playlist as one queue group.
     std::vector<QueueItem> playlist_group(const std::string& name, const std::vector<long>& ids);
@@ -99,7 +99,6 @@ public:
     bool next_song();
     bool previous_song();
     bool has_subsongs() const { return current_ && current_->song->subsong_count > 1; }
-    bool one_file_group();  // the queue group being played is the subsongs of one file
     void seek(double seconds);
     bool select_subsong(int index);
     void set_rating(int rating);

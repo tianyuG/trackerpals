@@ -18,7 +18,7 @@ def main() -> None:
     assert play("A,R1") == (other, 0), "past the other subsongs"
     assert play("A,R1,L1") == (sid, 0), "back to its first subsong"
     assert play("A,R1,L2") == (sid, 0), "L2 on a tune without subsongs"
-    # From one picked subsong (the second), which queues only that file.
+    # From one picked subsong (the second).
     pick = "RIGHT,DOWN,DOWN,A"
     assert play(pick) == (sid, 1)
     assert play(pick + ",R2") == (sid, 2)

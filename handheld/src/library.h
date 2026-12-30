@@ -81,7 +81,8 @@ enum class ExportKind { TopRated, Ratings, Missing };
 // Writes a text file into `dir` and returns its path ("" on failure).
 std::string export_library(Database& db, ExportKind kind, const std::string& dir, int* lines, std::string* err);
 
-enum class Sort { AZ, ZA, Recent, Least };
+// Saved by number, so new ones go at the end. next_sort() has the order shown.
+enum class Sort { AZ, ZA, Recent, Least, TypeAZ, TypeZA };
 const char* sort_label(Sort s);
 Sort next_sort(Sort s);
 

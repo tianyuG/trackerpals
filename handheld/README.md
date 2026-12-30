@@ -99,7 +99,7 @@ A menu entry that has a button of its own shows the same sign.
 | Right / Left | Expand or collapse a file's subsongs. On a folder, open it or go up |
 | X | Tick tunes for the queue or a playlist; Y then opens the actions |
 | Y | Menu: hide or unhide the file, locate Now Playing (jumps to the file that is playing), random play, playlists, screen off, library and database, settings, quit |
-| Select (━) | Change the sort: A-Z, Z-A, recently played, least played |
+| Select (━) | Change the sort: A-Z, Z-A, by file type and then name ([A-Z], [Z-A]), recently played, least recently played |
 | L2 | Filter: trackers and chip only (the default), MP3 only, or all |
 | R2 | Play everything in the highlighted folder or zip |
 | Hold X | The highlighted tune's info and the artist's notes |
@@ -156,9 +156,10 @@ or playlist with all its tunes, and holding X clears the queue at once. A folder
 brings in up to 5,000 tunes, subfolders included.
 
 Playing one tune from the file manager queues the other tunes of that folder
-around it, in the order shown and without subfolders. Playing a subsong queues
-the other subsongs of that file. Playing from the same folder again updates its
-row in the queue.
+around it, in the order shown and without subfolders. Playing a subsong does the
+same, starting from that subsong. A folder or playlist that was playing goes on
+from its next tune once the new folder has ended, so it can show as two rows.
+Playing from the same folder again moves its row to the new place.
 
 **Hidden files** have a burgundy ∅ in front of a darker name. The queue,
 playlists and random play pass over them, and A on one asks whether to unhide

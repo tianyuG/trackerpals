@@ -48,8 +48,9 @@ starting from the music folder. **L1** and **R1** move a page at a time. Zip fil
 open like folders. The ƒ after folder names is a nod to the classic Mac OS and only
 appears on the screen: the folders on the card keep their names.
 
-**A** on a tune plays it and queues the other tunes of its folder. To play a whole
-folder with its subfolders, highlight it and press **R2**.
+**A** on a tune or subsong plays it and queues the other tunes of its folder. What
+was playing before, such as a playlist, goes on where it was once the folder has
+ended. To play a whole folder with its subfolders, highlight it and press **R2**.
 
 ### Files with several tunes
 
@@ -61,8 +62,9 @@ Each subsong has its own rating and history.
 
 ### Sorting and filtering
 
-**Select (━)** changes the sort: A-Z, Z-A, recently played, least recently
-played. The last two show when each file was last played.
+**Select (━)** changes the sort: A-Z, Z-A, [A-Z], [Z-A], recently
+played, least recently played. The two in brackets group the files by type, then
+sort each type by name. The last two show when each file was last played.
 
 ![Sorted by most recently played](screenshots/brick-pro/browser-recent.png)
 
@@ -140,7 +142,7 @@ that the **L2** filter lets through.
 **FN1** opens the queue from anywhere. Tunes stay in it after they play, and an
 arrow marks the current one. The tunes before it are grey.
 
-A folder, a playlist or a file with several subsongs is one row: **Right** expands it
+A folder or a playlist is one row: **Right** expands it
 and **Left** collapses it. Expanding the one that is playing goes straight to the tune
 you hear.
 

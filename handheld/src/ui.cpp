@@ -295,17 +295,6 @@ bool App::skip(Btn b) {
         return true;
     }
     if (step > 0 ? p.next_song() : p.previous_song()) return true;
-    if (p.has_subsongs() && !p.shuffling() && p.one_file_group()) {
-        // Picking a subsong queued only this file: carry on in its folder.
-        std::string path = p.current()->path, folder = path.substr(0, path.find_last_of('/'));
-        std::vector<std::string> files;
-        for (auto& it : list_folder(folder, *db_, static_cast<Sort>(setting_int("sort", 0))))
-            if (it.kind == ItemKind::File) files.push_back(it.path);
-        int n = static_cast<int>(files.size());
-        int i = static_cast<int>(std::find(files.begin(), files.end(), path) - files.begin());
-        for (i = i < n ? i + step : -1; i >= 0 && i < n; i += step)
-            if (!db_->is_hidden(files[i]) && p.play_from(files[i], -1, folder, files)) return true;
-    }
     if (step < 0) {
         p.seek(0);
         return true;

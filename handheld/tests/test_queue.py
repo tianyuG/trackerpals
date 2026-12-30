@@ -30,6 +30,42 @@ def main() -> None:
     assert play(at_third + ",R1", p.music) == order[3]
     assert play(at_third + ",L1", p.music) == order[1]
 
+    # A subsong picked while a list plays: L1 and R1 stay in its folder, then the list goes on.
+    c64 = p.music / "C64"
+    pick = "RIGHT,DOWN,DOWN,DOWN,A"  # the third of four
+    for grouped in (False, True):
+        for keys, want in (("", "lighthouse_keeper.sid"), (",R1", "rasterline.sid"), (",R1,L1", "lighthouse_keeper.sid")):
+            play(at_third, p.music)
+            if not grouped:  # as "Add to queue" leaves them
+                db.execute("UPDATE queue SET grp = 0, folder = ''")
+                db.commit()
+            assert play(pick + keys, c64, True) == want, (grouped, keys)
+            q = queue()
+            at = [i for i, r in enumerate(q) if r[2] == str(c64)]
+            assert len(at) >= 5 and at == list(range(at[0], at[-1] + 1)), "the folder is one group"
+            assert at[0] == 3, ("after the tune that was playing", grouped, keys, q)
+            assert [r[0] for r in q if r[2] != str(c64)] == [ids[n] for n in order], "the list stays"
+    assert play(pick + ",R2,R1", c64) == "rasterline.sid"
+    # From the last file on, back to the list where it was; the same way back.
+    files = sorted(f.name for f in c64.iterdir())
+    to_last = pick + ",R1" * (len(files) - 1 - files.index("lighthouse_keeper.sid"))
+    for keys, want in (("", files[-1]), (",R1", order[3]), (",R1,R1", order[4]), (",R1,L1", files[-1])):
+        play(at_third, p.music)
+        assert play(to_last + keys, c64, True) == want, keys
+    # L1 from the second file goes to the first.
+    down = "DOWN," * (len(files) - 1)
+    play(at_third, p.music)
+    assert play(down + "A,L1", c64, True) == files[-2]
+    # The folder is in the queue already: it moves to the new place.
+    play(at_third, p.music)
+    play("A", c64, True)
+    assert play(mix + "DOWN,A", p.music, True) == order[1]
+    assert play(to_last + ",R1", c64, True) == order[2], "on after the second tune now"
+    assert [r[0] for r in queue() if r[2] != str(c64)] == [ids[n] for n in order]
+    # Unfolding the second part of the list stays on it: its first tune is the next row.
+    play(at_third, p.music)
+    assert play("A,FN1,DOWN,RIGHT,DOWN,A", c64, True) == order[3]
+
     # Expanding what is playing goes to the tune, so the next row is the next tune.
     assert play(at_third + ",FN1,RIGHT,DOWN,A", p.music) == order[3]
     assert play(at_third + ",FN1,RIGHT,UP,A", p.music) == order[1]

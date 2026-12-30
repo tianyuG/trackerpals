@@ -749,12 +749,13 @@ public:
         double loop = song.loop_end - song.loop_start;
         if (song.duration > 0 && song.loop_start >= 0 && loop > 0 && (song.loop_start > 0.5 || song.loop_plays > 1)) {
             // The part that repeats: a line under the bar, with a post at each
-            // end. Each time it plays again: the same above the bar.
+            // end. Each time it plays again: the same above the bar. Neighbours
+            // share their post, as there is no pause between them.
             auto at = [&](double s) { return bx + static_cast<int>(bw * std::max(0.0, std::min(1.0, s / song.duration))); };
             for (int i = 0; i < song.loop_plays; ++i) {
                 double from = song.loop_start + i * loop;
                 if (from >= song.duration) break;
-                int a = at(from) + (i ? 1 : 0), b = std::max(a + 4, at(from + loop) - (song.loop_plays > 1 ? 1 : 0));
+                int a = at(from) - 1, b = std::max(a + 4, at(from + loop) + 1);
                 int top = i ? by - 5 : by;
                 g.fill(a, i ? by - 5 : by + 11, b - a, 2, theme::GOOD);
                 g.fill(a, top, 2, 13, theme::GOOD);
@@ -990,6 +991,10 @@ public:
             if (pos >= row.first && pos < row.end) {  // to what is playing, in the middle of the screen
                 select(pos);
                 list_.top = list_.sel - rows() / 2;
+                list_.clamp(static_cast<int>(rows_.size()), rows());
+            } else {  // both parts of a split group unfold, so this row may have moved
+                for (size_t i = 0; i < rows_.size(); ++i)
+                    if (rows_[i].folder && rows_[i].first == row.first) list_.sel = static_cast<int>(i);
                 list_.clamp(static_cast<int>(rows_.size()), rows());
             }
         } else if (b == Btn::Left && items_[row.first].group) {
