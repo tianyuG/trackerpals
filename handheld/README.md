@@ -67,6 +67,8 @@ happened. `log.1.txt` to `log.5.txt` are from the sessions before, newest first.
 
 ## Buttons
 
+For a tour of the screens with pictures, see the [usage guide](../docs/USAGE.md).
+
 These work on every screen:
 
 | Button | Does |
