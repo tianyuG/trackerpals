@@ -261,7 +261,10 @@ void App::draw_header(Gfx& g, const std::string& title, const std::string& right
 void App::draw_hints(Gfx& g, const std::string& hints) {
     int y = g.h() - kHintsH;
     g.fill(0, y, g.w(), kHintsH, theme::PANEL);
-    if (!hints.empty()) g.text_fit(10, y + 4, g.w() - 20, hints, 13, theme::TEXT_DIM);
+    std::string line = hints;
+    if (g.text_width(line, 13) > g.w() - 20)  // a long line gets narrower gaps
+        for (size_t i = 0; (i = line.find("   ", i)) != std::string::npos; i += 2) line.erase(i, 1);
+    if (!line.empty()) g.text_fit(10, y + 4, g.w() - 20, line, 13, theme::TEXT_DIM);
 }
 
 void App::draw_mini_player(Gfx& g, int y, double t) {
@@ -284,8 +287,10 @@ void App::draw_mini_player(Gfx& g, int y, double t) {
 }
 
 void App::draw_stars(Gfx& g, int x, int y, int rating, int size) {
+    // The star is small in a half-width font: draw it larger, in the same place.
+    int big = size * 9 / 5, top = y + (58 * size - 62 * big) / 100;
     for (int i = 0; i < 5; ++i)
-        g.text(x + i * (size + 1), y, "\xe2\x98\x85", size, i < rating ? theme::STAR : theme::STAR_OFF);
+        g.text(x + i * (size + 1) + size / 2, top, "\xe2\x98\x85", big, i < rating ? theme::STAR : theme::STAR_OFF, Align::Center);
 }
 
 void App::draw_chip(Gfx& g, int x, int y, int w, int h, const std::string& label) {

@@ -186,6 +186,25 @@ stands in for the buttons: Space is A, Left Ctrl is B, Left Shift is X, Left
 Alt is Y, E and T are L1 and R1, Tab and Backspace are L2 and R2, Right Ctrl is
 Select, Return is Start and Esc is Menu.
 
+### Fonts
+
+The player uses Iosevka Term 34.10.0 by Renzhi Li, under the
+[SIL Open Font License](app/TrackerPals/fonts/LICENSE-Iosevka.txt). The files in
+`app/TrackerPals/fonts` are cut down to about 2,600 characters: Latin, Greek,
+Cyrillic, the DOS and Windows code pages, arrows and box drawing. To make them
+again from the `.ttc` files of an
+[Iosevka release](https://github.com/be5invis/Iosevka/releases), run
+
+```sh
+pip install fonttools
+python handheld/tools/fonts/subset_fonts.py out *.ttc --family "Iosevka Term"
+```
+
+then copy the results from `out/subset` as `IosevkaTerm-Regular.ttf`, `-Bold`,
+`-Italic` and `-BoldItalic`.
+
+### Screenshots
+
 `python handheld/tools/screenshots.py` regenerates `docs/screenshots/` from a
 made-up demo library.
 

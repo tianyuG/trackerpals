@@ -4,7 +4,7 @@
 //
 // Environment, mostly for the desktop build:
 //   TP_DATA        where the database goes (default: ./data)
-//   TP_FONTS       folder with the DejaVu fonts (default: ./fonts)
+//   TP_FONTS       folder with the Iosevka fonts (default: ./fonts)
 //   TP_SCREENSHOT  save the screen to this BMP after TP_KEYS, then quit
 //   TP_KEYS        buttons to press at start, e.g. "DOWN,A,START"
 //   TP_FRAMES      frames to wait after TP_KEYS before the screenshot

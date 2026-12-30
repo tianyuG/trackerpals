@@ -477,7 +477,7 @@ public:
             right -= w + 10;
         }
         if (it.kind == ItemKind::File && it.subsong_count > 1) {
-            std::string pill = std::to_string(it.subsong_count) + (it.expanded ? " \xe2\x96\xbe" : " \xe2\x96\xb8");
+            std::string pill = std::to_string(it.subsong_count) + (it.expanded ? " \xe2\x96\xbc" : " \xe2\x96\xb6");
             int w = g.text_width(pill, 14) + 14;
             g.fill(right - w, y + 8, w, 20, theme::PANEL_HI);
             g.text(right - w / 2, y + 10, pill, 14, theme::TEXT, Align::Center);
@@ -652,7 +652,7 @@ public:
         int y = kHeaderH + 6;
         int sub_w = 0;
         if (song.subsong_count > 1) {
-            std::string s = "\xe2\x97\x82 " + std::to_string(now->subsong + 1) + "/" + std::to_string(song.subsong_count) + " \xe2\x96\xb8";
+            std::string s = "\xe2\x97\x80 " + std::to_string(now->subsong + 1) + "/" + std::to_string(song.subsong_count) + " \xe2\x96\xb6";
             sub_w = g.text_width(s, 16) + 12;
             g.text(g.w() - 10, y + 4, s, 16, theme::TEXT_DIM, Align::Right);
         }
@@ -660,7 +660,7 @@ public:
         y += 32;
         app.draw_chip(g, 10, y, 46, 20, label_for(now->path));
         std::string who = song.author.empty() ? basename_of(now->path) : song.author;
-        g.text_fit(66, y + 1, g.w() - 66 - 110, who, 16, theme::TEXT_DIM);
+        g.text_fit(66, y + 1, g.w() - 66 - 110, who, 16, theme::TEXT_DIM, -1, 2);
         app.draw_stars(g, g.w() - 104, y + 1, p.rating(), 17);
         y += 28;
 
@@ -942,7 +942,7 @@ public:
             if (playing) draw_marker(g, y);
             draw_folder_icon(g, 41, y + 6, theme::ACCENT_DIM);
             std::string pill = (playing ? std::to_string(pos - row.first + 1) + "/" : "") + std::to_string(row.count) +
-                               (open ? " \xe2\x96\xbe" : " \xe2\x96\xb8");
+                               (open ? " \xe2\x96\xbc" : " \xe2\x96\xb6");
             int w = g.text_width(pill, 14) + 14, right = g.w() - 12;
             g.fill(right - w, y + 8, w, 20, theme::PANEL_HI);
             g.text(right - w / 2, y + 10, pill, 14, theme::TEXT, Align::Center);
@@ -1221,7 +1221,7 @@ public:
             for (size_t k = 0; k < o.values.size(); ++k)
                 if (o.values[k] == cur) name = o.names[k];
             g.text(20, y + 6, o.label, 15, theme::TEXT_DIM);
-            g.text(20, y + 26, "\xe2\x97\x82  " + name + "  \xe2\x96\xb8", 18, sel ? theme::ACCENT : theme::TEXT);
+            g.text(20, y + 26, "\xe2\x97\x80  " + name + "  \xe2\x96\xb6", 18, sel ? theme::ACCENT : theme::TEXT);
             y += h + 4;
         }
         // How hard the current tune is on the CPU, for choosing an engine.
@@ -1326,7 +1326,8 @@ public:
             if (!notes_tab_) {
                 if (row % 2) g.fill(0, y, g.w(), row_h(), theme::ROW_ALT);
                 g.text(20, y + 5, l.label, 15, theme::TEXT_DIM);
-                g.text_fit(170, y + 4, g.w() - 190, l.text, 16, theme::TEXT, t);
+                if (l.label == "Rating" && l.text.size() == 1) app.draw_stars(g, 170, y + 4, l.text[0] - '0', 16);
+                else g.text_fit(170, y + 4, g.w() - 190, l.text, 16, theme::TEXT, t);
             } else if (!l.label.empty()) {
                 g.text(15, y + 1, l.label, 14, theme::ACCENT, Align::Left, true);
             } else {
@@ -1412,9 +1413,7 @@ private:
         }
         fact("Last played", last);
         for (size_t i = 1; i < plays.size(); ++i) facts_.push_back({i == 1 ? "Before that" : "", fmt_date(plays[i])});
-        std::string stars;
-        for (int i = 0; i < rating; ++i) stars += "\xe2\x98\x85";
-        fact("Rating", rating ? stars : "Not rated");
+        fact("Rating", rating ? std::to_string(rating) : "Not rated");  // a number is drawn as stars
         size_t slash = path_.find_last_of('/');
         fact("Folder", slash == std::string::npos ? "" : path_.substr(0, slash));
     }
