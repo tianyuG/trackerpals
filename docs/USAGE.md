@@ -91,7 +91,8 @@ you are in, and repeats nothing until every tune has played once.
 
 ![A module in Now Playing](screenshots/brick-pro/now-playing-mod.png)
 
-From top to bottom: the title, the format and file name, the stars, an
+From top to bottom: the title, the format, the file name (after the
+artist, when the tune names one: "Artist [file name]"), the stars, an
 oscilloscope, one lane per channel, and the progress bar.
 
 Modules scroll their patterns, with the playing row highlighted. SID tunes show

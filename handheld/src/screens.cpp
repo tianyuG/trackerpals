@@ -59,6 +59,13 @@ struct ListView {
     }
 };
 
+// Compared with the format label, so Amiga-style names ("mod.title") stay whole.
+std::string without_extension(const std::string& name, const std::string& label) {
+    size_t dot = name.rfind('.');
+    bool ext = dot != std::string::npos && dot > 0 && strcasecmp(name.c_str() + dot + 1, label.c_str()) == 0;
+    return ext ? name.substr(0, dot) : name;
+}
+
 void draw_folder_icon(Gfx& g, int x, int y, Color c) {
     g.fill(x, y + 3, 10, 4, c);
     g.fill(x, y + 6, 24, 15, c);
@@ -515,9 +522,7 @@ public:
         }
         std::string name = it.name;
         if (it.kind == ItemKind::File) {  // the chip already shows the extension
-            size_t dot = name.rfind('.');
-            // Compared with the label, so Amiga-style names ("mod.title") stay whole.
-            if (dot != std::string::npos && dot > 0 && strcasecmp(name.c_str() + dot + 1, it.label.c_str()) == 0) name.erase(dot);
+            name = without_extension(name, it.label);
         }
         if (it.hidden && it.kind == ItemKind::File) x += app.draw_hidden(g, x, y + 8);
         g.text_fit(x, y + 8, right - x, name, 18, it.hidden ? theme::HIDDEN_NAME : sel ? theme::TEXT : Color{200, 205, 216},
@@ -705,8 +710,9 @@ public:
         g.text_fit(10, y, g.w() - 20 - sub_w, song.title, 22, theme::TEXT, t, true);
         y += 32;
         app.draw_chip(g, 10, y, kChipW, 20, label_for(now->path));
-        std::string who = song.author.empty() ? basename_of(now->path) : song.author;
-        g.text_fit(kChipW + 20, y + 1, g.w() - kChipW - 130, who, 16, theme::TEXT_DIM, -1, 2);
+        std::string who = without_extension(basename_of(now->path), label_for(now->path));
+        if (song.author.find_first_not_of(' ') != std::string::npos) who = song.author + " [" + who + "]";
+        g.text_fit(kChipW + 20, y + 1, g.w() - kChipW - 130, who, 16, theme::TEXT_DIM, t, 2);
         app.draw_stars(g, g.w() - 104, y + 1, p.rating(), 17);
         y += 28;
 
