@@ -37,10 +37,17 @@ PowerControl::PowerControl() {
     add(true, root + "/devices/system/cpu/cpu0/cpufreq", "scaling_", "scaling_available_frequencies");
     std::string devfreq = root + "/class/devfreq";
     if (DIR* d = opendir(devfreq.c_str())) {
-        while (dirent* e = readdir(d))
+        std::string others;
+        while (dirent* e = readdir(d)) {
             if (strstr(e->d_name, "gpu")) add(false, devfreq + "/" + e->d_name, "", "available_frequencies");
+            else if (e->d_name[0] != '.') others += std::string(" ") + e->d_name;
+        }
         closedir(d);
+        if (!others.empty()) fprintf(stderr, "power: also in %s:%s\n", devfreq.c_str(), others.c_str());
+    } else {
+        fprintf(stderr, "power: no %s, so the GPU speed can't be read or set there\n", devfreq.c_str());
     }
+    thermal_ = root + "/class/thermal";
 }
 
 void PowerControl::add(bool cpu, const std::string& dir, const char* prefix, const char* steps_file) {
@@ -109,6 +116,11 @@ std::string PowerControl::speeds() const {
         if (!out.empty()) out += ", ";
         out += (u.cpu ? "cpu " : "gpu ") + std::to_string(f / (u.cpu ? 1000 : 1000000)) + " MHz";
     }
+    // The hottest sensor: a hot device slows itself down.
+    long hottest = 0;
+    for (int i = 0; !thermal_.empty() && i < 8; ++i)
+        hottest = std::max(hottest, atol(read_line(thermal_ + "/thermal_zone" + std::to_string(i) + "/temp").c_str()));
+    if (hottest > 0) out += (out.empty() ? "" : ", ") + std::to_string(hottest > 1000 ? hottest / 1000 : hottest) + " C";
     return out;
 }
 
