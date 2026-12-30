@@ -68,10 +68,6 @@ public:
     void text_fit(int x, int y, int max_w, const std::string& s, int size, Color c, double scroll_t = -1, int face = 0);
     std::string ellipsize(const std::string& s, int size, int max_w, int face = 0);
 
-    // A round button character such as U+24CE, drawn so that its circle fits a
-    // line of `size` text whatever size the font gives it. `y` is the text's.
-    void button(int x, int y, const std::string& ch, int size, Color c);
-    int button_width(int size) const { return size * 6 / 5; }
     bool has_character(const std::string& ch);
 
     // Monospace text from a glyph atlas (fast for pattern data). ASCII only.

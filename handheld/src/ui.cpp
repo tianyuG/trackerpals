@@ -357,22 +357,28 @@ void App::draw_header(Gfx& g, const std::string& title, const std::string& right
     g.text_fit(10, 6, room, shown, 19, theme::TEXT, -1, true);
 }
 
-void App::draw_hints(Gfx& g, const std::string& hints, int y) {
-    if (y < 0) {
-        y = g.h() - kHintsH;
-        g.fill(0, y, g.w(), kHintsH, theme::PANEL);
-    }
-    struct Entry {
-        std::string button, text;  // a round button's character, then the words
-    };
-    static const std::map<std::string, std::pair<const char*, const char*>> kRound = {
-        // key: the character, and what to write when the font doesn't have it
+std::string App::button_sign(Gfx& g, const std::string& button) {
+    static const std::map<std::string, std::pair<const char*, const char*>> kSigns = {
+        // the character, and what to write when the font doesn't have it
         {"A", {"\u24B6", "A"}}, {"B", {"\u24B7", "B"}}, {"X", {"\u24CD", "X"}}, {"Y", {"\u24CE", "Y"}},
         {"HoldA", {"\U0001F150", "Hold A"}}, {"HoldB", {"\U0001F151", "Hold B"}},
         {"HoldX", {"\U0001F167", "Hold X"}}, {"HoldY", {"\U0001F168", "Hold Y"}},
         // the sticks, moved and pressed
         {"L", {"\u24C1", "L stick"}}, {"R", {"\u24C7", "R stick"}},
         {"PressL", {"\U0001F15B", "Press L"}}, {"PressR", {"\U0001F161", "Press R"}},
+    };
+    auto it = kSigns.find(button);
+    if (it == kSigns.end()) return button;
+    return g.has_character(it->second.first) ? it->second.first : it->second.second;
+}
+
+void App::draw_hints(Gfx& g, const std::string& hints, int y) {
+    if (y < 0) {
+        y = g.h() - kHintsH;
+        g.fill(0, y, g.w(), kHintsH, theme::PANEL);
+    }
+    struct Entry {
+        std::string button, text;
     };
     const int size = 13, gap = 5;
     std::vector<Entry> entries;
@@ -384,22 +390,16 @@ void App::draw_hints(Gfx& g, const std::string& hints, int y) {
         if (part.empty()) continue;
         Entry entry{"", part};
         size_t space = part.find(' ');
-        auto it = kRound.find(part.substr(0, space));
-        if (it != kRound.end() && space != std::string::npos) {
-            if (g.has_character(it->second.first)) entry = {it->second.first, part.substr(space + 1)};
-            else entry.text = it->second.second + part.substr(space);
-        }
-        width += (entry.button.empty() ? 0 : g.button_width(size) + gap) + g.text_width(entry.text, size);
+        std::string sign = space == std::string::npos ? "" : button_sign(g, part.substr(0, space));
+        if (!sign.empty() && sign != part.substr(0, space)) entry = {sign, part.substr(space + 1)};
+        width += (entry.button.empty() ? 0 : g.text_width(entry.button, size) + gap) + g.text_width(entry.text, size);
         entries.push_back(entry);
     }
     int n = static_cast<int>(entries.size());
     int space = n > 1 ? std::max(6, std::min(20, (g.w() - 20 - width) / (n - 1))) : 0;  // a full line gets narrower gaps
     int x = 10;
     for (auto& e : entries) {
-        if (!e.button.empty()) {
-            g.button(x, y + 4, e.button, size, theme::TEXT);
-            x += g.button_width(size) + gap;
-        }
+        if (!e.button.empty()) x += g.text(x, y + 4, e.button, size, theme::TEXT) + gap;
         g.text_fit(x, y + 4, std::max(0, g.w() - 10 - x), e.text, size, theme::TEXT_DIM);
         x += g.text_width(e.text, size) + space;
     }

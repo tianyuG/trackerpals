@@ -55,6 +55,7 @@ public:
 struct MenuItem {
     std::string label;
     std::function<void()> action;
+    std::string button = "";  // the button that does the same, as in the hints: "HoldX"
 };
 
 struct AppConfig {
@@ -102,6 +103,8 @@ public:
     // `hints` is "A Open   Y Menu   HoldY Next": three spaces between entries.
     // A, B, X and Y are drawn as the round buttons, filled when held.
     void draw_hints(Gfx& g, const std::string& hints, int y = -1);
+    // How a button is written: "Y" is a circled Y, "HoldY" a filled one, others stay as they are.
+    static std::string button_sign(Gfx& g, const std::string& button);
     void draw_mini_player(Gfx& g, int y, double t);
     void draw_stars(Gfx& g, int x, int y, int rating, int size);
     // The sign in front of a hidden file's name. Returns the width it takes.

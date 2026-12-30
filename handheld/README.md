@@ -65,8 +65,9 @@ belongs to the firmware and probably puts the whole device to sleep, which
 stops the music.
 The bottom line lists the main buttons of the current screen.
 
-In the bottom line, a round button means press it; a filled one means hold it for
-half a second.
+In the bottom line, a circled letter means press that button; a filled circle means
+hold it for half a second. The menus show the same signs beside entries that have a
+button of their own.
 
 **File manager**
 
