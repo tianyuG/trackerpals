@@ -456,7 +456,8 @@ bool App::pair_down(Btn b) {
     return true;
 }
 
-void App::button_down(Btn b) {
+void App::button_down(Btn b, bool repeat) {
+    repeating_ = repeat;
     held_ = Btn::None;
     if ((b == Btn::Select || b == Btn::Start) && pair_down(b)) return;
     if (screen_on_ && !stack_.back()->wants_sticks()) {
@@ -614,12 +615,12 @@ void App::run() {
             if (e.type == SDL_QUIT) quit_ = true;
             if (e.type == SDL_KEYDOWN) {
                 Btn b = map_key(e.key.keysym.sym);
-                if (b != Btn::None && !((b == Btn::X || b == Btn::Y) && e.key.repeat)) button_down(b);
+                if (b != Btn::None && !((b == Btn::X || b == Btn::Y) && e.key.repeat)) button_down(b, e.key.repeat);
             }
             if (e.type == SDL_KEYUP) button_up(map_key(e.key.keysym.sym));
         }
 #ifdef TP_TRIMUI
-        pad_->poll(monotonic_seconds(), [this](Btn b) { button_down(b); }, [this](Btn b) { button_up(b); });
+        pad_->poll(monotonic_seconds(), [this](Btn b) { button_down(b, pad_->repeating()); }, [this](Btn b) { button_up(b); });
         if (g_terminated) quit_ = true;
 #endif
         if (held_ != Btn::None && monotonic_seconds() - held_since_ > kHoldSeconds) {

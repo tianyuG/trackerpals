@@ -333,14 +333,10 @@ public:
         std::vector<MenuItem> items;
         Item* it = current();
         if (it && (it->kind == ItemKind::File || it->kind == ItemKind::Subsong))
-{
-            items.push_back({"Info", [this] { show_info(); }, "HoldX"});
             items.push_back({it->hidden ? "Unhide" : "Hide", [this, path = it->path, hide = !it->hidden] { app.set_hidden(path, hide); }});
-        }
         std::string folder = target_folder();
         if (app.player().has_current())
             items.push_back({"Locate Now Playing", [this] { app.locate(app.player().current()->path); }});
-        items.push_back({"Search", [this] { app.show_search(); }, "FN2"});
         items.push_back({std::string("Show: ") + show_label(current_show()), [this] { cycle_show(); }, "L2"});
         if (!folder.empty())
             items.push_back({"Random play: " + basename_of(folder), [this, folder] {
@@ -623,7 +619,11 @@ public:
     void rate(int delta) {
         Player& p = app.player();
         if (!p.current() || !p.current()->subsong_id) return;
-        int r = std::max(0, std::min(5, p.rating() + delta));
+        int r = p.rating() + delta;
+        if (r < 0 || r > 5) {
+            if (app.repeating()) return;  // holding the button stops at the end
+            r = r < 0 ? 5 : 0;
+        }
         p.set_rating(r);
     }
 
@@ -631,10 +631,7 @@ public:
         Player& p = app.player();
         std::vector<MenuItem> items;
         items.push_back({"Visualizer", [this] { app.push(make_visualizer(app)); }});
-        if (p.current()) {
-            items.push_back({"Info", [this] { show_info(false); }});
-            items.push_back({"Artist notes", [this] { show_info(true); }, "HoldX"});
-        }
+        if (p.current()) items.push_back({"Info", [this] { show_info(false); }});
         if (p.current() && pages_ > 1)
             items.push_back({"Next channels  (" + std::to_string(page_ + 1) + "/" + std::to_string(pages_) + ")", [this] { ++page_; }, "HoldY"});
         if (p.shuffling()) items.push_back({"Stop random play", [this] { app.player().stop_shuffle(); }});

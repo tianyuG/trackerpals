@@ -17,6 +17,7 @@ public:
     ~Pad();
     // Calls `press` for every new button press, and again while a direction is held.
     void poll(double now, const std::function<void(Btn)>& press, const std::function<void(Btn)>& release);
+    bool repeating() const { return repeating_; }  // during `press`: a held direction, not a new press
 
 private:
     void open_device();
@@ -30,6 +31,7 @@ private:
     int hat_x_ = 0, hat_y_ = 0, stick_x_ = 0, stick_y_ = 0, right_x_ = 0, right_y_ = 0;  // -1, 0 or 1
     Btn held_ = Btn::None;
     double repeat_at_ = 0;
+    bool repeating_ = false;
 };
 
 }  // namespace tp

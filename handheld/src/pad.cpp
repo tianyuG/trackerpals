@@ -135,7 +135,9 @@ void Pad::poll(double now, const std::function<void(Btn)>& press, const std::fun
     }
     if (held_ != Btn::None && now >= repeat_at_) {
         repeat_at_ = now + kRepeatEvery;
+        repeating_ = true;
         press(held_);
+        repeating_ = false;
     }
 }
 

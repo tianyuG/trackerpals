@@ -97,7 +97,7 @@ The menus show the same signs beside entries that have a button of their own.
 | B | Go up a folder |
 | Right / Left | Expand or collapse a file's subsongs. On a folder, open it or go up |
 | X | Tick tunes for the queue or a playlist; Y then opens the actions |
-| Y | Menu: info, hide or unhide the file, locate Now Playing (jumps to the file that is playing), search, show, random play, queue, playlists, screen off, library and database, settings, quit |
+| Y | Menu: hide or unhide the file, locate Now Playing (jumps to the file that is playing), show, random play, queue, playlists, screen off, library and database, settings, quit |
 | Select (━) | Change the sort: A-Z, Z-A, recently played, least played |
 | L2 | Change what's shown: trackers and chip only (the default), MP3 only, or all |
 | R2 | Play everything in the highlighted folder or zip |
@@ -108,13 +108,13 @@ The menus show the same signs beside entries that have a button of their own.
 | Button | Does |
 |---|---|
 | A / Start | Pause or resume |
-| Up / Down | Rate the tune, 1 to 5 stars (the menu clears it) |
+| Up / Down | Rate the tune, 1 to 5 stars. It wraps around: down from no rating gives 5 stars, up from 5 clears it. Holding the button stops at the end |
 | Left / Right | Seek 10 s back or forward (SID tunes can only go back to the start) |
 | L1 / R1 | Previous or next tune in the queue |
 | L2 / R2 | Previous or next subsong |
 | X | Queue |
 | Hold X | Artist notes |
-| Y | Menu: visualizer, info, artist notes, next channels, add to a playlist, clear the rating, hide, queue, screen off, stop random play, stop |
+| Y | Menu: visualizer, info, next channels, add to a playlist, clear the rating, hide, queue, screen off, stop random play, stop |
 | Hold Y | Next channels, for modules with more than fit on the screen |
 | B | Back |
 
