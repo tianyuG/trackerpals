@@ -17,7 +17,7 @@ Run `python -m trackerpals formats` to see the exact list on your machine.
 | ![Browsing a folder sorted by most recently played](screenshots/browser-recent.png) | ![Now Playing a MOD: oscilloscope, channel meters and scrolling patterns](screenshots/now-playing-mod.png) |
 | ![A SID file expanded into its subsongs](screenshots/browser-subsongs.png) | ![Now Playing a SID: one lane of notes per voice](screenshots/now-playing-sid.png) |
 
-More in [USAGE.md](USAGE.md). The screenshots come from
+More in [RASPBERRY-PI-USAGE.md](RASPBERRY-PI-USAGE.md). The screenshots come from
 `python tools/screenshots.py`, which builds a made-up demo library.
 
 ## What it does

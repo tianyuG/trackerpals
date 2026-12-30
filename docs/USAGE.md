@@ -1,109 +1,210 @@
-# Using trackerpals
+# Using TrackerPals on the Brick Pro
 
-Everything works by touch. Tap to open or play; flick to scroll. The orange
-bar on the right of a list shows where you are, and you can drag it to jump.
+This guide goes through the screens one by one. The
+[handheld README](../handheld/README.md#buttons) lists every button in tables.
+The pictures show a made-up demo library.
 
-## Library
+- [Getting around](#getting-around)
+- [File manager](#file-manager)
+- [Now Playing](#now-playing)
+- [Search](#search)
+- [Queue](#queue)
+- [Playlists and ratings](#playlists-and-ratings)
+- [Hiding tunes](#hiding-tunes)
+- [Info and artist notes](#info-and-artist-notes)
+- [Visualizer](#visualizer)
+- [Settings](#settings)
+- [Library and database](#library-and-database)
 
-![Library folder view](screenshots/browser-folders.png)
+## Getting around
 
-The library opens on **Home**, which lists `~/Music` and any USB drive that is
-plugged in. Inside a folder, subfolders come first, then the files the player
-understands. Other files are hidden.
+Four buttons work on every screen:
 
-- **Format chip:** the coloured label on the right of each file shows its
-  format (MOD, XM, SID, NSF and so on).
-- **Long names** scroll sideways on their own after a short pause.
-- **‹** goes up one folder. **Home** goes back to the list of drives.
+- **Select (━)** opens the file manager.
+- **Start (▶)** opens Now Playing.
+- **FN2** opens search.
+- **Menu** asks to quit.
 
-### Toolbar
+The line at the bottom of the screen shows the main buttons of the screen you
+are on. A circled letter means press that button. A filled circle means hold it
+for half a second. **Y** opens a menu with everything else you can do there.
 
-| Button | What it does |
-| --- | --- |
-| Home | Back to the list of music folders and USB drives |
-| A–Z / Z–A / Recent / Least recent | Changes the sort; tap again for the next one. The two "recent" sorts add a column with when each file was last played. |
-| Lists | Opens your playlists |
-| Random | Plays files at random from this folder and every folder inside it. Nothing repeats until everything has played once, even across a reboot. Tap again (or **Random off** on Now Playing) to stop. |
-| Select | Lets you pick several files, subsongs or folders (see below) |
+To turn the screen off while the music keeps playing, press either stick (search
+uses the sticks for typing, so not there). Any button turns it back on. The
+screen also goes off by itself after two minutes of music, which you can change
+in [Settings](#settings).
 
-![Sorted by most recently played](screenshots/browser-recent.png)
+Press Select and Start together to save a screenshot to
+`Apps/TrackerPals/data/screenshots/` on the card.
+
+## File manager
+
+![Folders](screenshots/brick-pro/browser-folders.png)
+
+**A** opens a folder and **B** goes back up. The top line shows where you are,
+starting from the music folder. **L1** and **R1** move a page at a time. Zip files
+open like folders.
+
+**A** on a tune plays it and queues the other tunes of its folder. To play a whole
+folder with its subfolders, highlight it and press **R2**.
 
 ### Files with several tunes
 
-SID, NSF and some other files hold several tunes (subsongs). Their row shows
-how many, for example **4 ▾**. Tap that pill to list the subsongs, and tap a
-subsong to play it. Each subsong has its own rating, history and place in
-random play.
+SID, NSF and some other files hold several tunes, called subsongs. The number on
+the right says how many. **Right** expands the file and **Left** collapses it.
+Each subsong has its own rating and history.
 
-![Subsongs of a SID file](screenshots/browser-subsongs.png)
+![A SID file with its subsongs](screenshots/brick-pro/browser-subsongs.png)
 
-### Selecting several
+### Sorting and filtering
 
-Tap **Select**, tick what you want, then pick an action:
+**Select (━)** changes the sort: A-Z, Z-A, recently played, least recently
+played. The last two show when each file was last played.
 
-| Button | What it does |
-| --- | --- |
-| New list | Makes a new playlist (named Playlist 1, 2, ...) from the selection |
-| Add to list | Adds the selection to a playlist you pick |
-| Play next | Puts the selection straight after the current track in the queue |
-| Add to queue | Puts the selection at the end of the queue |
-| Cancel | Leaves select mode |
+![Sorted by most recently played](screenshots/brick-pro/browser-recent.png)
 
-Ticking a folder selects every playable file inside it. Ticking a whole file
-with subsongs selects all of its subsongs.
+**L2** changes which files are listed: trackers and chip music only (to begin
+with), MP3 only, or all.
 
-![Select mode](screenshots/browser-select.png)
+### Ticking several
+
+**X** ticks the highlighted file, subsong or folder. Tick as many as you like,
+then press **Y** to play them, play them next, add them to the queue or put them
+in a playlist. **B** clears the ticks.
+
+![Ticked files](screenshots/brick-pro/browser-select.png)
+
+### The menu
+
+![The file manager's menu](screenshots/brick-pro/menu.png)
+
+**Y** opens the menu. The signs on the right are the buttons that do the same
+without the menu. When something is playing, **Locate Now Playing** jumps to its
+file. **Random play** picks tunes from the highlighted folder, or from the folder
+you are in, and repeats nothing until every tune has played once.
 
 ## Now Playing
 
-![Now Playing a module](screenshots/now-playing-mod.png)
+![A module in Now Playing](screenshots/brick-pro/now-playing-mod.png)
 
-Tapping a file plays it and opens Now Playing. From top to bottom:
+From top to bottom: the title, the format and file name, the stars, an
+oscilloscope, one lane per channel, and the progress bar.
 
-- **Title**, and for files with subsongs, **‹ 2/4 ›** to change tune.
-- **Format chip**, the author or file name, and **stars**. Tap a star to rate
-  1–5; tap the same star again to clear the rating.
-- **Oscilloscope** of the whole mix.
-- **One lane per channel.** The shaded bar behind each lane is that channel's
-  level. Tracker formats (MOD, XM, S3M, IT...) scroll their pattern data, with
-  the playing row highlighted. SID files show the note each voice is playing.
-  Console formats (NSF, SPC...) show the overall level for now.
-- **Progress bar:** tap anywhere on it to jump there.
-- **Previous / Play-pause / Next.** Previous restarts the track if it has
-  played for more than 3 seconds.
-- **Queue** opens the queue. **Channels** appears when a file has more
-  channels than fit, and pages through them.
+Modules scroll their patterns, with the playing row highlighted. SID tunes show
+the note each voice plays. The coloured bar behind each lane is how loud that
+channel is. If a tune has more channels than fit, hold **Y** for the next ones.
 
-![Now Playing a SID file](screenshots/now-playing-sid.png)
+- **A** or **Start** pauses and resumes.
+- **Up** and **Down** change the stars.
+- **Left** and **Right** go back or forward 10 seconds. SID tunes can only go back
+  to the start.
+- **L1** and **R1** are the previous and next tune, **L2** and **R2** the previous
+  and next subsong.
+- **X** opens the queue. Hold **X** for the artist's notes.
 
-While you browse, a bar at the bottom shows what is playing, with play-pause
-and next. Tap it to return to Now Playing.
+A green bracket around the progress bar marks the part that repeats, when a tune
+loops back to somewhere other than its start.
+
+![The menu in Now Playing](screenshots/brick-pro/menu-now-playing.png)
+
+## Search
+
+![Search](screenshots/brick-pro/search.png)
+
+Press **FN2** and type with the right stick: move it over the keys and press it.
+The D-pad and **A** work too. **B** deletes a letter. Results appear as you type.
+
+Pick a result with the left stick and press that stick to play it.
+
+- **X** switches between track name, artist and file name. Track name also finds
+  named subsongs.
+- **Y** switches between this folder and this folder with its subfolders. To
+  search everything, open the top folder in the file manager first.
+
+If you type several words, all of them have to match. Search only finds files
+that the **L2** filter shows.
 
 ## Queue
 
-![Queue](screenshots/queue.png)
+![A folder in the queue](screenshots/brick-pro/queue-folder.png)
 
-The queue is a list that stays put: tracks remain after they play, and **▶**
-marks the current one. When a track ends, the next one in the queue plays.
-Tapping a file in the library plays it at once and adds it just after the
-current position. Tap any queue entry to play from there. **Clear** (tap twice
-to confirm) empties it.
+Tunes stay in the queue after they play, and an arrow marks the current one. A
+folder is one row: **Right** expands it, **Left** collapses it. **A** plays from the
+highlighted row, **X** removes it, and **Y** offers to clear the queue.
 
-## Playlists
+## Playlists and ratings
 
-![Playlists](screenshots/playlists.png)
+![Playlists](screenshots/brick-pro/playlists.png)
 
-Open a playlist to see its tracks. Tap a track to play from there, or use
-**Play** for the whole list. Both put the tracks into the queue after the
-current position. **Add to queue** puts them at the end. **Delete** (tap twice)
-removes the playlist but leaves the files alone.
+Open **Playlists** from the file manager's menu. The first three fill themselves:
+all tunes with 5 stars, with 4 stars, and with either.
 
-## Ratings and history
+To make your own, tick tunes with **X** in the file manager, press **Y** and pick
+**New playlist**. In Now Playing, the menu has **Add to playlist**. Deleting a
+playlist leaves the files alone.
 
-Ratings and the last 10 plays are stored per tune. A play counts once a track
-has played for 30 seconds (or to the end, if shorter). Both survive renaming
-or moving the file, because they are tied to its contents.
+Ratings and the last 10 plays belong to the contents of a file, so they survive
+renaming and moving it. A play counts after 30 seconds, or at the end of a
+shorter tune.
 
-## Keyboard (for development)
+## Hiding tunes
 
-When run in a window: **Space** play-pause, **Esc** back, **Q** quit.
+![Hidden files](screenshots/brick-pro/browser-hidden.png)
+
+Choose **Hide** in the menu of the file manager or Now Playing for tunes you never
+want to hear. They stay in the list with a burgundy ∅, but the queue, playlists
+and random play skip them. Hiding a file hides all its subsongs.
+
+Press **A** on a hidden file to unhide it, or use the menu.
+
+![Unhiding a file](screenshots/brick-pro/unhide.png)
+
+## Info and artist notes
+
+Hold **X** on a file in the file manager. **Left** and **Right** switch between the
+two pages.
+
+![Info](screenshots/brick-pro/info.png)
+
+Artists often left messages in the names of their samples and instruments. The
+second page shows them in their original layout.
+
+![Artist notes](screenshots/brick-pro/info-notes.png)
+
+## Visualizer
+
+![Neon Bloom](screenshots/brick-pro/visualizer-bloom.png)
+
+Open it from the menu in Now Playing. **Left** and **Right** change the effect.
+**Up** and **Down** make it sharper or softer; softer runs faster. **X** changes how
+much text stays on the screen, and **B** goes back.
+
+![Channel Orbs](screenshots/brick-pro/visualizer-orbs.png)
+
+You can [add your own effects](../handheld/README.md#visualizer-effects).
+
+## Settings
+
+![Settings](screenshots/brick-pro/settings.png)
+
+Open **Settings** from the file manager's menu. **Left** and **Right** change the
+highlighted setting. Changes to the sound apply from the next tune.
+
+- **SID engine:** the default is the lightest. For a more accurate one, watch the
+  audio load at the bottom, as described under
+  [SID quality](../handheld/README.md#sid-quality).
+- **Looped section plays:** how often the repeating part of a tune plays.
+- **Tunes that never end play for:** the time limit for tunes that give no length.
+- **Take a screenshot with ━ + ▶:** turns the screenshot buttons on or off.
+
+## Library and database
+
+![Library and database](screenshots/brick-pro/library.png)
+
+TrackerPals indexes the card in the background when it starts, and the top line
+shows how far it has got. If you take files off the card, their ratings and
+history are kept in case they come back.
+
+This screen, in the file manager's menu, can scan the card again, move missing
+files to an archive, and write lists of your ratings to text files. The
+[handheld README](../handheld/README.md#library-and-database) explains each one.

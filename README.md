@@ -37,8 +37,9 @@ as an app on the stock firmware, so nothing needs flashing.
    fine.
 4. Open **Apps → TrackerPals** on the Brick Pro.
 
-The [handheld README](handheld/README.md) has the details: every button and
-setting, updating, adding visualizer effects, and Bluetooth.
+The [usage guide](docs/USAGE.md) shows every screen in pictures. The
+[handheld README](handheld/README.md) has the details: every button and setting,
+updating, adding visualizer effects, and Bluetooth.
 
 ## Build
 
