@@ -172,7 +172,7 @@ A green bracket under the progress bar marks the part that repeats. When the tun
 plays it again, a bracket above the bar marks each of those times.
 
 **Info** (hold X in the file manager and in Now Playing) has two pages; Left and Right
-switch between them:
+switch between them, and B or X goes back:
 
 - **Info:** title, artist, format, the program it was made with, length, where
   it loops, file size, file date, date added, last played (and the plays before

@@ -73,6 +73,11 @@ def main() -> None:
     assert play("A,FN1,RIGHT,DOWN,A", amiga) == tunes[1]
     assert play("A,SELECT,FN1,FN1,DOWN,DOWN,A", amiga) == tunes[2], "back in the file manager"
 
+    # X, pressed or held, closes the info screens that it opens.
+    for keys in ("A,X,X,R1", "A,X,HOLDX,R1", "A,HOLDX,X,R1", "A,HOLDX,HOLDX,R1"):
+        assert play(keys, amiga) == tunes[1], keys
+    assert play("DOWN,HOLDX,X,A", amiga) == tunes[1], "back in the file manager"
+
     # The stars wrap around: none, down to 5, up to none, up to 1.
     assert [rate("DOWN"), rate("DOWN"), rate("UP"), rate("UP"), rate("UP")] == [5, 4, 5, 0, 1]
     print("ok")

@@ -178,7 +178,8 @@ Press **A** on a hidden file to unhide it, or use the menu.
 ## Info and artist notes
 
 Hold **X** on a file in the file manager, or while a tune plays in Now Playing.
-**Left** and **Right** switch between the two pages.
+**Left** and **Right** switch between the two pages. **B** goes back, and so does **X**,
+pressed or held.
 
 ![Info](screenshots/brick-pro/info.png)
 

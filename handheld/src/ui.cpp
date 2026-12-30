@@ -411,7 +411,8 @@ void App::draw_hints(Gfx& g, const std::string& hints, int y) {
         g.fill(0, y, g.w(), kHintsH, theme::PANEL);
     }
     struct Entry {
-        std::string button, text;
+        std::vector<std::string> buttons;  // more than one: any of them does it
+        std::string text;
     };
     const int size = 13, gap = 5;
     std::vector<Entry> entries;
@@ -421,19 +422,35 @@ void App::draw_hints(Gfx& g, const std::string& hints, int y) {
         std::string part = hints.substr(i, e - i);
         i = std::min(hints.size(), e + 3);
         if (part.empty()) continue;
-        Entry entry{"", part};
+        Entry entry{{}, part};
         size_t space = part.find(' ');
-        std::string sign = space == std::string::npos ? "" : button_sign(g, part.substr(0, space));
-        if (is_sign(sign) && sign != part.substr(0, space)) entry = {sign, part.substr(space + 1)};
-        else if (!sign.empty()) entry.text = sign + part.substr(space);
-        width += (entry.button.empty() ? 0 : g.sign_width(entry.button, size) + gap) + g.text_width(entry.text, size);
+        if (space != std::string::npos) {
+            std::stringstream names(part.substr(0, space));
+            std::vector<std::string> signs;
+            std::string joined;
+            bool drawn = true;
+            for (std::string name; std::getline(names, name, '/');) {
+                signs.push_back(button_sign(g, name));
+                joined += (joined.empty() ? "" : "/") + signs.back();
+                drawn = drawn && is_sign(signs.back()) && signs.back() != name;
+            }
+            if (drawn) entry = {signs, part.substr(space + 1)};
+            else entry.text = joined + part.substr(space);
+        }
+        for (auto& b : entry.buttons) width += g.sign_width(b, size);
+        if (!entry.buttons.empty()) width += gap + static_cast<int>(entry.buttons.size() - 1) * g.text_width("/", size);
+        width += g.text_width(entry.text, size);
         entries.push_back(entry);
     }
     int n = static_cast<int>(entries.size());
     int space = n > 1 ? std::max(6, std::min(20, (g.w() - 20 - width) / (n - 1))) : 0;  // a full line gets narrower gaps
     int x = 10;
     for (auto& e : entries) {
-        if (!e.button.empty()) x += g.sign(x, y + 4, e.button, size, theme::TEXT) + gap;
+        for (size_t i = 0; i < e.buttons.size(); ++i) {
+            if (i) x += g.text(x, y + 4, "/", size, theme::TEXT_DIM);
+            x += g.sign(x, y + 4, e.buttons[i], size, theme::TEXT);
+        }
+        if (!e.buttons.empty()) x += gap;
         g.text_fit(x, y + 4, std::max(0, g.w() - 10 - x), e.text, size, theme::TEXT_DIM);
         x += g.text_width(e.text, size) + space;
     }

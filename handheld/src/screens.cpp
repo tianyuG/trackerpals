@@ -1411,7 +1411,7 @@ public:
             case Btn::Down: ++top_; break;
             case Btn::L1: top_ -= page; break;
             case Btn::R1: top_ += page; break;
-            case Btn::B: app.pop(); return;
+            case Btn::B: case Btn::X: case Btn::HoldX: app.pop(); return;  // X opened it
             default: break;
         }
     }
@@ -1457,7 +1457,7 @@ public:
     }
 
     bool animated() const override { return true; }
-    std::string hints() override { return "\xe2\x86\x90\xe2\x86\x92 Info / Artist notes   \xe2\x86\x91\xe2\x86\x93 Scroll   L1/R1 Page   B Back"; }
+    std::string hints() override { return "\xe2\x86\x90\xe2\x86\x92 Info / Artist notes   \xe2\x86\x91\xe2\x86\x93 Scroll   L1/R1 Page   B/X/HoldX Back"; }
 
 private:
     struct Line {
