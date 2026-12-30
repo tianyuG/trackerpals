@@ -81,6 +81,10 @@ public:
     void mono_text(int x, int y, const std::string& s, int size, Color c);
     int mono_columns(int size, int w);  // how many characters fit in a width
 
+    // Drawing in screen pixels, where rounding to layout units would show.
+    int px(double v) const { return static_cast<int>(std::floor(v * scale_)); }
+    void fill_px(int x, int y, int w, int h, Color c);
+
     // The screen backlight, for screen-off while music plays.
     void set_backlight(bool on);
 
@@ -88,11 +92,9 @@ private:
     static const int kSignFace = 4;  // regular, kSignLarger screen pixels larger
     static const int kSignLarger = 2;
     TTF_Font* font(int size, int face);
-    // Layout units to screen pixels, and back (rounded up).
-    int px(double v) const { return static_cast<int>(std::floor(v * scale_)); }
+    // Screen pixels to layout units, rounded up.
     int units(int pixels) const { return static_cast<int>(std::ceil(pixels / scale_)); }
     int font_px(int size) const { return static_cast<int>(size * scale_ + 0.5); }
-    void fill_px(int x, int y, int w, int h, Color c);
     SDL_Surface* rendered(const std::string& s, int size, Color c, int face);
     struct Atlas {
         SDL_Surface* glyphs = nullptr;  // 95 printable ASCII chars in a row

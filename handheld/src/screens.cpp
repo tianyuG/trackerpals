@@ -751,15 +751,19 @@ public:
             // The part that repeats: a line under the bar, with a post at each
             // end. Each time it plays again: the same above the bar. Neighbours
             // share their post, as there is no pause between them.
-            auto at = [&](double s) { return bx + static_cast<int>(bw * std::max(0.0, std::min(1.0, s / song.duration))); };
+            // In screen pixels, a whole number for each time, so all are the same width.
+            double per_second = (g.px(bx + bw) - g.px(bx)) / song.duration;
+            int width = std::max(1, static_cast<int>(std::lround(loop * per_second)));
+            int end = g.px(bx) + static_cast<int>(std::lround((song.loop_start + song.loop_plays * loop) * per_second));
+            int thick = g.px(2), tall = g.px(13), last = g.px(bx + bw);
             for (int i = 0; i < song.loop_plays; ++i) {
-                double from = song.loop_start + i * loop;
-                if (from >= song.duration) break;
-                int a = at(from) - 1, b = std::max(a + 4, at(from + loop) + 1);
-                int top = i ? by - 5 : by;
-                g.fill(a, i ? by - 5 : by + 11, b - a, 2, theme::GOOD);
-                g.fill(a, top, 2, 13, theme::GOOD);
-                g.fill(b - 2, top, 2, 13, theme::GOOD);
+                int from = end - (song.loop_plays - i) * width, to = std::min(last, from + width);
+                if (from >= last) break;  // the tune is cut off before
+                int a = from - thick / 2, b = to - thick / 2 + thick;
+                int top = g.px(i ? by - 5 : by);
+                g.fill_px(a, i ? top : top + tall - thick, b - a, thick, theme::GOOD);
+                g.fill_px(a, top, thick, tall, theme::GOOD);
+                g.fill_px(b - thick, top, thick, tall, theme::GOOD);
             }
         }
         g.text(bx - 10, fy + 8, fmt_time(pos), 15, theme::TEXT_DIM, Align::Right);
