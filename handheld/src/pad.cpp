@@ -106,6 +106,7 @@ void Pad::event(const input_event& e, double now, const std::function<void(Btn)>
             // The triggers report 255 when pressed and 0 when released.
             case ABS_Z:
                 if (e.value > 127 && !l2_) press(Btn::L2);
+                if (e.value <= 127 && l2_) release(Btn::L2);
                 l2_ = e.value > 127;
                 break;
             case ABS_RZ:

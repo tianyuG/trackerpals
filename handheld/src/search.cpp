@@ -1,9 +1,11 @@
-// Search: results on top, a keyboard below. The left stick picks a result, the
-// right stick and the D-pad move over the keys.
+// Search: results on top, a keyboard below. The left stick picks a result and
+// opens the Add to playlist and Add to queue menus, the right stick and the
+// D-pad move over the keys.
 #include <algorithm>
 #include <chrono>
 #include <future>
 
+#include "keyboard.h"
 #include "screens.h"
 #include "vfs.h"
 
@@ -12,29 +14,7 @@ namespace tp {
 namespace {
 const int kHeaderH = 34, kHintsH = 24, kRowH = 36, kChipW = 40;
 const int kQueryH = 38, kOptionsH = 24;
-const int kKeyW = 56, kKeyH = 28, kKeyGap = 4, kColumns = 10;
 const size_t kMaxHits = 200;
-
-struct Key {
-    std::string label;
-    char types;  // '\b' deletes
-    int col, width;
-};
-
-const std::vector<std::vector<Key>>& keyboard() {
-    static const std::vector<std::vector<Key>> rows = [] {
-        std::vector<std::vector<Key>> out;
-        for (const char* line : {"1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"}) {
-            std::vector<Key> row;
-            for (const char* c = line; *c; ++c) row.push_back({std::string(1, *c), *c, static_cast<int>(row.size()), 1});
-            out.push_back(row);
-        }
-        out[2].push_back({"del", '\b', 9, 1});
-        out[3].push_back({"space", ' ', 7, 3});
-        return out;
-    }();
-    return rows;
-}
 
 class SearchScreen : public Screen {
 public:
@@ -44,31 +24,47 @@ public:
     bool is_search() const override { return true; }
     bool wants_sticks() const override { return true; }
 
-    int rows() const { return (480 - kHeaderH - kQueryH - kOptionsH - kHintsH - 4 * (kKeyH + kKeyGap) - 8) / kRowH; }
+    int rows() const { return (480 - kHeaderH - kQueryH - kOptionsH - kHintsH - keyboard_.height()) / kRowH; }
 
     void on_show() override { stale_ = true; }  // something may have been hidden or unhidden
 
     void key(Btn b) override {
         int n = static_cast<int>(hits_.size());
+        bool changed = false;
         switch (b) {
-            case Btn::LUp: if (n) pick((sel_ + n - 1) % n); break;
-            case Btn::LDown: if (n) pick((sel_ + 1) % n); break;
-            case Btn::L1: case Btn::LLeft: pick(sel_ - rows()); break;
-            case Btn::R1: case Btn::LRight: pick(sel_ + rows()); break;
-            case Btn::LPress: play(); break;
-            case Btn::Up: case Btn::RUp: move_row(-1); break;
-            case Btn::Down: case Btn::RDown: move_row(+1); break;
-            case Btn::Left: case Btn::RLeft: move_column(-1); break;
-            case Btn::Right: case Btn::RRight: move_column(+1); break;
-            case Btn::A: case Btn::RPress: type(keyboard()[row_][key_].types); break;
+            case Btn::LUp: if (n) pick((sel_ + n - 1) % n); return;
+            case Btn::LDown: if (n) pick((sel_ + 1) % n); return;
+            case Btn::LLeft: case Btn::LRight:
+                if (n && !app.repeating()) {
+                    SearchHit hit = hits_[static_cast<size_t>(sel_)];
+                    auto tunes = [this, hit](int& left_out) {
+                        left_out = 0;
+                        std::vector<QueueItem> out;
+                        for (long id : app.player().ids_for({{hit.path, hit.subsong}})) {
+                            QueueItem q;
+                            q.id = id;
+                            out.push_back(q);
+                            if (hit.subsong < 0) break;
+                        }
+                        return out;
+                    };
+                    if (b == Btn::LLeft) add_to_playlist_menu(app, tunes, nullptr, MenuExtra());
+                    else add_to_queue_menu(app, tunes, nullptr, MenuExtra());
+                }
+                return;
+            case Btn::LPress: play(); return;
             case Btn::B:
-                if (text_.empty()) app.pop();
-                else type('\b');
+                if (keyboard_.text().empty()) app.pop();
+                else {
+                    keyboard_.erase();
+                    changed = true;
+                }
                 break;
-            case Btn::X: by_ = static_cast<SearchBy>((static_cast<int>(by_) + 1) % 3); changed(); break;
-            case Btn::Y: subfolders_ = !subfolders_; changed(); break;
-            default: break;
+            case Btn::X: by_ = static_cast<SearchBy>((static_cast<int>(by_) + 1) % 3); changed = true; break;
+            case Btn::Y: subfolders_ = !subfolders_; changed = true; break;
+            default: keyboard_.key(b, changed); break;
         }
+        if (changed) this->changed();
     }
 
     void draw(Gfx& g, double t) override {
@@ -78,10 +74,10 @@ public:
         // what is typed
         int y = kHeaderH;
         g.fill(0, y, g.w(), kQueryH, theme::PANEL_HI);
-        if (text_.empty()) g.text(24, y + 7, "Type to search", 20, theme::TEXT_DIM);
-        else g.text(12, y + 7, text_, 20, theme::TEXT);
-        if (std::fmod(t, 1.0) < 0.6) g.fill(13 + g.text_width(text_, 20), y + 8, 2, 22, theme::ACCENT);
-        if (!text_.empty()) {
+        const std::string& text = keyboard_.text();
+        if (text.empty()) g.text(24, y + 7, "Type to search", 20, theme::TEXT_DIM);
+        keyboard_.draw_text(g, 12, y + 7, 20, theme::TEXT, t);
+        if (!text.empty()) {
             std::string count = hits_.size() >= kMaxHits ? std::to_string(kMaxHits) + "+" : std::to_string(hits_.size());
             g.text(g.w() - 12, y + 10, running_.valid() ? "..." : count + " found", 15, theme::TEXT_DIM, Align::Right);
         }
@@ -99,13 +95,14 @@ public:
             int h = r * kRowH, bar = std::max(16, h * r / n);
             g.fill(g.w() - 5, kHeaderH + kQueryH + kOptionsH + (h - bar) * top_ / (n - r), 3, bar, theme::ACCENT);
         }
-        if (!n && !text_.empty() && !running_.valid())
+        if (!n && !keyboard_.text().empty() && !running_.valid())
             g.text(g.w() / 2, kHeaderH + kQueryH + kOptionsH + 60, "Nothing found", 18, theme::TEXT_DIM, Align::Center);
-        draw_keyboard(g);
+        keyboard_.draw(g, g.h() - kHintsH - keyboard_.height());
     }
 
     std::string hints() override {
-        return "L Result   PressL Play   R Key   PressR Type   B " + std::string(text_.empty() ? "Back" : "Delete");
+        return "L Result   PressL Play   R Key   PressR Type   L1/R1 Cursor   L2 Shift   R2 Space   B " +
+               std::string(keyboard_.text().empty() ? "Back" : "Delete");
     }
 
 private:
@@ -122,31 +119,8 @@ private:
         app.play_file(hit.path, hit.subsong);
     }
 
-    void move_row(int step) {
-        const auto& rows = keyboard();
-        int col = rows[row_][key_].col + (rows[row_][key_].width - 1) / 2;
-        if (rows[row_][key_].width == 1) column_ = col;  // remembered across the wide key
-        else if (column_ < rows[row_][key_].col) column_ = col;
-        row_ = (row_ + rows.size() + static_cast<size_t>(step + static_cast<int>(rows.size()))) % rows.size();
-        for (key_ = 0; key_ + 1 < rows[row_].size() && rows[row_][key_ + 1].col <= column_;) ++key_;
-    }
 
-    void move_column(int step) {
-        size_t n = keyboard()[row_].size();
-        key_ = (key_ + n + static_cast<size_t>(step + static_cast<int>(n))) % n;
-        column_ = keyboard()[row_][key_].col;
-    }
 
-    void type(char c) {
-        if (c == '\b') {
-            if (text_.empty()) return;
-            text_.pop_back();
-        } else {
-            if (text_.size() >= 40 || (c == ' ' && (text_.empty() || text_.back() == ' '))) return;
-            text_ += c;
-        }
-        changed();
-    }
 
     void changed() {
         stale_ = true;
@@ -164,12 +138,12 @@ private:
         }
         if (!stale_) return;
         stale_ = false;
-        if (text_.empty()) {
+        if (keyboard_.text().empty()) {
             hits_.clear();
             return;
         }
         Database* db = &app.db();
-        std::string text = text_, folder = app.browser_folder();
+        std::string text = keyboard_.text(), folder = app.browser_folder();
         SearchBy by = by_;
         bool sub = subfolders_ || folder.empty();
         running_ = std::async(std::launch::async, [=] { return db->search(text, by, folder, sub, kMaxHits); });
@@ -190,23 +164,8 @@ private:
                    sel ? t - scroll_start_ : -1);
     }
 
-    void draw_keyboard(Gfx& g) {
-        const auto& rows = keyboard();
-        int x0 = (g.w() - kColumns * kKeyW - (kColumns - 1) * kKeyGap) / 2;
-        int y = g.h() - kHintsH - 4 - static_cast<int>(rows.size()) * (kKeyH + kKeyGap);
-        g.fill(0, y - 4, g.w(), g.h() - kHintsH - y + 4, theme::PANEL);
-        for (size_t r = 0; r < rows.size(); ++r, y += kKeyH + kKeyGap) {
-            for (size_t k = 0; k < rows[r].size(); ++k) {
-                const Key& key = rows[r][k];
-                bool on = r == row_ && k == key_;
-                int x = x0 + key.col * (kKeyW + kKeyGap), w = key.width * (kKeyW + kKeyGap) - kKeyGap;
-                g.fill(x, y, w, kKeyH, on ? theme::ACCENT : theme::PANEL_HI);
-                g.text(x + w / 2, y + 3, key.label, 18, on ? theme::BG : theme::TEXT, Align::Center, on);
-            }
-        }
-    }
 
-    std::string text_;
+    Keyboard keyboard_{false, 40};
     SearchBy by_ = SearchBy::Title;
     bool subfolders_ = false;
     std::vector<SearchHit> hits_;
@@ -214,8 +173,6 @@ private:
     bool stale_ = false;
     int sel_ = 0, top_ = 0;
     double scroll_start_ = -1;
-    size_t row_ = 1, key_ = 0;
-    int column_ = 0;
 };
 }  // namespace
 

@@ -77,10 +77,10 @@ def main() -> None:
     assert play(at_third + ",FN1,RIGHT,DOWN,A", p.music) == order[4]
     assert len(queue()) == 5
     # Removing the row above keeps the place.
-    assert play(at_third + ",FN1,RIGHT,UP,X,DOWN,A", p.music) == order[4]
+    assert play(at_third + ",FN1,RIGHT,UP,Y,DOWN,A", p.music) == order[4]
     assert [r[0] for r in queue()] == [ids[n] for n in order if n != order[1]]
 
-    assert play(at_third + ",FN1,HOLDX", p.music) == "" and not queue()
+    assert play(at_third + ",FN1,HOLDY", p.music) == "" and not queue()
     print("ok")
 
 

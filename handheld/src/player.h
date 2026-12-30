@@ -81,9 +81,18 @@ public:
     bool play_items(const std::vector<QueueItem>& items, size_t start = 0);
     // A playlist as one queue group.
     std::vector<QueueItem> playlist_group(const std::string& name, const std::vector<long>& ids);
+    std::vector<QueueItem> playlist_group(const std::string& name, const std::vector<QueueItem>& entries);
+    // Play next: right after the tune playing. Play last: at the end of the
+    // block playing, which is the other subsongs of its file queued with it,
+    // or else the rest of its group. Groups in `items` get new numbers.
+    // End: at the very end of the queue.
+    enum class Where { Next, Last, End };
+    void add_to_queue(std::vector<QueueItem> items, Where where);
     // Every tune under a folder or zip, as one queue group. Files that aren't
     // indexed yet are indexed, but only for a few seconds; `left_out` counts the rest.
     std::vector<QueueItem> folder_items(const std::string& folder, int* left_out = nullptr);
+    // The same with the files in the order given.
+    std::vector<QueueItem> folder_items(const std::string& folder, const std::vector<std::string>& files, int* left_out);
     std::vector<long> ids_for(const std::vector<std::pair<std::string, int>>& items);  // subsong -1 = all
     void clear_queue();
     bool start_shuffle(const std::string& folder);
@@ -115,9 +124,12 @@ private:
     bool start(const std::string& path, int subsong);
     std::vector<QueueItem> group_items(const std::vector<std::string>& files, const std::string& folder, double seconds,
                                        int* left_out);
-    int place(const std::vector<QueueItem>& items);
+    int place(std::vector<QueueItem> items);
+    void renumber(std::vector<QueueItem>& items);
     bool next_shuffle();
+public:
     long new_group();
+private:
     std::string queue_path(const QueueItem& item);
     // Starts UADE's helper ahead of a UADE tune that comes next, or stops the spare.
     void prepare_next(int pos);

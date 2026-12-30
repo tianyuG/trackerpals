@@ -31,7 +31,7 @@ are on. A circled letter means press that button. A filled circle means hold it
 for half a second. **Y** opens a menu with everything else you can do there.
 
 To turn the screen off while the music keeps playing, press either stick (search
-uses the sticks for typing, so not there). The screen also goes off by itself
+and the queue use the stick presses, so not there). The screen also goes off by itself
 after two minutes of music. Any button turns it back on. [Settings](#settings) can
 change the two minutes, and let the shoulder buttons skip songs while the screen
 is off.
@@ -77,9 +77,27 @@ all files. The top line shows the filter when it is one of the last two.
 
 **X** ticks the highlighted file, subsong or folder. Tick as many as you like,
 then press **Y** to play them, play them next, add them to the queue or put them
-in a playlist. **B** clears the ticks.
+in a playlist. **B** clears the ticks. They go in the order the file manager
+shows them, and a folder, or a file with several subsongs, stays together as one
+row.
 
 ![Ticked files](screenshots/brick-pro/browser-select.png)
+
+### Adding with the left stick
+
+Push the left stick **left** for **Add to playlist**: it lists your playlists
+(or offers a new one when you have none) and adds the ticked tunes, or the
+highlighted row. Push it **right** for **Add to queue**:
+
+- **Play next** puts them right after the tune you hear.
+- **Play last** puts them at the end of what is playing now: after the other
+  subsongs of the file, or else at the end of its folder or playlist, before
+  whatever was queued after that.
+
+![Add to queue](screenshots/brick-pro/add-to-queue.png)
+
+With either menu open, pushing the stick the same way again closes it and jumps
+to the top (left) or bottom (right) of the list, or of the open file's subsongs.
 
 ### The menu
 
@@ -128,7 +146,15 @@ repeats is a [setting](#settings).
 Press **FN2** and type with the right stick: move it over the keys and press it.
 The D-pad and **A** work too. **B** deletes a letter. Results appear as you type.
 
-Pick a result with the left stick and press that stick to play it.
+Pick a result with the left stick and press that stick to play it. Push it left
+or right to add the result to a playlist or the queue, as in the file manager.
+
+**L1** and **R1** move the cursor, **R2** types a space and **L2** is shift for
+one key: capitals, and on the number row . , - _ ' " & + ( ). The keyboard that
+asks for a playlist's name works the same way, and there holding **L2** turns on
+caps lock (⇪) until you press L2 again. **Y** saves the name.
+
+![The keyboard, shifted](screenshots/brick-pro/keyboard.png)
 
 - **X** switches between track name, artist and file name. Track name also finds
   named subsongs.
@@ -149,8 +175,24 @@ A folder or a playlist is one row: **Right** expands it
 and **Left** collapses it. Expanding the one that is playing goes straight to the tune
 you hear.
 
-**A** plays from the highlighted row and **X** removes it. Hold **X** to clear the whole
-queue; it doesn't ask first, and the current tune plays on.
+**A** plays from the highlighted row, **Y** removes it, and holding **Y** clears
+the whole queue; it doesn't ask first, and the current tune plays on.
+
+**X** ticks rows, as in the file manager. Once something is ticked, hold **Y**
+and press Up or Down to tick every row on the way. Then:
+
+- **L2** turns the ticked tunes off: they stay in the queue, grey and struck
+  through, but are skipped. **R2** turns them on again, and **A** turns each one
+  the other way.
+- **Y** removes them, and **B** clears the ticks.
+
+Without anything ticked, L2 and R2 turn the highlighted row off and on.
+
+![Two tunes ticked, one turned off](screenshots/brick-pro/queue-ticked.png)
+
+Inside an open folder or file, press the right stick to change its order:
+Custom (the order it came in), A-Z, Z-A, [A-Z] and [Z-A]. The right stick also
+moves up and down.
 
 ## Playlists and ratings
 
@@ -159,9 +201,14 @@ queue; it doesn't ask first, and the current tune plays on.
 Open **Playlists** from the file manager's menu. The first three fill themselves:
 all tunes with 5 stars, with 4 stars, and with either.
 
-To make your own, tick tunes with **X** in the file manager, press **Y** and pick
-**New playlist**. In Now Playing, the menu has **Add to playlist**. Deleting a
-playlist leaves the files alone.
+Press **X** to make a new playlist; it asks for a name. Add tunes with the left
+stick in the file manager or search, or tick them, press **Y** and pick **New
+playlist** or **Add to playlist**. In Now Playing, the menu has **Add to
+playlist**. **Y** on a playlist plays it, adds it to the queue, renames it or
+deletes it. Deleting a playlist leaves the files alone.
+
+Inside a playlist, the buttons are the same as in the queue: tick, turn tunes
+off and on, remove them, and sort a folder with the right stick.
 
 Playing any tune of a playlist puts the whole playlist into the queue, as one row.
 

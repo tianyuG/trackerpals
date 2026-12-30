@@ -39,6 +39,8 @@ jobs:
 
       - name: Amiga formats through UADE
         run: python3 handheld/tests/test_uade.py
+      - name: Amiga formats through lists
+        run: python3 handheld/tests/test_lists.py
 
       - name: Check notes and loop points
         run: python3 handheld/tests/test_info.py

@@ -130,6 +130,13 @@ void migrate(sqlite3* db) {
     add_column(db, "subsongs", "number", "INTEGER");
     add_column(db, "queue", "grp", "INTEGER NOT NULL DEFAULT 0");
     add_column(db, "queue", "folder", "TEXT");
+    for (const char* table : {"queue", "playlist_items"}) {
+        add_column(db, table, "off", "INTEGER NOT NULL DEFAULT 0");
+        add_column(db, table, "ord", "INTEGER NOT NULL DEFAULT 0");
+        add_column(db, table, "sort", "INTEGER NOT NULL DEFAULT 0");
+    }
+    add_column(db, "playlist_items", "grp", "INTEGER NOT NULL DEFAULT 0");
+    add_column(db, "playlist_items", "folder", "TEXT");
 }
 
 }  // namespace
@@ -164,6 +171,30 @@ public:
 private:
     sqlite3_stmt* s_ = nullptr;
 };
+
+// Columns: subsong_id, grp, folder, off, ord, sort.
+QueueItem Database::read_item(Stmt& s) {
+    QueueItem q;
+    q.id = s.i64(0);
+    q.group = s.i64(1);
+    q.folder = s.text(2);
+    q.off = s.i64(3) != 0;
+    q.order = static_cast<int>(s.i64(4));
+    q.sort = static_cast<int>(s.i64(5));
+    return q;
+}
+
+void Database::bind_item(Stmt& s, int first, const QueueItem& q) {
+    s.bind(first, q.id).bind(first + 1, q.group);
+    if (q.group) s.bind(first + 2, q.folder); else s.bind_null(first + 2);
+    s.bind(first + 3, static_cast<long>(q.off)).bind(first + 4, static_cast<long>(q.order)).bind(first + 5, static_cast<long>(q.sort));
+}
+
+const char* block_sort_label(int sort) {
+    static const char* names[] = {"Custom", "A-Z", "Z-A", "[A-Z]", "[Z-A]"};
+    return sort >= 0 && sort < 5 ? names[sort] : names[0];
+}
+
 
 Database::Database(const std::string& path) {
     if (sqlite3_open(path.c_str(), &db_) != SQLITE_OK) {
@@ -834,6 +865,55 @@ void Database::add_to_playlist(long playlist_id, const std::vector<long>& ids) {
     exec("COMMIT");
 }
 
+std::vector<QueueItem> Database::playlist_entries(long playlist_id) {
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+    Stmt s(db_, "SELECT subsong_id, grp, folder, off, ord, sort FROM playlist_items WHERE playlist_id = ? ORDER BY position, id");
+    s.bind(1, playlist_id);
+    std::vector<QueueItem> out;
+    while (s.step()) out.push_back(read_item(s));
+    return out;
+}
+
+void Database::set_playlist_entries(long playlist_id, const std::vector<QueueItem>& items) {
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+    exec("BEGIN");
+    {
+        Stmt d(db_, "DELETE FROM playlist_items WHERE playlist_id = ?");
+        d.bind(1, playlist_id).run();
+    }
+    Stmt s(db_, "INSERT INTO playlist_items(position, subsong_id, grp, folder, off, ord, sort, playlist_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    for (size_t i = 0; i < items.size(); ++i) {
+        s.bind(1, static_cast<long>(i));
+        bind_item(s, 2, items[i]);
+        s.bind(8, playlist_id);
+        s.run();
+        s.reset();
+    }
+    exec("COMMIT");
+}
+
+void Database::add_playlist_entries(long playlist_id, std::vector<QueueItem> items) {
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+    auto all = playlist_entries(playlist_id);
+    long top = 0;
+    for (auto& e : all) top = std::max(top, e.group);
+    std::map<long, long> renumber;
+    for (auto& e : items) {
+        if (!e.group) continue;
+        auto it = renumber.find(e.group);
+        if (it == renumber.end()) it = renumber.emplace(e.group, ++top).first;
+        e.group = it->second;
+    }
+    all.insert(all.end(), items.begin(), items.end());
+    set_playlist_entries(playlist_id, all);
+}
+
+void Database::rename_playlist(long playlist_id, const std::string& name) {
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+    Stmt s(db_, "UPDATE playlists SET name = ? WHERE id = ?");
+    s.bind(1, name).bind(2, playlist_id).run();
+}
+
 void Database::delete_playlist(long playlist_id) {
     std::lock_guard<std::recursive_mutex> lock(mu_);
     Stmt s(db_, "DELETE FROM playlists WHERE id = ?");
@@ -844,9 +924,9 @@ void Database::delete_playlist(long playlist_id) {
 
 std::vector<QueueItem> Database::queue() {
     std::lock_guard<std::recursive_mutex> lock(mu_);
-    Stmt s(db_, "SELECT subsong_id, grp, folder FROM queue ORDER BY position");
+    Stmt s(db_, "SELECT subsong_id, grp, folder, off, ord, sort FROM queue ORDER BY position");
     std::vector<QueueItem> out;
-    while (s.step()) out.push_back({s.i64(0), s.i64(1), s.text(2)});
+    while (s.step()) out.push_back(read_item(s));
     return out;
 }
 
@@ -863,10 +943,10 @@ void Database::set_queue(const std::vector<QueueItem>& items) {
     std::lock_guard<std::recursive_mutex> lock(mu_);
     exec("BEGIN");
     exec("DELETE FROM queue");
-    Stmt s(db_, "INSERT INTO queue(position, subsong_id, grp, folder) VALUES (?, ?, ?, ?)");
+    Stmt s(db_, "INSERT INTO queue(position, subsong_id, grp, folder, off, ord, sort) VALUES (?, ?, ?, ?, ?, ?, ?)");
     for (size_t i = 0; i < items.size(); ++i) {
-        s.bind(1, static_cast<long>(i)).bind(2, items[i].id).bind(3, items[i].group);
-        if (items[i].group) s.bind(4, items[i].folder); else s.bind_null(4);
+        s.bind(1, static_cast<long>(i));
+        bind_item(s, 2, items[i]);
         s.run();
         s.reset();
     }

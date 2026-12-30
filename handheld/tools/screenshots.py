@@ -190,7 +190,10 @@ def main() -> None:
     shot("library", music, "Y,DOWN,DOWN,DOWN,A")
     # "li": from Q, eight right to O... down to L, then up and one left to I.
     shot("search", music, "FN2,Y" + ",RRIGHT" * 8 + ",RDOWN,RPRESS,RUP,RLEFT,RPRESS,LDOWN", frames=8)
-    shot("queue-folder", music, "R2" + ",R1" * 7 + ",FN1,RIGHT", sel=1)  # last: it changes the queue
+    shot("add-to-queue", amiga, "DOWN,LRIGHT")
+    shot("keyboard", music, "Y,DOWN,A,X,B,L2", frames=8)
+    shot("queue-folder", music, "R2" + ",R1" * 7 + ",FN1,RIGHT", sel=1)  # it changes the queue
+    shot("queue-ticked", amiga, "A,FN1,RIGHT,DOWN,L2,DOWN,X,DOWN,X", frames=90)
     shot("settings", music, "Y,DOWN,DOWN,DOWN,DOWN,A")
     db.execute("UPDATE tracks SET hidden = 1 WHERE id IN (SELECT track_id FROM locations WHERE path LIKE '%binary_sunrise%' OR path LIKE '%glass_rain%')")
     db.commit()

@@ -82,6 +82,8 @@ Btn map_key(SDL_Keycode k) {
         case SDLK_KP_8: return Btn::LUp;
         case SDLK_KP_2: return Btn::LDown;
         case SDLK_KP_5: return Btn::LPress;
+        case SDLK_KP_4: return Btn::LLeft;
+        case SDLK_KP_6: return Btn::LRight;
 #endif
         default: return Btn::None;
     }
@@ -315,7 +317,9 @@ void App::set_hidden(const std::string& path, bool hidden) {
     toast(hidden ? "Hidden, won't be played: " + name : "Unhidden: " + name);
 }
 
-void App::menu(const std::string& title, std::vector<MenuItem> items) { push(make_menu(*this, title, std::move(items))); }
+void App::menu(const std::string& title, std::vector<MenuItem> items, MenuExtra extra) {
+    push(make_menu(*this, title, std::move(items), std::move(extra)));
+}
 
 void App::confirm(const std::string& question, std::function<void()> yes) {
     menu(question, {{"Yes", std::move(yes)}, {"No", nullptr}});
@@ -334,8 +338,8 @@ void App::screen_off() {
     gfx_.set_backlight(false);
 }
 
-void App::play_playlist(const std::string& name, const std::vector<long>& ids, size_t start) {
-    if (player_->play_items(player_->playlist_group(name, ids), start)) show_now_playing();
+void App::play_playlist(const std::string& name, const std::vector<QueueItem>& entries, size_t start) {
+    if (player_->play_items(player_->playlist_group(name, entries), start)) show_now_playing();
     else toast("Those files are missing or hidden");
 }
 
@@ -497,6 +501,7 @@ bool App::pair_down(Btn b) {
 
 void App::button_down(Btn b, bool repeat) {
     repeating_ = repeat;
+    if (b == Btn::Y && !repeat) y_down_ = true;
     held_ = Btn::None;
     if ((b == Btn::Select || b == Btn::Start) && pair_down(b)) return;
     if (screen_on_ && !stack_.back()->wants_sticks()) {
@@ -510,7 +515,7 @@ void App::button_down(Btn b, bool repeat) {
             default: break;
         }
     }
-    if ((b == Btn::X || b == Btn::Y) && screen_on_ && stack_.back()->wants_hold(b)) {  // wait and see
+    if ((b == Btn::X || b == Btn::Y || b == Btn::L2) && !repeat && screen_on_ && stack_.back()->wants_hold(b)) {  // wait and see
         held_ = b;
         held_since_ = monotonic_seconds();
     } else {
@@ -527,6 +532,7 @@ void App::button_up(Btn b) {
         }
         return;
     }
+    if (b == Btn::Y) y_down_ = false;
     if (b == Btn::None || b != held_) return;
     held_ = Btn::None;
     handle(b);
@@ -642,16 +648,21 @@ void App::draw(double t) {
 }
 
 void App::run() {
-    std::vector<Btn> script;
+    const int kYDown = -1, kYUp = -2;
+    std::vector<int> script;  // buttons by number
     {
         std::stringstream ss(cfg_.script);
         std::string k;
         const char* names[] = {"UP", "DOWN", "LEFT", "RIGHT", "A", "B", "X", "Y", "L1", "R1", "L2", "R2", "SELECT", "START", "MENU",
                                "POWER", "HOLDX", "HOLDY", "FN1", "FN2", "LUP", "LDOWN", "LLEFT", "LRIGHT", "LPRESS",
-                               "RUP", "RDOWN", "RLEFT", "RRIGHT", "RPRESS", "SCREENSHOT"};
-        while (std::getline(ss, k, ','))
+                               "RUP", "RDOWN", "RLEFT", "RRIGHT", "RPRESS", "SCREENSHOT", "HOLDL2"};
+        while (std::getline(ss, k, ',')) {
+            // Y pressed and let go, for the buttons used while it is held.
+            if (k == "YDOWN") script.push_back(kYDown);
+            if (k == "YUP") script.push_back(kYUp);
             for (int i = 0; i < static_cast<int>(sizeof names / sizeof *names); ++i)
-                if (k == names[i]) script.push_back(static_cast<Btn>(i));
+                if (k == names[i]) script.push_back(i);
+        }
     }
     size_t script_pos = 0;
     int frame = 0, script_hold = 0;
@@ -663,7 +674,7 @@ void App::run() {
             if (e.type == SDL_QUIT) quit_ = true;
             if (e.type == SDL_KEYDOWN) {
                 Btn b = map_key(e.key.keysym.sym);
-                if (b != Btn::None && !((b == Btn::X || b == Btn::Y) && e.key.repeat)) button_down(b, e.key.repeat);
+                if (b != Btn::None && !((b == Btn::X || b == Btn::Y || b == Btn::L2) && e.key.repeat)) button_down(b, e.key.repeat);
             }
             if (e.type == SDL_KEYUP) button_up(map_key(e.key.keysym.sym));
         }
@@ -672,11 +683,16 @@ void App::run() {
         if (g_terminated) quit_ = true;
 #endif
         if (held_ != Btn::None && monotonic_seconds() - held_since_ > kHoldSeconds) {
-            Btn b = held_ == Btn::X ? Btn::HoldX : Btn::HoldY;
+            Btn b = held_ == Btn::X ? Btn::HoldX : held_ == Btn::Y ? Btn::HoldY : Btn::HoldL2;
             held_ = Btn::None;
             handle(b);
         }
-        if (script_pos < script.size() && frame % 3 == 2 && !bg_->busy()) handle(script[script_pos++]);
+        if (script_pos < script.size() && frame % 3 == 2 && !bg_->busy()) {
+            int b = script[script_pos++];
+            if (b == kYDown) y_down_ = true;
+            else if (b == kYUp) y_down_ = false;
+            else handle(static_cast<Btn>(b));
+        }
         graveyard_.clear();
         player_->update();
 

@@ -281,7 +281,9 @@ bool Player::play_from(const std::string& path, int subsong, const std::string& 
 
 // Puts tunes into the queue after the tune playing now and returns where they
 // start. A group that is playing is split there, and goes on after them. A folder already in the queue is moved there, not added again.
-int Player::place(const std::vector<QueueItem>& items) {
+int Player::place(std::vector<QueueItem> items) {
+    if (items.empty()) return static_cast<int>(db_.queue().size());
+    renumber(items);  // screens make groups with numbers of their own
     auto q = db_.queue();
     int pos = db_.queue_position();
     int at = static_cast<int>(q.size());
@@ -317,7 +319,7 @@ bool Player::play_queue_index(int index, int step) {
     while (index >= 0 && index < static_cast<int>(q.size())) {
         std::string path;
         int sub;
-        if (!db_.is_hidden(q[index].id) && db_.resolve(q[index].id, path, sub) && start(path, sub)) {
+        if (!q[index].off && !db_.is_hidden(q[index].id) && db_.resolve(q[index].id, path, sub) && start(path, sub)) {
             db_.set_queue_position(index);
             prepare_next(index);
             return true;
@@ -346,16 +348,64 @@ bool Player::play_items(const std::vector<QueueItem>& items, size_t start) {
 }
 
 std::vector<QueueItem> Player::playlist_group(const std::string& name, const std::vector<long>& ids) {
-    std::vector<QueueItem> out;
-    long group = new_group();
+    std::vector<QueueItem> entries;
     for (long id : ids) {
         QueueItem item;
         item.id = id;
+        entries.push_back(item);
+    }
+    return playlist_group(name, entries);
+}
+
+std::vector<QueueItem> Player::playlist_group(const std::string& name, const std::vector<QueueItem>& entries) {
+    std::vector<QueueItem> out;
+    long group = new_group();
+    for (auto& e : entries) {
+        QueueItem item;
+        item.id = e.id;
+        item.off = e.off;
         item.group = group;
         item.folder = kPlaylistSource + name;
         out.push_back(item);
     }
     return out;
+}
+
+void Player::renumber(std::vector<QueueItem>& items) {
+    std::map<long, long> numbers;  // the groups get numbers no queue group has
+    for (auto& e : items) {
+        if (!e.group) continue;
+        auto it = numbers.find(e.group);
+        if (it == numbers.end()) it = numbers.emplace(e.group, new_group()).first;
+        e.group = it->second;
+    }
+}
+
+void Player::add_to_queue(std::vector<QueueItem> items, Where where) {
+    if (items.empty()) return;
+    renumber(items);
+    auto q = db_.queue();
+    int pos = db_.queue_position(), n = static_cast<int>(q.size());
+    bool next = where == Where::Next;
+    int at = n;
+    if (pos >= 0 && pos < n && where != Where::End) {
+        at = pos + 1;
+        if (!next) {
+            // The end of the block playing: the other subsongs of this file
+            // queued with it, or else the rest of its group.
+            std::string path = queue_path(q[pos]);
+            int end = pos + 1;
+            auto same_group = [&](int i) { return q[i].group == q[pos].group; };
+            while (end < n && same_group(end) && queue_path(q[end]) == path) ++end;
+            bool file_block = end > pos + 1 || (pos > 0 && same_group(pos - 1) && queue_path(q[pos - 1]) == path);
+            if (!file_block && q[pos].group)
+                while (end < n && same_group(end)) ++end;
+            at = end;
+        }
+    }
+    q.insert(q.begin() + at, items.begin(), items.end());
+    db_.set_queue(q);
+    prepare_next(pos);
 }
 
 long Player::new_group() {
@@ -365,6 +415,10 @@ long Player::new_group() {
 
 std::vector<QueueItem> Player::folder_items(const std::string& folder, int* left_out) {
     return group_items(files_under(folder), folder, kFolderIndexSeconds, left_out);
+}
+
+std::vector<QueueItem> Player::folder_items(const std::string& folder, const std::vector<std::string>& files, int* left_out) {
+    return group_items(files, folder, kFolderIndexSeconds, left_out);
 }
 
 std::vector<QueueItem> Player::group_items(const std::vector<std::string>& files, const std::string& folder,
@@ -493,7 +547,7 @@ bool Player::previous_song() {
         while (i >= 0 && queue_path(q[i]) == current_->path) --i;
     for (; i >= 0; --i) {
         std::string path = queue_path(q[i]);
-        if (path.empty() || db_.is_hidden(q[i].id)) continue;
+        if (path.empty() || q[i].off || db_.is_hidden(q[i].id)) continue;
         // Its first subsong, when the queue has them in a row.
         while (i > 0 && q[i].group && q[i - 1].group == q[i].group && queue_path(q[i - 1]) == path) --i;
         std::string file;
@@ -511,7 +565,7 @@ void Player::prepare_next(int pos) {
     if (!current_ || family_of(current_->path) == Family::Uade) return;  // its helper carries on to the next one
     auto q = db_.queue();
     for (int i = pos + 1; i < static_cast<int>(q.size()); ++i) {
-        if (db_.is_hidden(q[i].id)) continue;
+        if (q[i].off || db_.is_hidden(q[i].id)) continue;
         if (family_of(queue_path(q[i])) == Family::Uade) uade_prepare();
         else uade_release();
         return;

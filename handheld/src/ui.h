@@ -23,6 +23,7 @@ enum class Btn {
     // left one is the D-pad and pressing either turns the screen off.
     LUp, LDown, LLeft, LRight, LPress, RUp, RDown, RLeft, RRight, RPress,
     Screenshot,  // Select and Start together
+    HoldL2,
     None
 };
 Btn map_key(SDL_Keycode k);
@@ -45,7 +46,7 @@ public:
     virtual void draw(Gfx& g, double t) = 0;
     virtual std::string hints() { return ""; }
     virtual bool overlay() const { return false; }  // drawn over the screen below
-    // X or Y held down is a button of its own: HoldX, HoldY.
+    // X, Y or L2 held down is a button of its own: HoldX, HoldY, HoldL2.
     virtual bool wants_hold(Btn b) const { (void)b; return false; }
     virtual bool wants_sticks() const { return false; }
     virtual bool is_search() const { return false; }
@@ -64,6 +65,13 @@ struct MenuItem {
     std::string label;
     std::function<void()> action;
     std::string button = "";  // the button that does the same, as in the hints: "HoldX"
+};
+
+// A menu that the stick opened can tell what pushing it that way again does.
+struct MenuExtra {
+    std::string notice;            // a line under the items
+    Btn again = Btn::None;         // the stick direction that opened it
+    std::function<void()> on_again;
 };
 
 struct AppConfig {
@@ -100,7 +108,7 @@ public:
     std::string folder_label(const std::string& folder);  // "Music \u0192/amiga \u0192"
     // Marks a file as hidden or not. Hiding what is playing moves on to the next tune.
     void set_hidden(const std::string& path, bool hidden);
-    void menu(const std::string& title, std::vector<MenuItem> items);
+    void menu(const std::string& title, std::vector<MenuItem> items, MenuExtra extra = MenuExtra());
     void confirm(const std::string& question, std::function<void()> yes);
     void toast(const std::string& msg, double seconds = 2.5);
     void quit() { quit_ = true; }
@@ -109,6 +117,9 @@ public:
     // tune has no subsongs. False at the end of the queue.
     bool skip(Btn b);
     bool repeating() const { return repeating_; }  // the button is being held, not newly pressed
+    bool y_down() const { return y_down_; }  // Y is pressed at this moment
+    // The button held is used with another one, so it does nothing of its own.
+    void cancel_hold() { held_ = Btn::None; }
 
     // shared drawing
     void draw_header(Gfx& g, const std::string& title, const std::string& right = "",
@@ -126,7 +137,7 @@ public:
     void draw_chip(Gfx& g, int x, int y, int w, int h, const std::string& label);
 
     // puts a playlist into the queue as one group and plays it from `start`
-    void play_playlist(const std::string& name, const std::vector<long>& ids, size_t start = 0);
+    void play_playlist(const std::string& name, const std::vector<QueueItem>& entries, size_t start = 0);
     // the same for everything in a folder or zip
     void play_folder(const std::string& folder);
     // "12 tunes", with a note when some files had to be left out
@@ -177,6 +188,7 @@ private:
     double held_since_ = 0;  // since when X or Y is held, while it may still become HoldX or HoldY
     Btn held_ = Btn::None;
     bool repeating_ = false;
+    bool y_down_ = false;
     // Select and Start act when released, so that pressing both does neither's job.
     bool select_down_ = false, start_down_ = false;
     Btn waiting_ = Btn::None;  // the one that acts on release

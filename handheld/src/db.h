@@ -78,7 +78,14 @@ struct QueueItem {
     long id = 0;     // subsong
     long group = 0;  // 0 = added on its own
     std::string folder;  // for a playlist, kPlaylistSource and its name
+    bool off = false;    // turned off: stays in the list, greyed, and is not played
+    // The order a group was added in, kept while the group is sorted another way.
+    int order = 0;
+    int sort = 0;        // how the group is sorted: a BlockSort
 };
+// The orders a group in the queue or a playlist can be put in.
+enum class BlockSort { Custom, AZ, ZA, TypeAZ, TypeZA };
+const char* block_sort_label(int sort);
 const char* const kPlaylistSource = "playlist://";
 
 struct LibraryCounts {
@@ -151,7 +158,13 @@ public:
     std::vector<PlaylistRow> playlists();
     std::vector<long> playlist_items(long playlist_id);
     void add_to_playlist(long playlist_id, const std::vector<long>& subsong_ids);
+    // A playlist's tunes with their groups, as the queue keeps them.
+    std::vector<QueueItem> playlist_entries(long playlist_id);
+    void set_playlist_entries(long playlist_id, const std::vector<QueueItem>& items);
+    // Adds at the end; the groups get numbers of their own in that playlist.
+    void add_playlist_entries(long playlist_id, std::vector<QueueItem> items);
     void delete_playlist(long playlist_id);
+    void rename_playlist(long playlist_id, const std::string& name);
     // Tunes on the card rated from `min` to `max` stars, most stars first.
     std::vector<long> starred(int min, int max);
 
@@ -177,6 +190,8 @@ public:
 
 private:
     class Stmt;
+    static QueueItem read_item(Stmt& s);
+    static void bind_item(Stmt& s, int first, const QueueItem& q);
     void exec(const char* sql);
     void store_subsongs(long track_id, const Probe& probe);
     void copy_track(long from, long to, const std::string& src, const std::string& dst);

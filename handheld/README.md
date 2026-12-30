@@ -90,8 +90,8 @@ These work on every screen:
 | FN2 | Search |
 | Menu | Ask to quit |
 | Up / Down, L1 / R1 | Move and page through lists |
-| Left stick | Same as the D-pad, except in search |
-| Press either stick | Turn the screen off while the music keeps playing, except in search. Any button wakes it |
+| Left stick | Up and down move as the D-pad does. In the file manager and search, left and right open the Add to playlist and Add to queue menus |
+| Press either stick | Turn the screen off while the music keeps playing, except in search and the queue. Any button wakes it |
 
 FN1 and FN2 also close what they open. Power belongs to the firmware and
 probably puts the whole device to sleep, which stops the music.
@@ -113,6 +113,12 @@ A menu entry that has a button of its own shows the same sign.
 | L2 | Filter: trackers and chip only (the default), MP3 only, or all |
 | R2 | Play everything in the highlighted folder or zip |
 | Hold X | The highlighted tune's info and the artist's notes |
+| Left stick left | Add to playlist: the ticked tunes, or the highlighted row, to one of your playlists (or a new one, when there is none). Pushing left again jumps to the top of the list, or of the open file's subsongs |
+| Left stick right | Add to queue: Play next (right after the tune playing) or Play last (at the end of what is playing: the other subsongs of its file, or else the rest of its folder or playlist). Pushing right again jumps to the bottom |
+
+Ticked tunes go into the queue or a playlist in the order the file manager
+shows them. A ticked folder, or a file with several subsongs, comes in as one
+row that folds open.
 
 **Now Playing**
 
@@ -133,16 +139,24 @@ A menu entry that has a button of its own shows the same sign.
 
 | Button | Does |
 |---|---|
-| Left stick | Pick a result (left and right, L1 and R1: a page) |
+| Left stick up / down | Pick a result |
+| Left stick left / right | Add the result to a playlist, or to the queue (Play next or Play last) |
 | Press the left stick | Play it, and queue the rest of its folder |
 | Right stick or D-pad | Move over the keyboard |
 | Press the right stick, or A | Type the key |
+| L1 / R1 | Move the cursor |
+| L2 | Shift, for one key: capitals, and . , - _ ' " & + ( ) on the number row |
+| R2 | A space |
 | X | Search by track name (also finds named subsongs), artist or file name |
 | Y | This folder, or this folder and its subfolders. It starts from the folder open in the file manager |
 | B | Delete a letter; with nothing typed, go back |
 
 Every typed word has to match. Search covers indexed files that the L2
 filter includes, and lists up to 200.
+
+The keyboard that asks for a playlist's name works the same way, and there
+holding L2 is caps lock until L2 is pressed again. The shift key shows ⇧ dim
+for lower case, ⇧ lit for one capital and ⇪ for caps lock. Y saves the name.
 
 **Visualizer** (Y in Now Playing)
 
@@ -158,12 +172,26 @@ filter includes, and lists up to 200.
 The screen stays on while the visualizer is open. See
 [Visualizer effects](#visualizer-effects) for adding your own.
 
-**Queue** (FN1)**:** a folder or playlist that was added or played as a whole is one
-row, such as "3/24", which Right expands and Left collapses. Expanding the one
-that is playing goes to the tune being played, in the middle of the screen. Tunes
-before it are grey. A plays from the highlighted row, X removes it, for a folder
-or playlist with all its tunes, and holding X clears the queue at once. A folder
-brings in up to 5,000 tunes, subfolders included.
+**Queue** (FN1) and a playlist's tunes work the same way:
+
+| Button | Does |
+|---|---|
+| A | Play from the highlighted row |
+| Right / Left | Expand or collapse a folder, playlist or file's subsongs |
+| X | Tick the row (for a folded row, all its tunes) |
+| Hold Y with Up / Down | Once something is ticked: tick every row on the way, as shift and an arrow key do on a computer |
+| L2 / R2 | Turn the ticked tunes (or the highlighted row) off or on. A tune that is off stays in the list, grey and struck through, but is not played |
+| A, with tunes ticked | Turn each ticked tune the other way |
+| Y | Remove the ticked tunes, or the highlighted row |
+| Hold Y | Clear the queue at once (in a playlist, it asks first) |
+| Press the right stick | Inside an open folder or file: change its order: Custom (the order it came in), A-Z, Z-A, [A-Z], [Z-A] |
+| Right stick up / down | Move |
+| B | Clear the ticks, or go back |
+
+A folder or playlist that was added or played as a whole is one row, such as
+"3/24". Expanding the one that is playing goes to the tune being played, in the
+middle of the screen. Tunes before it are grey. A folder brings in up to 5,000
+tunes, subfolders included.
 
 Playing one tune from the file manager queues the other tunes of that folder
 around it, in the order shown and without subfolders. Playing a subsong does the
@@ -177,7 +205,8 @@ it. The queue leaves them out of its list. Hiding covers all subsongs of the fil
 moves on to the next one.
 
 **Playlists** starts with three lists that keep themselves up to date: 5 stars,
-4 stars, and both.
+4 stars, and both. X makes a new playlist and asks for its name; Y on a playlist
+plays it, adds it to the queue, renames it or deletes it.
 
 A green bracket under the progress bar marks the part that repeats. When the tune
 plays it again, a bracket above the bar marks each of those times.
