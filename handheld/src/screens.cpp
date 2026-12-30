@@ -344,7 +344,6 @@ public:
             }});
         if (app.player().shuffling())
             items.push_back({"Stop random play", [this] { app.player().stop_shuffle(); app.toast("Random play off"); }});
-        items.push_back({"Queue", [this] { app.push(make_queue(app)); }});
         items.push_back({"Playlists", [this] { app.push(make_playlists(app)); }});
         items.push_back({"Screen off", [this] { app.screen_off(); }});
         items.push_back({"Library and database", [this] { app.push(make_library(app)); }});
@@ -556,7 +555,7 @@ public:
         else if (it && it->kind == ItemKind::File && it->subsong_count > 1) extra = "\xe2\x86\x92 Expand   ";
         std::string info = it && !is_folder(*it) ? "HoldX Info   " : "";
         std::string play = it && is_folder(*it) ? "R2 Play folder   " : "";
-        return extra + "X Tick   " + info + "Y Menu   " + play + "L2 Filter   FN2 Search";
+        return extra + "X Tick   " + info + "Y Menu   " + play + "L2 Filter   FN1 Queue   FN2 Search";
     }
 
 private:
@@ -603,9 +602,9 @@ public:
                 if (!app.skip(b)) app.toast("End of the queue");
                 page_ = 0;
                 break;
-            case Btn::X: app.push(make_queue(app)); break;
+            case Btn::X: show_info(true); break;
             case Btn::Y: menu(); break;
-            case Btn::HoldX: show_info(true); break;
+            case Btn::HoldX: show_info(false); break;
             case Btn::HoldY: ++page_; break;
             default: break;
         }
@@ -629,7 +628,6 @@ public:
         Player& p = app.player();
         std::vector<MenuItem> items;
         items.push_back({"Visualizer", [this] { app.push(make_visualizer(app)); }});
-        if (p.current()) items.push_back({"Info", [this] { show_info(false); }});
         if (p.current() && pages_ > 1)
             items.push_back({"Next channels  (" + std::to_string(page_ + 1) + "/" + std::to_string(pages_) + ")", [this] { ++page_; }, "HoldY"});
         if (p.shuffling()) items.push_back({"Stop random play", [this] { app.player().stop_shuffle(); }});
@@ -829,7 +827,7 @@ public:
         }
         if (pages > 1) {
             std::string s = "Channels " + std::to_string(first + 1) + "-" + std::to_string(first + shown) + " of " +
-                            std::to_string(nch) + ", " + App::button_sign(g, "HoldY") + " scroll";
+                            std::to_string(nch) + ", " + App::button_sign(g, "HoldY") + " to scroll";
             int tw = g.text_width(s, 12) + 10;
             g.fill(x0 + w - tw - 4, y0 + h - 18, tw, 16, theme::BG);
             g.text(x0 + w - 8, y0 + h - 17, s, 12, theme::TEXT_DIM, Align::Right);
@@ -838,8 +836,8 @@ public:
 
     std::string hints() override {
         return std::string("\xe2\x86\x91\xe2\x86\x93 Rate   \xe2\x86\x90\xe2\x86\x92 Seek   L1/R1 Track   ") +
-               (app.player().has_subsongs() ? "L2/R2 Subsong   " : "") + "X Queue   " +
-               (app.player().has_current() ? "HoldX Artist notes   " : "") + "Y Menu" + (wants_hold(Btn::Y) ? "   HoldY Next channels" : "");
+               (app.player().has_subsongs() ? "L2/R2 Subsong   " : "") +
+               (app.player().has_current() ? "X Artist notes   HoldX Info   " : "") + "Y Menu   FN1 Queue";
     }
 
 private:
@@ -924,6 +922,7 @@ protected:
 class QueueScreen : public TuneListScreen {
 public:
     explicit QueueScreen(App& app) : TuneListScreen(app) {}
+    bool is_queue() const override { return true; }
 
     void on_show() override {
         items_ = app.db().queue();

@@ -18,11 +18,12 @@ The pictures show a made-up demo library.
 
 ## Getting around
 
-Four buttons work on every screen:
+Five buttons work on every screen:
 
 - **Select (━)** opens the file manager.
 - **Start (▶)** opens Now Playing.
-- **FN2** opens search.
+- **FN1** opens the queue, and closes it.
+- **FN2** opens search, and closes it.
 - **Menu** asks to quit.
 
 The line at the bottom of the screen shows the main buttons of the screen you
@@ -104,7 +105,8 @@ channel is. If a tune has more channels than fit, hold **Y** for the next ones.
 - **L1** and **R1** are the previous and next song. **L2** and **R2** are the previous
   and next subsong, or do the same as **L1** and **R1** for a song without subsongs.
   After 3 seconds of a song, going back first returns to its start.
-- **X** opens the queue. Hold **X** for the artist's notes.
+- **X** opens the artist's notes. Hold **X** for info about the tune, as in the file
+  manager.
 
 A green bracket around the progress bar marks the part that repeats, when a tune
 loops back to somewhere other than its start.
@@ -132,9 +134,10 @@ that the **L2** filter lets through.
 
 ![A folder in the queue](screenshots/brick-pro/queue-folder.png)
 
-Tunes stay in the queue after they play, and an arrow marks the current one. A
-folder is one row: **Right** expands it, **Left** collapses it. **A** plays from the
-highlighted row, **X** removes it, and **Y** offers to clear the queue.
+**FN1** opens the queue from anywhere. Tunes stay in it after they play, and an
+arrow marks the current one. A folder is one row: **Right** expands it, **Left**
+collapses it. **A** plays from the highlighted row, **X** removes it, and **Y**
+offers to clear the queue.
 
 ## Playlists and ratings
 
@@ -165,8 +168,8 @@ Press **A** on a hidden file to unhide it, or use the menu.
 
 ## Info and artist notes
 
-Hold **X** on a file in the file manager. **Left** and **Right** switch between the
-two pages.
+Hold **X** on a file in the file manager, or while a tune plays in Now Playing.
+**Left** and **Right** switch between the two pages.
 
 ![Info](screenshots/brick-pro/info.png)
 

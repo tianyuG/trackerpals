@@ -50,6 +50,7 @@ public:
     virtual void locate(const std::string& path) { (void)path; }  // the file manager: highlight this file
     virtual bool animated() const { return false; } // wants a redraw every frame
     virtual bool is_now_playing() const { return false; }
+    virtual bool is_queue() const { return false; }
     // Full-screen graphics: called instead of draw() while nothing is above it.
     virtual bool uses_gpu() const { return false; }
     virtual void render(double t) { (void)t; }
@@ -86,7 +87,9 @@ public:
     void replace_top(std::unique_ptr<Screen> s);
     void show_now_playing();
     void show_browser();  // the file manager, at the bottom of the stack
-    void show_search();   // or leave it, when it is open
+    // These two leave the screen when it is already the one open.
+    void show_search();
+    void show_queue();
     void locate(const std::string& path);  // in the file manager
     // Plays a file (subsong -1) or one subsong, and queues the rest of its
     // folder. `files` is the folder as listed; empty = list it now.
@@ -143,6 +146,7 @@ public:
     void apply_engine_settings();
 
 private:
+    void show_or_leave(bool (Screen::*is_it)() const, std::unique_ptr<Screen> (*make)(App&));
     void handle(Btn b);
     void button_down(Btn b, bool repeat = false);
     void button_up(Btn b);

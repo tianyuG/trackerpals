@@ -200,14 +200,17 @@ void App::show_browser() {
     stack_.back()->on_show();
 }
 
-void App::show_search() {
+void App::show_search() { show_or_leave(&Screen::is_search, make_search); }
+void App::show_queue() { show_or_leave(&Screen::is_queue, make_queue); }
+
+void App::show_or_leave(bool (Screen::*is_it)() const, std::unique_ptr<Screen> (*make)(App&)) {
     while (stack_.size() > 1 && (stack_.back()->overlay() || stack_.back()->uses_gpu())) pop();
-    if (stack_.back()->is_search()) {
+    if ((stack_.back().get()->*is_it)()) {
         pop();
         return;
     }
     for (size_t i = 0; i < stack_.size(); ++i) {
-        if (!stack_[i]->is_search()) continue;
+        if (!(stack_[i].get()->*is_it)()) continue;
         while (stack_.size() > i + 1) {  // back to the one already open
             graveyard_.push_back(std::move(stack_.back()));
             stack_.pop_back();
@@ -215,7 +218,7 @@ void App::show_search() {
         stack_.back()->on_show();
         return;
     }
-    push(make_search(*this));
+    push(make(*this));
 }
 
 void App::locate(const std::string& path) {
@@ -552,6 +555,10 @@ void App::handle(Btn b) {
     }
     if (b == Btn::Start && !stack_.back()->is_now_playing()) {
         show_now_playing();
+        return;
+    }
+    if (b == Btn::Fn1) {
+        show_queue();
         return;
     }
     if (b == Btn::Fn2) {

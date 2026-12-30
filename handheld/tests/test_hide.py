@@ -37,7 +37,7 @@ def main() -> None:
     assert hidden() == []
 
     # Hidden from Now Playing (the entry after Clear rating): the next tune starts.
-    assert p.play("A,Y,DOWN,DOWN,DOWN,DOWN,A", amiga) == second
+    assert p.play("A,Y,DOWN,DOWN,DOWN,A", amiga) == second
     assert hidden() == [first]
 
     # A playlist and random play pass over it too.
@@ -46,7 +46,7 @@ def main() -> None:
     p.db.execute("UPDATE tracks SET hidden = 1 WHERE id IN (SELECT track_id FROM locations WHERE path NOT LIKE ?)",
                  (f"%{second}",))
     p.db.commit()
-    assert p.play("Y,DOWN,DOWN,DOWN,A,A,A", amiga) == second, "5 stars, from the hidden one"
+    assert p.play("Y,DOWN,DOWN,A,A,A", amiga) == second, "5 stars, from the hidden one"
     p.db.execute("DELETE FROM plays")
     p.db.execute("DELETE FROM shuffle_played")
     p.play("Y,DOWN,A", amiga)
