@@ -44,6 +44,8 @@ public:
     int w() const { return 640; }
     int h() const { return 480; }
     SDL_Surface* surface() { return screen_; }
+    SDL_Window* window() { return window_; }
+    int to_pixels(int v) const { return px(v); }
     void present();
     bool save_bmp(const char* path) { return SDL_SaveBMP(screen_, path) == 0; }
 

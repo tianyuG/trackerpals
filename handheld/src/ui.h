@@ -33,6 +33,10 @@ public:
     virtual bool overlay() const { return false; }  // drawn over the screen below
     virtual bool animated() const { return false; } // wants a redraw every frame
     virtual bool is_now_playing() const { return false; }
+    // Full-screen graphics: called instead of draw() while nothing is above it.
+    virtual bool uses_gpu() const { return false; }
+    virtual void render(double t) { (void)t; }
+    virtual bool save_picture(const std::string& bmp) { (void)bmp; return false; }
     App& app;
 };
 
@@ -45,6 +49,7 @@ struct AppConfig {
     std::vector<std::string> roots;
     std::string data_dir;   // database lives here
     std::string font_dir;
+    std::string shader_dir;  // the visualizer effects that come with the app
     std::string screenshot; // desktop: save a BMP after a few frames, then quit
     std::string script;     // desktop: buttons to press first, e.g. "A,START"
     int extra_frames = 0;   // desktop: frames to wait after the script before the screenshot
@@ -86,6 +91,7 @@ public:
 
     const std::vector<std::string>& roots() const { return cfg_.roots; }
     const std::string& data_dir() const { return cfg_.data_dir; }
+    const std::string& shader_dir() const { return cfg_.shader_dir; }
     Database& db() { return *db_; }
     Scanner& scanner() { return *scanner_; }
     BackgroundScanner& bg() { return *bg_; }

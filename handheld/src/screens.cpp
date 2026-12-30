@@ -594,6 +594,7 @@ public:
     void menu() {
         Player& p = app.player();
         std::vector<MenuItem> items;
+        items.push_back({"Visualizer", [this] { app.push(make_visualizer(app)); }});
         if (p.current()) {
             items.push_back({"Info", [this] { show_info(false); }});
             items.push_back({"Artist notes", [this] { show_info(true); }});

@@ -5,6 +5,7 @@
 // Environment, mostly for the desktop build:
 //   TP_DATA        where the database goes (default: ./data)
 //   TP_FONTS       folder with the Iosevka fonts (default: ./fonts)
+//   TP_SHADERS     folder with the visualizer effects (default: ./shaders)
 //   TP_SCREENSHOT  save the screen to this BMP after TP_KEYS, then quit
 //   TP_KEYS        buttons to press at start, e.g. "DOWN,A,START"
 //   TP_FRAMES      frames to wait after TP_KEYS before the screenshot
@@ -35,6 +36,8 @@ int main(int argc, char** argv) {
     const char* fonts = getenv("TP_FONTS");
     cfg.data_dir = data ? data : "data";
     cfg.font_dir = fonts ? fonts : "fonts";
+    const char* shaders = getenv("TP_SHADERS");
+    cfg.shader_dir = shaders ? shaders : "shaders";
     if (const char* s = getenv("TP_SCREENSHOT")) cfg.screenshot = s;
     if (const char* k = getenv("TP_KEYS")) cfg.script = k;
     if (const char* f = getenv("TP_FRAMES")) cfg.extra_frames = atoi(f);

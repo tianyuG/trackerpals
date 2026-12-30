@@ -12,7 +12,7 @@ BUILD    ?= build
 HOSTDEPS ?= $(BUILD)/host-deps
 
 ENGINES  = src/engines.cpp src/md5.cpp
-PLAYER   = src/main.cpp src/ui.cpp src/screens.cpp src/gfx.cpp src/player.cpp src/library.cpp src/vfs.cpp src/m3u.cpp src/db.cpp src/audio_out.cpp
+PLAYER   = src/main.cpp src/ui.cpp src/screens.cpp src/gfx.cpp src/player.cpp src/library.cpp src/vfs.cpp src/m3u.cpp src/db.cpp src/audio_out.cpp src/isf.cpp src/visualizer.cpp
 HDR      = $(wildcard src/*.h)
 CXXFLAGS = -std=c++17 -O2 -Wall -Wextra -Wno-deprecated-declarations -Wno-psabi
 

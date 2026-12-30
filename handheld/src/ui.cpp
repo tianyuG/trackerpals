@@ -188,7 +188,7 @@ void App::show_browser() {
 }
 
 void App::show_now_playing() {
-    while (stack_.size() > 1 && stack_.back()->overlay()) pop();
+    while (stack_.size() > 1 && (stack_.back()->overlay() || stack_.back()->uses_gpu())) pop();
     if (stack_.back()->is_now_playing()) return;
     // Keep a single Now Playing: drop an older one further down the stack.
     for (size_t i = 0; i < stack_.size(); ++i) {
@@ -395,9 +395,14 @@ void App::run() {
 
         double now = monotonic_seconds();
         int off_min = setting_int("screen_off_min", 2);
-        if (screen_on_ && off_min > 0 && player_->playing() && now - last_input_ > off_min * 60.0) screen_off();
+        if (screen_on_ && off_min > 0 && player_->playing() && !stack_.back()->uses_gpu() &&
+            now - last_input_ > off_min * 60.0)
+            screen_off();
 
-        if (screen_on_) {
+        bool gpu = stack_.back()->uses_gpu();
+        if (screen_on_ && gpu) {
+            stack_.back()->render(now - start);
+        } else if (screen_on_) {
             draw(now - start);
             gfx_.present();
         }
@@ -405,11 +410,12 @@ void App::run() {
         if (!cfg_.screenshot.empty() && bg_->busy()) script_hold = frame;  // let indexing finish first
         if (!cfg_.screenshot.empty() && script_pos >= script.size() &&
             frame > script_hold + static_cast<int>(script.size()) * 3 + 8 + cfg_.extra_frames) {
-            gfx_.save_bmp(cfg_.screenshot.c_str());
+            if (!gpu || !stack_.back()->save_picture(cfg_.screenshot)) gfx_.save_bmp(cfg_.screenshot.c_str());
             quit_ = true;
         }
-        // ~30 fps while something moves on screen, much less when the screen is off.
-        SDL_Delay(screen_on_ ? 33 : 100);
+        // ~30 fps while something moves on screen, much less when the screen is
+        // off. The visualizer paces itself.
+        if (!screen_on_ || !gpu) SDL_Delay(screen_on_ ? 33 : 100);
     }
     db_->set_setting("last_folder", db_->get_setting("last_folder"));
 }

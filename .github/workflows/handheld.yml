@@ -18,11 +18,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libsdl2-dev libsdl2-ttf-dev \
-            libsqlite3-dev libopenmpt-dev libgme-dev libsidplayfp-dev pkg-config
+            libsqlite3-dev libopenmpt-dev libgme-dev libsidplayfp-dev pkg-config \
+            xvfb xauth libegl1 libgles2 libgl1-mesa-dri
           make -C handheld desktop
 
       - name: Check notes and loop points
         run: python3 handheld/tests/test_info.py
+
+      - name: Run the visualizer effects
+        run: xvfb-run -a -s "-screen 0 1024x768x24" python3 handheld/tests/test_visualizer.py
 
   brick-pro:
     runs-on: ubuntu-24.04
