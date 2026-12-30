@@ -81,13 +81,13 @@ def main() -> None:
     # Sorting by type: the types A-Z, by name within each. Playing follows the order.
     mixed = music / "Mixed"
     mixed.mkdir()
-    for source, name in ((amiga / tunes[0], "b.mod"), (amiga / tunes[1], "d.mod"), (music / "NES" / "chiptune_cover.mp3", "a.mp3"),
+    for source, name in ((amiga / tunes[0], "b.mod"), (amiga / tunes[1], "d.mod"), (music / "AHX" / "karma.ahx", "a.ahx"),
                          (music / "C64" / "rasterline.sid", "c.sid"), (music / "C64" / "rasterline.sid", "a2.sid")):
         (mixed / name).write_bytes(source.read_bytes() + name.encode())  # not a copy of a known tune
-    orders = {0: "a.mp3 a2.sid b.mod c.sid d.mod", 1: "d.mod c.sid b.mod a2.sid a.mp3",
-              4: "b.mod d.mod a.mp3 a2.sid c.sid", 5: "d.mod b.mod a.mp3 c.sid a2.sid"}
+    orders = {0: "a.ahx a2.sid b.mod c.sid d.mod", 1: "d.mod c.sid b.mod a2.sid a.ahx",
+              4: "a.ahx b.mod d.mod a2.sid c.sid", 5: "a.ahx d.mod b.mod c.sid a2.sid"}
     for number, order in orders.items():
-        db.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('sort', ?), ('show', '0')", (number,))
+        db.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('sort', ?)", (number,))
         got = play("A,R1,R1", mixed)
         assert got == order.split()[2], (number, order, got)
         paths = [Path(r[0]).name for r in db.execute(
@@ -98,7 +98,7 @@ def main() -> None:
         db.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('sort', ?)", (number,))
         play("SELECT", mixed)
         assert db.execute("SELECT value FROM settings WHERE key = 'sort'").fetchone()[0] == str(after), number
-    db.execute("DELETE FROM settings WHERE key IN ('sort', 'show')")
+    db.execute("DELETE FROM settings WHERE key = 'sort'")
     db.commit()
 
     # The stars wrap around: none, down to 5, up to none, up to 1.
