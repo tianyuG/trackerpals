@@ -100,6 +100,7 @@ public:
     void toast(const std::string& msg, double seconds = 2.5);
     void quit() { quit_ = true; }
     void screen_off();
+    bool repeating() const { return repeating_; }  // the button is being held, not newly pressed
 
     // shared drawing
     void draw_header(Gfx& g, const std::string& title, const std::string& right = "",
@@ -141,7 +142,7 @@ public:
 
 private:
     void handle(Btn b);
-    void button_down(Btn b);
+    void button_down(Btn b, bool repeat = false);
     void button_up(Btn b);
     bool pair_down(Btn b);
     void take_screenshot();
@@ -167,6 +168,7 @@ private:
     double drawn_at_ = 0;  // the time given to the last draw()
     double held_since_ = 0;  // since when X or Y is held, while it may still become HoldX or HoldY
     Btn held_ = Btn::None;
+    bool repeating_ = false;
     // Select and Start act when released, so that pressing both does neither's job.
     bool select_down_ = false, start_down_ = false;
     Btn waiting_ = Btn::None;  // the one that acts on release

@@ -95,7 +95,8 @@ the note each voice plays. The coloured bar behind each lane is how loud that
 channel is. If a tune has more channels than fit, hold **Y** for the next ones.
 
 - **A** or **Start** pauses and resumes.
-- **Up** and **Down** change the stars.
+- **Up** and **Down** change the stars, and wrap around: **Down** on an unrated tune
+  gives it 5 stars, **Up** from 5 stars clears the rating.
 - **Left** and **Right** go back or forward 10 seconds. SID tunes can only go back
   to the start.
 - **L1** and **R1** are the previous and next tune, **L2** and **R2** the previous
