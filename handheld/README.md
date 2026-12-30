@@ -57,18 +57,19 @@ happened.
 
 ## Buttons
 
-Everywhere: **Menu** asks to quit, Up / Down move, L1 / R1 page through lists.
+Everywhere: **Select** opens the file manager, **Start** opens Now Playing,
+**Menu** asks to quit, Up / Down move, L1 / R1 page through lists.
 The left stick works like the D-pad. **Clicking either stick** turns the
 screen off while the music keeps playing; any button wakes it. **Power**
 belongs to the firmware and probably puts the whole device to sleep, which
 stops the music.
 The bottom line always lists what the buttons do on the current screen.
 
-**Browser**
+**File manager**
 
 | Button | Does |
 |---|---|
-| A | Open the folder, or play the tune |
+| A | Open the folder, or play the tune (the rest of its folder is queued too) |
 | B / Left | Go up a folder (Left also folds subsongs away) |
 | Right | Show a file's subsongs |
 | X | Tick tunes for the queue or a playlist; Y then opens the actions |
@@ -76,26 +77,29 @@ The bottom line always lists what the buttons do on the current screen.
 | Select | Change the sort: A-Z, Z-A, recently played, least played |
 | L2 | Change what's shown: trackers and chip only (the default), MP3 only, or all |
 | R2 | On a folder or zip: play everything in it. On a tune: its info and the artist's notes |
-| Start | Go to Now Playing |
 
 **Now Playing**
 
 | Button | Does |
 |---|---|
-| A | Pause or resume |
+| A / Start | Pause or resume |
 | Up / Down | Rate the tune, 1 to 5 stars (the menu clears it) |
 | Left / Right | Seek 10 s back or forward (SID tunes can only go back to the start) |
 | L1 / R1 | Previous or next tune in the queue |
 | L2 / R2 | Previous or next subsong |
-| Select | Next page of channels, for modules with more than fit |
 | X | Queue |
-| Y | Menu: info, artist notes, add to a playlist, clear the rating, stop random play, stop |
-| B / Start | Back to the browser |
+| Y | Menu: info, artist notes, next channels (for modules with more than fit), add to a playlist, clear the rating, stop random play, stop |
+| B | Back |
 
 **Queue:** a folder that was added or played as a whole is one row, such as
 "3/24", which Right opens and Left folds up again. A plays from the highlighted
 row and X removes it, for a folder with all its tunes. A folder brings in up to
 5,000 tunes, subfolders included.
+
+Playing one tune from the file manager queues the other tunes of that folder
+around it, in the order shown and without subfolders. Playing a subsong queues
+the other subsongs of that file. Playing from the same folder again updates its
+row in the queue.
 
 A green bracket around the progress bar marks the part that repeats, when the
 tune loops back to somewhere other than its start.

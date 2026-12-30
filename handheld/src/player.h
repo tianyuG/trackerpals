@@ -57,10 +57,15 @@ public:
     AudioOut& output() { return *out_; }
 
     // starting playback
-    bool play_now(const std::string& path, int subsong = -1);
+    // Plays one tune picked in the browser and queues the rest of its folder
+    // around it as one group. `files` is the folder as listed there. With a
+    // subsong given, the group is that file's subsongs instead.
+    bool play_from(const std::string& path, int subsong, const std::string& folder,
+                   const std::vector<std::string>& files, int* left_out = nullptr);
     bool play_queue_index(int index);
     void enqueue(const std::vector<QueueItem>& items, bool next_up);
-    // Puts tunes right after the current queue entry and plays from the first.
+    // Puts tunes after what is playing (a whole group stays together) and
+    // plays from the first.
     bool play_items(const std::vector<QueueItem>& items);
     // Every tune under a folder or zip, as one queue group. Files that aren't
     // indexed yet are indexed, but only for a few seconds; `left_out` counts the rest.
@@ -89,6 +94,9 @@ public:
 private:
     void fill(int16_t* out, int frames);
     bool start(const std::string& path, int subsong);
+    std::vector<QueueItem> group_items(const std::vector<std::string>& files, const std::string& folder, double seconds,
+                                       int* left_out);
+    int place(const std::vector<QueueItem>& items);
     bool next_shuffle();
     long subsong_id_for(const std::string& path, int subsong);
 

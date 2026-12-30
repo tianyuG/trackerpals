@@ -179,6 +179,14 @@ void App::replace_top(std::unique_ptr<Screen> s) {
     push(std::move(s));
 }
 
+void App::show_browser() {
+    while (stack_.size() > 1) {
+        graveyard_.push_back(std::move(stack_.back()));
+        stack_.pop_back();
+    }
+    stack_.back()->on_show();
+}
+
 void App::show_now_playing() {
     while (stack_.size() > 1 && stack_.back()->overlay()) pop();
     if (stack_.back()->is_now_playing()) return;
@@ -244,7 +252,7 @@ std::string App::tunes_text(size_t tunes, int left_out) {
 
 // ---- shared drawing ----------------------------------------------------
 
-void App::draw_header(Gfx& g, const std::string& title, const std::string& right) {
+void App::draw_header(Gfx& g, const std::string& title, const std::string& right, bool select_icon) {
     g.fill(0, 0, g.w(), kHeaderH, theme::PANEL);
     std::string status = clock_text();
     std::string bat = battery_text();
@@ -254,6 +262,12 @@ void App::draw_header(Gfx& g, const std::string& title, const std::string& right
     if (!right.empty()) {
         std::string r = g.ellipsize(right, 15, 220);
         rw = g.text(g.w() - 26 - sw, 9, r, 15, theme::ACCENT, Align::Right);
+        if (select_icon) {  // U+1CD23, as printed on the button
+            const int s = 5, x = g.w() - 26 - sw - rw - 2 * s - 7, y = 13;
+            g.fill(x, y, 2 * s, s, theme::ACCENT);
+            g.fill(x + s, y + s, s, s, theme::ACCENT);
+            rw += 2 * s + 7;
+        }
     }
     g.text_fit(10, 6, g.w() - 40 - sw - rw, title, 19, theme::TEXT, -1, true);
 }
@@ -315,6 +329,16 @@ void App::handle(Btn b) {
     }
     if (b == Btn::Power) {
         screen_off();
+        return;
+    }
+    // Select and Start go to the file manager and Now Playing from anywhere.
+    // Once there, they sort and pause.
+    if (b == Btn::Select && stack_.size() > 1) {
+        show_browser();
+        return;
+    }
+    if (b == Btn::Start && !stack_.back()->is_now_playing()) {
+        show_now_playing();
         return;
     }
     stack_.back()->key(b);
