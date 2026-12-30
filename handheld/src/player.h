@@ -90,8 +90,14 @@ public:
     // transport
     void toggle_pause();
     void stop();
-    bool next();
-    bool previous();
+    bool next();  // the next queue entry, which may be another subsong of the same file
+    // To another file in the queue, at its first queued subsong. previous_song()
+    // goes back to the start instead once a tune has played for 3 seconds.
+    // When there is none they return false, and next_song() changes nothing.
+    bool next_song();
+    bool previous_song();
+    bool has_subsongs() const { return current_ && current_->song->subsong_count > 1; }
+    bool one_file_group();  // the queue group being played is the subsongs of one file
     void seek(double seconds);
     bool select_subsong(int index);
     void set_rating(int rating);
@@ -110,6 +116,7 @@ private:
                                        int* left_out);
     int place(const std::vector<QueueItem>& items);
     bool next_shuffle();
+    std::string queue_path(const QueueItem& item);
     long subsong_id_for(const std::string& path, int subsong);
 
     Database& db_;

@@ -273,6 +273,33 @@ void App::show_now_playing() {
     push(make_now_playing(*this));
 }
 
+bool App::skip(Btn b) {
+    Player& p = *player_;
+    int step = b == Btn::L1 || b == Btn::L2 ? -1 : 1;
+    if ((b == Btn::L2 || b == Btn::R2) && p.has_subsongs()) {
+        p.select_subsong(p.current()->subsong + step);
+        return true;
+    }
+    if (step > 0 ? p.next_song() : p.previous_song()) return true;
+    if (p.has_subsongs() && !p.shuffling() && p.one_file_group()) {
+        // Picking a subsong queued only this file: carry on in its folder.
+        std::string path = p.current()->path, folder = path.substr(0, path.find_last_of('/'));
+        std::vector<std::string> files;
+        for (auto& it : list_folder(folder, *db_, static_cast<Sort>(setting_int("sort", 0))))
+            if (it.kind == ItemKind::File) files.push_back(it.path);
+        int n = static_cast<int>(files.size());
+        int i = static_cast<int>(std::find(files.begin(), files.end(), path) - files.begin());
+        for (i = i < n ? i + step : -1; i >= 0 && i < n; i += step)
+            if (!db_->is_hidden(files[i]) && p.play_from(files[i], -1, folder, files)) return true;
+    }
+    if (step < 0) {
+        p.seek(0);
+        return true;
+    }
+    if (!p.shuffling()) p.stop();
+    return false;
+}
+
 void App::set_hidden(const std::string& path, bool hidden) {
     if (!scanner_->index_file(path)) {
         toast("This file can't be read");
@@ -495,6 +522,11 @@ void App::button_up(Btn b) {
 void App::handle(Btn b) {
     last_input_ = monotonic_seconds();
     if (!screen_on_) {
+        bool shoulder = b == Btn::L1 || b == Btn::R1 || b == Btn::L2 || b == Btn::R2;
+        if (shoulder && player_->has_current() && setting_int("dark_skip", 0)) {
+            skip(b);
+            return;
+        }
         screen_on_ = true;
         gfx_.set_backlight(true);
         return;  // the press that wakes the screen does nothing else

@@ -110,8 +110,8 @@ A menu entry that has a button of its own shows the same sign.
 | A / Start | Pause or resume |
 | Up / Down | Rate the tune, 1 to 5 stars. It wraps around: down from no rating gives 5 stars, up from 5 clears it. Holding the button stops at the end |
 | Left / Right | Seek 10 s back or forward (SID tunes can only go back to the start) |
-| L1 / R1 | Previous or next tune in the queue |
-| L2 / R2 | Previous or next subsong |
+| L1 / R1 | Previous or next song in the queue, past any other subsongs of this one. L1 goes back to the start first, after 3 seconds of a song |
+| L2 / R2 | Previous or next subsong. For a song without subsongs, the same as L1 / R1 |
 | X | Queue |
 | Hold X | Artist notes |
 | Y | Menu: visualizer, info, next channels, add to a playlist, clear the rating, hide, screen off, stop random play, stop |
@@ -141,7 +141,7 @@ filter includes, and lists up to 200.
 | Up / Down | Sharper or softer: the effect is drawn at 25, 50 (the default), 75 or 100% of the screen's resolution. Softer is faster |
 | X | What stays on screen: the tune and frame rate, only the tune, or nothing |
 | A | Pause or resume |
-| L1 / R1, L2 / R2 | Previous or next tune, previous or next subsong |
+| L1 / R1, L2 / R2 | Previous or next song or subsong, as in Now Playing |
 | B / Start | Back to Now Playing |
 
 The screen stays on while the visualizer is open. See
@@ -204,6 +204,7 @@ say when no loop was set. A change applies from the next tune.
 | Looped section plays | 2 times |
 | Tunes that never end play for | 3 minutes |
 | Take a screenshot with ━ + ▶ | On |
+| Skip with L1/R1 and L2/R2 while the screen is off | Off: they turn the screen on, like any other button |
 
 ### Screenshots
 

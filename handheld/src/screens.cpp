@@ -599,10 +599,10 @@ public:
                 if (p.current() && family_of(p.current()->path) == Family::Sid) app.toast("SID tunes can't skip ahead");
                 else p.seek(p.position() + 10);
                 break;
-            case Btn::L1: p.previous(); page_ = 0; break;
-            case Btn::R1: if (!p.next()) app.toast("End of the queue"); page_ = 0; break;
-            case Btn::L2: if (p.current()) p.select_subsong(p.current()->subsong - 1); break;
-            case Btn::R2: if (p.current()) p.select_subsong(p.current()->subsong + 1); break;
+            case Btn::L1: case Btn::R1: case Btn::L2: case Btn::R2:
+                if (!app.skip(b)) app.toast("End of the queue");
+                page_ = 0;
+                break;
             case Btn::X: app.push(make_queue(app)); break;
             case Btn::Y: menu(); break;
             case Btn::HoldX: show_info(true); break;
@@ -837,7 +837,8 @@ public:
     }
 
     std::string hints() override {
-        return std::string("\xe2\x86\x91\xe2\x86\x93 Rate   \xe2\x86\x90\xe2\x86\x92 Seek   L1/R1 Track   L2/R2 Subsong   X Queue   ") +
+        return std::string("\xe2\x86\x91\xe2\x86\x93 Rate   \xe2\x86\x90\xe2\x86\x92 Seek   L1/R1 Track   ") +
+               (app.player().has_subsongs() ? "L2/R2 Subsong   " : "") + "X Queue   " +
                (app.player().has_current() ? "HoldX Artist notes   " : "") + "Y Menu" + (wants_hold(Btn::Y) ? "   HoldY Next channels" : "");
     }
 
@@ -1251,6 +1252,7 @@ public:
             {"Looped section plays", "loop_passes", {"1 time", "2 times", "3 times"}, {1, 2, 3}, 2},
             {"Tunes that never end play for", "default_seconds", {"2 minutes", "3 minutes", "5 minutes", "10 minutes"}, {120, 180, 300, 600}, 180},
             {std::string("Take a screenshot with ") + kSelectSign + " + " + kStartSign, "screenshots", {"Off", "On"}, {0, 1}, 1},
+            {"Skip with L1/R1 and L2/R2 while the screen is off", "dark_skip", {"Off", "On"}, {0, 1}, 0},
         };
     }
 
@@ -1280,15 +1282,15 @@ public:
         int y = kHeaderH + 10;
         for (size_t i = 0; i < opts.size(); ++i) {
             bool sel = static_cast<int>(i) == list_.sel;
-            int h = 56;
+            int h = 48;
             if (sel) g.fill(0, y, g.w(), h, theme::SELECTED);
             const Option& o = opts[i];
             int cur = app.setting_int(o.key, o.fallback);
             std::string name = "?";
             for (size_t k = 0; k < o.values.size(); ++k)
                 if (o.values[k] == cur) name = o.names[k];
-            g.text(20, y + 6, o.label, 15, theme::TEXT_DIM);
-            g.text(20, y + 26, "\xe2\x97\x80  " + name + "  \xe2\x96\xb6", 18, sel ? theme::ACCENT : theme::TEXT);
+            g.text(20, y + 3, o.label, 15, theme::TEXT_DIM);
+            g.text(20, y + 20, "\xe2\x97\x80  " + name + "  \xe2\x96\xb6", 18, sel ? theme::ACCENT : theme::TEXT);
             y += h + 4;
         }
         // How hard the current tune is on the CPU, for choosing an engine.

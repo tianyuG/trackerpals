@@ -445,15 +445,49 @@ bool Player::next() {
     return false;
 }
 
-bool Player::previous() {
+std::string Player::queue_path(const QueueItem& item) {
+    std::string path;
+    int sub;
+    return db_.resolve(item.id, path, sub) ? path : "";
+}
+
+bool Player::next_song() {
+    if (shuffler_) return next_shuffle();
+    auto q = db_.queue();
+    int i = db_.queue_position() + 1;
+    if (has_subsongs())
+        while (i > 0 && i < static_cast<int>(q.size()) && queue_path(q[i]) == current_->path) ++i;
+    return play_queue_index(i);
+}
+
+bool Player::previous_song() {
     if ((current_ && position() > 3.0) || shuffler_) {
         seek(0);
         return true;
     }
+    auto q = db_.queue();
+    int i = std::min(db_.queue_position(), static_cast<int>(q.size())) - 1;
+    if (has_subsongs())
+        while (i >= 0 && queue_path(q[i]) == current_->path) --i;
+    for (; i >= 0; --i) {
+        std::string path = queue_path(q[i]);
+        if (path.empty() || db_.is_hidden(q[i].id)) continue;
+        // Its first subsong, when the queue has them in a row.
+        while (i > 0 && q[i].group && q[i - 1].group == q[i].group && queue_path(q[i - 1]) == path) --i;
+        std::string file;
+        int sub;
+        if (db_.resolve(q[i].id, file, sub) && start(file, sub)) {
+            db_.set_queue_position(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Player::one_file_group() {
+    auto q = db_.queue();
     int pos = db_.queue_position();
-    if (pos > 0 && play_queue_index(pos - 1, -1)) return true;
-    seek(0);
-    return true;
+    return current_ && pos >= 0 && pos < static_cast<int>(q.size()) && q[pos].group && q[pos].folder == current_->path;
 }
 
 void Player::seek(double seconds) {

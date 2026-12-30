@@ -31,6 +31,9 @@ jobs:
       - name: Screenshots
         run: python3 handheld/tests/test_screenshot.py
 
+      - name: Shoulder buttons
+        run: python3 handheld/tests/test_shoulder.py
+
       - name: Check notes and loop points
         run: python3 handheld/tests/test_info.py
 

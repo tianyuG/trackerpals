@@ -30,9 +30,10 @@ are on. A circled letter means press that button. A filled circle means hold it
 for half a second. **Y** opens a menu with everything else you can do there.
 
 To turn the screen off while the music keeps playing, press either stick (search
-uses the sticks for typing, so not there). Any button turns it back on. The
-screen also goes off by itself after two minutes of music, which you can change
-in [Settings](#settings).
+uses the sticks for typing, so not there). The screen also goes off by itself
+after two minutes of music. Any button turns it back on. [Settings](#settings) can
+change the two minutes, and let the shoulder buttons skip songs while the screen
+is off.
 
 Press Select and Start together to save a screenshot to
 `Apps/TrackerPals/data/screenshots/` on the card.
@@ -100,8 +101,9 @@ channel is. If a tune has more channels than fit, hold **Y** for the next ones.
   gives it 5 stars, **Up** from 5 stars clears the rating.
 - **Left** and **Right** go back or forward 10 seconds. SID tunes can only go back
   to the start.
-- **L1** and **R1** are the previous and next tune, **L2** and **R2** the previous
-  and next subsong.
+- **L1** and **R1** are the previous and next song. **L2** and **R2** are the previous
+  and next subsong, or do the same as **L1** and **R1** for a song without subsongs.
+  After 3 seconds of a song, going back first returns to its start.
 - **X** opens the queue. Hold **X** for the artist's notes.
 
 A green bracket around the progress bar marks the part that repeats, when a tune
@@ -198,6 +200,9 @@ highlighted setting. Changes to the sound apply from the next tune.
 - **Looped section plays:** how often the repeating part of a tune plays.
 - **Tunes that never end play for:** the time limit for tunes that give no length.
 - **Take a screenshot with ━ + ▶:** turns the screenshot buttons on or off.
+- **Skip with L1/R1 and L2/R2 while the screen is off:** when on, these buttons
+  change the song or subsong and the screen stays off. When off, they turn the
+  screen on.
 
 ## Library and database
 

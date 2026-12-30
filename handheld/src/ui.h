@@ -100,6 +100,9 @@ public:
     void toast(const std::string& msg, double seconds = 2.5);
     void quit() { quit_ = true; }
     void screen_off();
+    // L1/R1: the previous or next song. L2/R2: the subsong, or the song when the
+    // tune has no subsongs. False at the end of the queue.
+    bool skip(Btn b);
     bool repeating() const { return repeating_; }  // the button is being held, not newly pressed
 
     // shared drawing
