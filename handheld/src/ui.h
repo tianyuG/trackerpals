@@ -22,6 +22,7 @@ enum class Btn {
     // The sticks. A screen gets these only when it wants_sticks(). Otherwise the
     // left one is the D-pad and pressing either turns the screen off.
     LUp, LDown, LLeft, LRight, LPress, RUp, RDown, RLeft, RRight, RPress,
+    Screenshot,  // L1 and L2 together
     None
 };
 Btn map_key(SDL_Keycode k);
@@ -138,6 +139,8 @@ private:
     void handle(Btn b);
     void button_down(Btn b);
     void button_up(Btn b);
+    bool shoulder_down(Btn b);
+    void take_screenshot();
     void draw(double t);
 
     AppConfig cfg_;
@@ -157,8 +160,12 @@ private:
     bool quit_ = false;
     bool screen_on_ = true;
     double last_input_ = 0;
+    double drawn_at_ = 0;  // the time given to the last draw()
     double held_since_ = 0;  // since when X or Y is held, while it may still become HoldX or HoldY
     Btn held_ = Btn::None;
+    // L1 and L2 act when released, so that pressing both does neither's job.
+    bool l1_down_ = false, l2_down_ = false;
+    Btn shoulder_ = Btn::None;  // the one that acts on release
 };
 
 std::string fmt_time(double seconds);

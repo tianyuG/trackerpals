@@ -10,6 +10,8 @@
 #include <map>
 #include <sstream>
 
+#include "miniz/tp_rename.h"  // our miniz, renamed apart from libopenmpt's
+#include "miniz/miniz.h"
 #include "screens.h"
 #ifdef TP_TRIMUI
 #include <signal.h>
@@ -444,8 +446,21 @@ void App::draw_chip(Gfx& g, int x, int y, int w, int h, const std::string& label
 
 // ---- main loop ---------------------------------------------------------
 
+// L1 or L2 pressed: true when it has to wait for the release.
+bool App::shoulder_down(Btn b) {
+    bool& down = b == Btn::L1 ? l1_down_ : l2_down_;
+    bool other = b == Btn::L1 ? l2_down_ : l1_down_;
+    if (down) return true;  // a keyboard repeating the key
+    if (!screen_on_ || !setting_int("screenshots", 1)) return false;
+    down = true;
+    shoulder_ = other ? Btn::None : b;
+    if (other) handle(Btn::Screenshot);
+    return true;
+}
+
 void App::button_down(Btn b) {
     held_ = Btn::None;
+    if ((b == Btn::L1 || b == Btn::L2) && shoulder_down(b)) return;
     if (screen_on_ && !stack_.back()->wants_sticks()) {
         switch (b) {
             case Btn::LUp: b = Btn::Up; break;
@@ -466,6 +481,14 @@ void App::button_down(Btn b) {
 }
 
 void App::button_up(Btn b) {
+    if (b == Btn::L1 || b == Btn::L2) {
+        (b == Btn::L1 ? l1_down_ : l2_down_) = false;
+        if (shoulder_ == b) {
+            shoulder_ = Btn::None;
+            handle(b);
+        }
+        return;
+    }
     if (b == Btn::None || b != held_) return;
     held_ = Btn::None;
     handle(b);
@@ -487,6 +510,10 @@ void App::handle(Btn b) {
         screen_off();
         return;
     }
+    if (b == Btn::Screenshot) {
+        take_screenshot();
+        return;
+    }
     // Select and Start go to the file manager and Now Playing from anywhere.
     // Once there, they sort and pause.
     if (b == Btn::Select && stack_.size() > 1) {
@@ -504,7 +531,49 @@ void App::handle(Btn b) {
     stack_.back()->key(b);
 }
 
+// Saves what is on the screen as data/screenshots/<date>-<time>.png.
+void App::take_screenshot() {
+    SDL_Surface* picture = nullptr;
+    std::string dir = cfg_.data_dir + "/screenshots", bmp = dir + "/visualizer.bmp";
+    mkdir(dir.c_str(), 0755);
+    if (stack_.back()->uses_gpu()) {
+        if (stack_.back()->save_picture(bmp)) picture = SDL_LoadBMP(bmp.c_str());
+        unlink(bmp.c_str());
+    } else {
+        if (toast_.compare(0, 10, "Screenshot") == 0) toast_.clear();  // about the one before
+        draw(drawn_at_);
+        picture = gfx_.surface();
+    }
+    SDL_Surface* rgb = picture ? SDL_ConvertSurfaceFormat(picture, SDL_PIXELFORMAT_RGB24, 0) : nullptr;
+    if (picture && picture != gfx_.surface()) SDL_FreeSurface(picture);
+    bool ok = false;
+    if (rgb) {
+        std::vector<unsigned char> rows;  // without the padding SDL leaves after each row
+        size_t row = static_cast<size_t>(rgb->w) * 3, size = 0;
+        for (int y = 0; y < rgb->h; ++y) {
+            const unsigned char* p = static_cast<const unsigned char*>(rgb->pixels) + y * rgb->pitch;
+            rows.insert(rows.end(), p, p + row);
+        }
+        void* png = tdefl_write_image_to_png_file_in_memory_ex(rows.data(), rgb->w, rgb->h, 3, &size, 3, MZ_FALSE);
+        char stamp[32];
+        time_t now = time(nullptr);
+        strftime(stamp, sizeof stamp, "%Y-%m-%d-%H%M%S", localtime(&now));
+        std::string path = dir + "/" + stamp + ".png";
+        for (int n = 2; access(path.c_str(), F_OK) == 0; ++n) path = dir + "/" + stamp + "-" + std::to_string(n) + ".png";
+        FILE* f = png ? fopen(path.c_str(), "wb") : nullptr;
+        if (f) {
+            ok = fwrite(png, 1, size, f) == size;
+            ok = fclose(f) == 0 && ok;
+            if (!ok) unlink(path.c_str());
+        }
+        mz_free(png);
+        SDL_FreeSurface(rgb);
+    }
+    toast(ok ? "Screenshot saved" : "Screenshot could not be saved", 1.5);
+}
+
 void App::draw(double t) {
+    drawn_at_ = t;
     Gfx& g = gfx_;
     // Draw the topmost full screen, then any overlays above it.
     size_t base = stack_.size() - 1;
@@ -530,7 +599,7 @@ void App::run() {
         std::string k;
         const char* names[] = {"UP", "DOWN", "LEFT", "RIGHT", "A", "B", "X", "Y", "L1", "R1", "L2", "R2", "SELECT", "START", "MENU",
                                "POWER", "HOLDX", "HOLDY", "FN1", "FN2", "LUP", "LDOWN", "LLEFT", "LRIGHT", "LPRESS",
-                               "RUP", "RDOWN", "RLEFT", "RRIGHT", "RPRESS"};
+                               "RUP", "RDOWN", "RLEFT", "RRIGHT", "RPRESS", "SCREENSHOT"};
         while (std::getline(ss, k, ','))
             for (int i = 0; i < static_cast<int>(sizeof names / sizeof *names); ++i)
                 if (k == names[i]) script.push_back(static_cast<Btn>(i));
