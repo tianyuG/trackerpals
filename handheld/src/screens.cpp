@@ -19,6 +19,7 @@ const int kScreenH = 480;
 const int kHeaderH = 34;
 const int kHintsH = 24;
 const int kMiniH = 38;
+const int kChipW = 40;  // the coloured file format label
 const int kRowH = 36;
 
 
@@ -452,8 +453,8 @@ public:
             x += 50;
             std::string name = it.kind == ItemKind::Root ? it.path : it.name;
             if (!it.label.empty()) {  // a zip, browsed like a folder
-                app.draw_chip(g, right - 46, y + 7, 46, 22, it.label);
-                right -= 56;
+                app.draw_chip(g, right - kChipW, y + 7, kChipW, 22, it.label);
+                right -= kChipW + 10;
             }
             g.text_fit(x, y + 8, right - x, name, 18, theme::TEXT, sel ? t - scroll_t0(t) : -1);
             return;
@@ -463,8 +464,8 @@ public:
             g.text(x, y + 9, "#" + std::to_string(it.subsong + 1), 16, theme::TEXT_DIM);
             x += 44;
         } else {
-            app.draw_chip(g, x, y + 7, 46, 22, it.label);
-            x += 56;
+            app.draw_chip(g, x, y + 7, kChipW, 22, it.label);
+            x += kChipW + 10;
         }
         // right side: rating, last played, subsong pill
         if (it.rating) {
@@ -662,9 +663,9 @@ public:
         }
         g.text_fit(10, y, g.w() - 20 - sub_w, song.title, 22, theme::TEXT, t, true);
         y += 32;
-        app.draw_chip(g, 10, y, 46, 20, label_for(now->path));
+        app.draw_chip(g, 10, y, kChipW, 20, label_for(now->path));
         std::string who = song.author.empty() ? basename_of(now->path) : song.author;
-        g.text_fit(66, y + 1, g.w() - 66 - 110, who, 16, theme::TEXT_DIM, -1, 2);
+        g.text_fit(kChipW + 20, y + 1, g.w() - kChipW - 130, who, 16, theme::TEXT_DIM, -1, 2);
         app.draw_stars(g, g.w() - 104, y + 1, p.rating(), 17);
         y += 28;
 
@@ -802,7 +803,7 @@ public:
     }
 
     std::string hints() override {
-        return "A/START Pause   \xe2\x86\x91\xe2\x86\x93 Rate   \xe2\x86\x90\xe2\x86\x92 Seek   L1/R1 Track   L2/R2 Tune   X Queue   Y Menu";
+        return "\xe2\x86\x91\xe2\x86\x93 Rate   \xe2\x86\x90\xe2\x86\x92 Seek   L1/R1 Track   L2/R2 Tune   X Queue   Y Menu";
     }
 
 private:
@@ -837,8 +838,8 @@ public:
         bool missing = dd.path.empty();
         if (playing) draw_marker(g, y);
         int x = 30 + indent;
-        app.draw_chip(g, x, y + 7, 46, 22, dd.format.substr(0, 4));
-        x += 56;
+        app.draw_chip(g, x, y + 7, kChipW, 22, dd.format.substr(0, 4));
+        x += kChipW + 10;
         int right = g.w() - 12;
         if (dd.rating) {
             app.draw_stars(g, right - 70, y + 10, dd.rating, 14);
@@ -947,15 +948,15 @@ public:
             if (playing) draw_marker(g, y);
             const std::string& source = items_[row.first].folder;
             bool song = is_playable(source);  // the subsongs of one file
-            if (song) app.draw_chip(g, 30, y + 7, 46, 22, label_for(source));
-            else draw_folder_icon(g, 41, y + 6, theme::ACCENT_DIM);
+            if (song) app.draw_chip(g, 30, y + 7, kChipW, 22, label_for(source));
+            else draw_folder_icon(g, 38, y + 6, theme::ACCENT_DIM);
             std::string pill = (playing ? std::to_string(pos - row.first + 1) + "/" : "") + std::to_string(row.count) +
                                (open ? " \xe2\x96\xbc" : " \xe2\x96\xb6");
             int w = g.text_width(pill, 14) + 14, right = g.w() - 12;
             g.fill(right - w, y + 8, w, 20, theme::PANEL_HI);
             g.text(right - w / 2, y + 10, pill, 14, theme::TEXT, Align::Center);
             right -= w + 8;
-            g.text_fit(86, y + 8, right - 86, song ? stem_of(basename_of(source)) : basename_of(source), 18,
+            g.text_fit(kChipW + 40, y + 8, right - kChipW - 40, song ? stem_of(basename_of(source)) : basename_of(source), 18,
                        playing ? theme::ACCENT : theme::TEXT, sel ? t - t0(t) : -1);
         }
         list_.draw_scrollbar(g, kHeaderH, r * kRowH, n, r);

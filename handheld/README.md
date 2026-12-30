@@ -63,7 +63,7 @@ The left stick works like the D-pad. **Clicking either stick** turns the
 screen off while the music keeps playing; any button wakes it. **Power**
 belongs to the firmware and probably puts the whole device to sleep, which
 stops the music.
-The bottom line always lists what the buttons do on the current screen.
+The bottom line lists the main buttons of the current screen.
 
 **File manager**
 
