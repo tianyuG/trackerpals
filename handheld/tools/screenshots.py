@@ -1,4 +1,4 @@
-"""Renders handheld/docs/screenshots from a made-up demo library, using the
+"""Renders every screen into handheld/build/screenshots from a made-up demo library, using the
 desktop build (make -C handheld desktop). The demo files are generated test
 tones with invented names, plus the sample songs that ship with the
 HivelyTracker and ST-Sound sources if the dependency build fetched them.
@@ -68,7 +68,7 @@ def demo_mod(path: Path, title: str, seed: int, notes: tuple[str, ...] = ()) -> 
 
 BIN = Path(os.environ.get("TP_BIN", HANDHELD / "build" / "trackerpals-desktop"))
 FONTS = HANDHELD / "app" / "TrackerPals" / "fonts"
-OUT = Path(os.environ.get("TP_OUT", HANDHELD / "docs" / "screenshots"))
+OUT = Path(os.environ.get("TP_OUT", HANDHELD / "build" / "screenshots"))
 
 
 NOTES = ("aurora over the", "      harbour", "", "made in one evening", "while it rained", "",
