@@ -1,8 +1,7 @@
 # TrackerPals on the TrimUI Brick Pro (stock firmware)
 
 A native C++ player for tracker and chip music, drawn at the Brick Pro's full
-1024x768. It runs as an app on the stock firmware, so nothing needs flashing,
-and uses the same database layout as the Raspberry Pi version.
+1024x768. It runs as an app on the stock firmware, so nothing needs flashing.
 
 | File manager | Now Playing |
 |---|---|
