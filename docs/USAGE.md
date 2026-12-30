@@ -136,9 +136,14 @@ that the **L2** filter lets through.
 ![A folder in the queue](screenshots/brick-pro/queue-folder.png)
 
 **FN1** opens the queue from anywhere. Tunes stay in it after they play, and an
-arrow marks the current one. A folder is one row: **Right** expands it, **Left**
-collapses it. **A** plays from the highlighted row, **X** removes it, and **Y**
-offers to clear the queue.
+arrow marks the current one. The tunes before it are grey.
+
+A folder, a playlist or a file with several subsongs is one row: **Right** expands it
+and **Left** collapses it. Expanding the one that is playing goes straight to the tune
+you hear.
+
+**A** plays from the highlighted row and **X** removes it. Hold **X** to clear the whole
+queue; it doesn't ask first, and the current tune plays on.
 
 ## Playlists and ratings
 
@@ -151,6 +156,8 @@ To make your own, tick tunes with **X** in the file manager, press **Y** and pic
 **New playlist**. In Now Playing, the menu has **Add to playlist**. Deleting a
 playlist leaves the files alone.
 
+Playing any tune of a playlist puts the whole playlist into the queue, as one row.
+
 Ratings and the last 10 plays belong to the contents of a file, so they survive
 renaming and moving it. A play counts after 30 seconds, or at the end of a
 shorter tune.
@@ -160,8 +167,8 @@ shorter tune.
 ![Hidden files](screenshots/brick-pro/browser-hidden.png)
 
 Choose **Hide** in the menu of the file manager or Now Playing for tunes you never
-want to hear. They stay in the list with a burgundy ∅, but the queue, playlists
-and random play skip them. Hiding a file hides all its subsongs.
+want to hear. They stay in the list with a burgundy ∅, but the queue leaves
+them out, and playlists and random play skip them. Hiding a file hides all its subsongs.
 
 Press **A** on a hidden file to unhide it, or use the menu.
 

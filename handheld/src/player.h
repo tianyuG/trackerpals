@@ -77,8 +77,10 @@ public:
     bool play_queue_index(int index, int step = 1);
     void enqueue(const std::vector<QueueItem>& items, bool next_up);
     // Puts tunes after what is playing (a whole group stays together) and
-    // plays from the first.
-    bool play_items(const std::vector<QueueItem>& items);
+    // plays from the one at `start`.
+    bool play_items(const std::vector<QueueItem>& items, size_t start = 0);
+    // A playlist as one queue group.
+    std::vector<QueueItem> playlist_group(const std::string& name, const std::vector<long>& ids);
     // Every tune under a folder or zip, as one queue group. Files that aren't
     // indexed yet are indexed, but only for a few seconds; `left_out` counts the rest.
     std::vector<QueueItem> folder_items(const std::string& folder, int* left_out = nullptr);
@@ -116,6 +118,7 @@ private:
                                        int* left_out);
     int place(const std::vector<QueueItem>& items);
     bool next_shuffle();
+    long new_group();
     std::string queue_path(const QueueItem& item);
     long subsong_id_for(const std::string& path, int subsong);
 

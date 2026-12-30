@@ -148,10 +148,12 @@ filter includes, and lists up to 200.
 The screen stays on while the visualizer is open. See
 [Visualizer effects](#visualizer-effects) for adding your own.
 
-**Queue** (FN1)**:** a folder that was added or played as a whole is one row, such as
-"3/24", which Right opens and Left folds up again. A plays from the highlighted
-row and X removes it, for a folder with all its tunes. A folder brings in up to
-5,000 tunes, subfolders included.
+**Queue** (FN1)**:** a folder or playlist that was added or played as a whole is one
+row, such as "3/24", which Right expands and Left collapses. Expanding the one
+that is playing goes to the tune being played, in the middle of the screen. Tunes
+before it are grey. A plays from the highlighted row, X removes it, for a folder
+or playlist with all its tunes, and holding X clears the queue at once. A folder
+brings in up to 5,000 tunes, subfolders included.
 
 Playing one tune from the file manager queues the other tunes of that folder
 around it, in the order shown and without subfolders. Playing a subsong queues
@@ -160,7 +162,7 @@ row in the queue.
 
 **Hidden files** have a burgundy ∅ in front of a darker name. The queue,
 playlists and random play pass over them, and A on one asks whether to unhide
-it. Hiding covers all subsongs of the file. Hiding the tune that is playing
+it. The queue leaves them out of its list. Hiding covers all subsongs of the file. Hiding the tune that is playing
 moves on to the next one.
 
 **Playlists** starts with three lists that keep themselves up to date: 5 stars,

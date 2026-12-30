@@ -850,6 +850,15 @@ std::vector<QueueItem> Database::queue() {
     return out;
 }
 
+std::set<long> Database::hidden_in_queue() {
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+    Stmt s(db_, "SELECT q.subsong_id FROM queue q JOIN subsongs s ON s.id = q.subsong_id "
+                "JOIN tracks t ON t.id = s.track_id WHERE t.hidden");
+    std::set<long> out;
+    while (s.step()) out.insert(s.i64(0));
+    return out;
+}
+
 void Database::set_queue(const std::vector<QueueItem>& items) {
     std::lock_guard<std::recursive_mutex> lock(mu_);
     exec("BEGIN");

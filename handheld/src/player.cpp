@@ -334,10 +334,28 @@ void Player::enqueue(const std::vector<QueueItem>& items, bool next_up) {
     db_.set_queue(q);
 }
 
-bool Player::play_items(const std::vector<QueueItem>& items) {
-    if (items.empty()) return false;
+bool Player::play_items(const std::vector<QueueItem>& items, size_t start) {
+    if (start >= items.size()) return false;
     stop_shuffle();
-    return play_queue_index(place(items));
+    return play_queue_index(place(items) + static_cast<int>(start));
+}
+
+std::vector<QueueItem> Player::playlist_group(const std::string& name, const std::vector<long>& ids) {
+    std::vector<QueueItem> out;
+    long group = new_group();
+    for (long id : ids) {
+        QueueItem item;
+        item.id = id;
+        item.group = group;
+        item.folder = kPlaylistSource + name;
+        out.push_back(item);
+    }
+    return out;
+}
+
+long Player::new_group() {
+    for (auto& q : db_.queue()) last_group_ = std::max(last_group_, q.group);
+    return ++last_group_;
 }
 
 std::vector<QueueItem> Player::folder_items(const std::string& folder, int* left_out) {
@@ -348,8 +366,7 @@ std::vector<QueueItem> Player::group_items(const std::vector<std::string>& files
                                            double seconds, int* left_out) {
     if (left_out) *left_out = 0;
     std::vector<QueueItem> out;
-    for (auto& q : db_.queue()) last_group_ = std::max(last_group_, q.group);
-    ++last_group_;
+    new_group();
     double give_up = monotonic_seconds() + seconds;
     std::string dir;
     std::map<std::string, FileStats> stats;

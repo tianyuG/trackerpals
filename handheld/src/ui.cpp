@@ -345,15 +345,8 @@ void App::screen_off() {
     gfx_.set_backlight(false);
 }
 
-void App::play_ids(const std::vector<long>& ids, size_t start) {
-    if (start >= ids.size()) return;
-    std::vector<QueueItem> items;
-    for (size_t i = start; i < ids.size(); ++i) {
-        QueueItem item;
-        item.id = ids[i];
-        items.push_back(item);
-    }
-    if (player_->play_items(items)) show_now_playing();
+void App::play_playlist(const std::string& name, const std::vector<long>& ids, size_t start) {
+    if (player_->play_items(player_->playlist_group(name, ids), start)) show_now_playing();
     else toast("Those files are missing or hidden");
 }
 

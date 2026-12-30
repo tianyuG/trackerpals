@@ -64,6 +64,13 @@ void draw_folder_icon(Gfx& g, int x, int y, Color c) {
     g.fill(x, y + 6, 24, 15, c);
 }
 
+void draw_list_icon(Gfx& g, int x, int y, Color c) {
+    for (int i = 0; i < 3; ++i) {
+        g.fill(x, y + 4 + i * 7, 4, 3, c);
+        g.fill(x + 7, y + 4 + i * 7, 17, 3, c);
+    }
+}
+
 void draw_empty(Gfx& g, int y, const std::string& msg) {
     g.text(g.w() / 2, y + 60, msg, 18, theme::TEXT_DIM, Align::Center);
 }
@@ -839,7 +846,7 @@ public:
     std::string hints() override {
         return std::string("\xe2\x86\x91\xe2\x86\x93 Rate   \xe2\x86\x90\xe2\x86\x92 Seek   L1/R1 Track   ") +
                (app.player().has_subsongs() ? "L2/R2 Subsong   " : "") +
-               (app.player().has_current() ? "X Artist notes   HoldX Info   " : "") + "Y Menu   FN1 Queue";
+               (app.player().has_current() ? "X Notes   HoldX Info   " : "") + "Y Menu";
     }
 
 private:
@@ -861,9 +868,13 @@ public:
         else if (row % 2) g.fill(0, y, g.w(), kRowH, theme::ROW_ALT);
     }
 
+    Color row_back(int y, bool sel) const {
+        return sel ? theme::SELECTED : (y - kHeaderH) / kRowH % 2 ? theme::ROW_ALT : theme::BG;
+    }
+
     void draw_marker(Gfx& g, int y) { g.triangle(10, y + 10, 10, y + 26, 22, y + 18, theme::ACCENT); }
 
-    void draw_tune(Gfx& g, long id, int y, bool sel, bool playing, int indent, double t) {
+    void draw_tune(Gfx& g, long id, int y, bool sel, bool playing, int indent, double t, bool played = false) {
         auto it = cache_.find(id);
         if (it == cache_.end()) {
             Described d;
@@ -875,10 +886,12 @@ public:
         if (playing) draw_marker(g, y);
         int x = 30 + indent;
         app.draw_chip(g, x, y + 7, kChipW, 22, dd.format.substr(0, 4));
+        if (played) g.blend(x, y + 7, kChipW, 22, row_back(y, sel), kPlayedShade);
         x += kChipW + 10;
         int right = g.w() - 12;
         if (dd.rating) {
             app.draw_stars(g, right - 70, y + 10, dd.rating, 14);
+            if (played) g.blend(right - 72, y + 8, 74, 20, row_back(y, sel), kPlayedShade);
             right -= 78;
         }
         if (dd.duration > 0) {
@@ -886,7 +899,7 @@ public:
             right -= g.text(right, y + 10, tm, 14, theme::TEXT_DIM, Align::Right) + 10;
         }
         if (dd.hidden) x += app.draw_hidden(g, x, y + 8);
-        Color c = missing ? theme::STAR_OFF : dd.hidden ? theme::HIDDEN_NAME : (playing ? theme::ACCENT : sel ? theme::TEXT : Color{200, 205, 216});
+        Color c = missing ? theme::STAR_OFF : dd.hidden || played ? theme::HIDDEN_NAME : (playing ? theme::ACCENT : sel ? theme::TEXT : Color{200, 205, 216});
         g.text_fit(x, y + 8, right - x, dd.title, 18, c, sel ? t - t0(t) : -1);
     }
 
@@ -913,6 +926,7 @@ public:
     bool animated() const override { return true; }
 
 protected:
+    static const int kPlayedShade = 150;  // over the colours of a tune the queue is past
     ListView list_;
     std::map<long, Described> cache_;
     int last_sel_ = -1;
@@ -928,6 +942,7 @@ public:
 
     void on_show() override {
         items_ = app.db().queue();
+        hidden_ = app.db().hidden_in_queue();
         cache_.clear();
         build();
         if (first_show_) select(app.db().queue_position());
@@ -941,12 +956,15 @@ public:
             app.pop();
             return;
         }
-        if (b == Btn::Y) {
-            menu();
-            return;
-        }
         if (!n) return;
         list_.clamp(n, rows());
+        if (b == Btn::HoldX) {
+            app.player().clear_queue();
+            items_.clear();
+            build();
+            app.toast("Queue cleared");
+            return;
+        }
         const Row row = rows_[list_.sel];
         if (b == Btn::A) {
             app.player().stop_shuffle();
@@ -955,6 +973,12 @@ public:
         } else if (b == Btn::Right && row.folder) {
             open_.insert(items_[row.first].group);
             build();
+            int pos = app.db().queue_position();
+            if (pos >= row.first && pos < row.end) {  // to what is playing, in the middle of the screen
+                select(pos);
+                list_.top = list_.sel - rows() / 2;
+                list_.clamp(static_cast<int>(rows_.size()), rows());
+            }
         } else if (b == Btn::Left && items_[row.first].group) {
             open_.erase(items_[row.first].group);
             build();
@@ -964,9 +988,11 @@ public:
         }
     }
 
+    bool wants_hold(Btn b) const override { return b == Btn::X && !rows_.empty(); }
+
     void draw(Gfx& g, double t) override {
-        app.draw_header(g, "Queue", App::tunes_text(items_.size(), 0));
-        if (items_.empty()) {
+        app.draw_header(g, "Queue", App::tunes_text(static_cast<size_t>(shown_before(static_cast<int>(items_.size()))), 0));
+        if (rows_.empty()) {
             draw_empty(g, kHeaderH + 40, "The queue is empty");
             return;
         }
@@ -978,24 +1004,28 @@ public:
             bool sel = i == list_.sel;
             draw_row_back(g, y, line, sel);
             if (!row.folder) {
-                draw_tune(g, items_[row.first].id, y, sel, row.first == pos, row.inside ? 24 : 0, t);
+                draw_tune(g, items_[row.first].id, y, sel, row.first == pos, row.inside ? 24 : 0, t, row.first < pos);
                 continue;
             }
-            bool playing = pos >= row.first && pos < row.first + row.count;
+            bool playing = pos >= row.first && pos < row.end, played = row.end <= pos;
             bool open = open_.count(items_[row.first].group) > 0;
             if (playing) draw_marker(g, y);
             const std::string& source = items_[row.first].folder;
             bool song = is_playable(source);  // the subsongs of one file
+            bool list = source.compare(0, strlen(kPlaylistSource), kPlaylistSource) == 0;
+            if (list) song = false;
             if (song) app.draw_chip(g, 30, y + 7, kChipW, 22, label_for(source));
+            else if (list) draw_list_icon(g, 38, y + 6, theme::ACCENT_DIM);
             else draw_folder_icon(g, 38, y + 6, theme::ACCENT_DIM);
-            std::string pill = (playing ? std::to_string(pos - row.first + 1) + "/" : "") + std::to_string(row.count) +
+            std::string pill = (playing ? std::to_string(shown_before(pos + 1) - shown_before(row.first)) + "/" : "") + std::to_string(row.count) +
                                (open ? " \xe2\x96\xbc" : " \xe2\x96\xb6");
+            if (played) g.blend(30, y + 6, kChipW, 24, row_back(y, sel), kPlayedShade);
             int w = g.text_width(pill, 14) + 14, right = g.w() - 12;
             g.fill(right - w, y + 8, w, 20, theme::PANEL_HI);
-            g.text(right - w / 2, y + 10, pill, 14, theme::TEXT, Align::Center);
+            g.text(right - w / 2, y + 10, pill, 14, played ? theme::HIDDEN_NAME : theme::TEXT, Align::Center);
             right -= w + 8;
-            g.text_fit(kChipW + 40, y + 8, right - kChipW - 40, song ? stem_of(basename_of(source)) : basename_of(source), 18,
-                       playing ? theme::ACCENT : theme::TEXT, sel ? t - t0(t) : -1);
+            g.text_fit(kChipW + 40, y + 8, right - kChipW - 40, source_name(source), 18,
+                       playing ? theme::ACCENT : played ? theme::HIDDEN_NAME : theme::TEXT, sel ? t - t0(t) : -1);
         }
         list_.draw_scrollbar(g, kHeaderH, r * kRowH, n, r);
     }
@@ -1008,37 +1038,59 @@ public:
             if (row.folder && !open) fold = "\xe2\x86\x92 Expand   ";
             else if (row.folder || row.inside) fold = "\xe2\x86\x90 Collapse   ";
         }
-        return "A Play from here   " + fold + "X Remove   Y Menu   B Back";
+        return "A Play from here   " + fold + "X Remove   HoldX Clear queue   B Back";
     }
 
 private:
     struct Row {
         int first = 0;        // index in the queue
-        int count = 1;        // tunes, for a folder
+        int end = 0;          // index after its last tune
+        int count = 1;        // tunes shown, for a folder
         bool folder = false;  // the folder's own row
         bool inside = false;  // a tune of an open folder
     };
 
+    static std::string source_name(const std::string& source) {
+        size_t n = strlen(kPlaylistSource);
+        if (source.compare(0, n, kPlaylistSource) == 0) return source.substr(n);
+        return is_playable(source) ? stem_of(basename_of(source)) : basename_of(source);
+    }
+
+    bool shown(int i) const { return !hidden_.count(items_[i].id); }
+    // How many entries before this one aren't hidden.
+    int shown_before(int i) const { return shown_before_[std::max(0, std::min(i, static_cast<int>(items_.size())))]; }
+
+    // Hidden files stay in the queue, in case they are unhidden, but get no row.
     void build() {
         rows_.clear();
         int n = static_cast<int>(items_.size());
+        shown_before_.assign(1, 0);
+        for (int i = 0; i < n; ++i) shown_before_.push_back(shown_before_.back() + (shown(i) ? 1 : 0));
         for (int i = 0; i < n;) {
             Row row;
             row.first = i;
+            row.end = i + 1;
             if (!items_[i].group) {
-                rows_.push_back(row);
+                if (shown(i)) rows_.push_back(row);
                 ++i;
                 continue;
             }
             int end = i;
             while (end < n && items_[end].group == items_[i].group) ++end;
-            row.count = end - i;
+            row.end = end;
+            row.count = shown_before(end) - shown_before(i);
             row.folder = true;
+            if (!row.count) {
+                i = end;
+                continue;
+            }
             rows_.push_back(row);
             if (open_.count(items_[i].group)) {
                 for (int k = i; k < end; ++k) {
+                    if (!shown(k)) continue;
                     Row tune;
                     tune.first = k;
+                    tune.end = k + 1;
                     tune.inside = true;
                     rows_.push_back(tune);
                 }
@@ -1053,34 +1105,26 @@ private:
         for (size_t i = 0; i < rows_.size(); ++i) {
             const Row& row = rows_[i];
             bool open = row.folder && open_.count(items_[row.first].group);
-            if (index >= row.first && index < row.first + row.count && !open) list_.sel = static_cast<int>(i);
+            if (index >= row.first && index < row.end && !open) list_.sel = static_cast<int>(i);
         }
         list_.clamp(static_cast<int>(rows_.size()), rows());
     }
 
     void remove(const Row& row) {
-        int pos = app.db().queue_position(), end = row.first + row.count;
-        std::string name = basename_of(items_[row.first].folder);
+        int pos = app.db().queue_position(), end = row.end;
+        std::string name = source_name(items_[row.first].folder);
         items_.erase(items_.begin() + row.first, items_.begin() + end);
         app.db().set_queue(items_);
         // What plays next stays the same, also when the current tune goes.
-        if (pos >= end) app.db().set_queue_position(pos - row.count);
+        if (pos >= end) app.db().set_queue_position(pos - (end - row.first));
         else if (pos >= row.first) app.db().set_queue_position(row.first - 1);
         build();
         if (row.folder) app.toast("Removed " + name + " (" + App::tunes_text(static_cast<size_t>(row.count), 0) + ")");
     }
 
-    void menu() {
-        app.menu("Queue", {{"Clear queue", [this] {
-            app.confirm("Clear the whole queue?", [this] {
-                app.player().clear_queue();
-                items_.clear();
-                build();
-            });
-        }}});
-    }
-
     std::vector<QueueItem> items_;
+    std::set<long> hidden_;          // subsong ids
+    std::vector<int> shown_before_;  // for every index
     std::vector<Row> rows_;
     std::set<long> open_;  // groups folded open
     bool first_show_ = true;
@@ -1101,18 +1145,12 @@ public:
         if (b == Btn::B) {
             app.pop();
         } else if (b == Btn::A && n) {
-            app.play_ids(ids_, static_cast<size_t>(list_.sel));
+            app.play_playlist(pl_.name, ids_, static_cast<size_t>(list_.sel));
         } else if (b == Btn::Y) {
             std::vector<MenuItem> items = {
-                {"Play all", [this] { if (!ids_.empty()) app.play_ids(ids_, 0); }},
+                {"Play all", [this] { if (!ids_.empty()) app.play_playlist(pl_.name, ids_); }},
                 {"Add all to queue", [this] {
-                     std::vector<QueueItem> items;
-                     for (long id : ids_) {
-                         QueueItem item;
-                         item.id = id;
-                         items.push_back(item);
-                     }
-                     app.player().enqueue(items, false);
+                     app.player().enqueue(app.player().playlist_group(pl_.name, ids_), false);
                      app.toast("Added " + App::tunes_text(ids_.size(), 0) + " to the queue"); }},
             };
             if (!pl_.dynamic())

@@ -70,7 +70,7 @@ def main() -> None:
 
     # FN1 opens the queue at the tune that is playing, and closes it again.
     tunes = sorted(f.name for f in amiga.iterdir())
-    assert play("A,FN1,RIGHT,DOWN,DOWN,A", amiga) == tunes[1]
+    assert play("A,FN1,RIGHT,DOWN,A", amiga) == tunes[1]
     assert play("A,SELECT,FN1,FN1,DOWN,DOWN,A", amiga) == tunes[2], "back in the file manager"
 
     # The stars wrap around: none, down to 5, up to none, up to 1.
