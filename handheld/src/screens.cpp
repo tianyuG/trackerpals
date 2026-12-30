@@ -528,11 +528,11 @@ public:
     }
 
     std::string hints() override {
-        if (selecting_) return "X Tick   Y Actions   L2 Show   START Playing";
+        if (selecting_) return "X Tick   Y Actions   L2 Show";
         Item* it = current();
         std::string extra = it && it->kind == ItemKind::File && it->subsong_count > 1 ? "\xe2\x96\xb6 Tunes   " : "";
         std::string r2 = !it ? "" : is_folder(*it) ? "R2 Play folder   " : "R2 Info   ";
-        return extra + "X Tick   Y Menu   " + r2 + "L2 Show   START Playing";
+        return extra + "X Tick   Y Menu   " + r2 + "L2 Show";
     }
 
 private:
@@ -581,9 +581,11 @@ public:
             case Btn::R2: if (p.current()) p.select_subsong(p.current()->subsong + 1); break;
             case Btn::X: app.push(make_queue(app)); break;
             case Btn::Y: menu(); break;
+            case Btn::HoldY: ++page_; break;
             default: break;
         }
     }
+    bool wants_hold_y() const override { return app.player().has_current() && pages_ > 1; }
 
     void rate(int delta) {
         Player& p = app.player();
@@ -796,7 +798,7 @@ public:
         }
         if (pages > 1) {
             std::string s = "Channels " + std::to_string(first + 1) + "-" + std::to_string(first + shown) + " of " +
-                            std::to_string(nch) + "  (Y)";
+                            std::to_string(nch);
             int tw = g.text_width(s, 12) + 10;
             g.fill(x0 + w - tw - 4, y0 + h - 18, tw, 16, theme::BG);
             g.text(x0 + w - 8, y0 + h - 17, s, 12, theme::TEXT_DIM, Align::Right);
@@ -804,7 +806,8 @@ public:
     }
 
     std::string hints() override {
-        return "\xe2\x86\x91\xe2\x86\x93 Rate   \xe2\x86\x90\xe2\x86\x92 Seek   L1/R1 Track   L2/R2 Tune   X Queue   Y Menu";
+        return std::string("\xe2\x86\x91\xe2\x86\x93 Rate   \xe2\x86\x90\xe2\x86\x92 Seek   L1/R1 Track   L2/R2 Tune   X Queue   Y Menu") +
+               (wants_hold_y() ? "   HoldY Next channels" : "");
     }
 
 private:
@@ -1193,6 +1196,7 @@ public:
             {"SID engine", "sid_engine", kSidNames, {0, 1, 2, 3}, 3},
             {"Tracker interpolation", "mpt_taps", {"8-tap sinc (best)", "Cubic", "Linear", "None"}, {8, 4, 2, 1}, 8},
             {"Screen off while playing", "screen_off_min", {"Never", "After 1 minute", "After 2 minutes", "After 5 minutes", "After 10 minutes"}, {0, 1, 2, 5, 10}, 2},
+            {"Looped section plays", "loop_passes", {"1 time", "2 times", "3 times"}, {1, 2, 3}, 2},
             {"Tunes that never end play for", "default_seconds", {"2 minutes", "3 minutes", "5 minutes", "10 minutes"}, {120, 180, 300, 600}, 180},
         };
     }

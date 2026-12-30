@@ -6,6 +6,7 @@
 //   TP_DATA        where the database goes (default: ./data)
 //   TP_FONTS       folder with the Iosevka fonts (default: ./fonts)
 //   TP_SHADERS     folder with the visualizer effects (default: ./shaders)
+//   TP_LOOPS       how often --info and --peak count a loop (default: 2)
 //   TP_SCREENSHOT  save the screen to this BMP after TP_KEYS, then quit
 //   TP_KEYS        buttons to press at start, e.g. "DOWN,A,START"
 //   TP_FRAMES      frames to wait after TP_KEYS before the screenshot
@@ -45,6 +46,7 @@ int main(int argc, char** argv) {
     tp::EngineOptions opts;
     opts.rom_dir = "roms";
     opts.songlengths = "Songlengths.md5";
+    if (const char* n = getenv("TP_LOOPS")) opts.loop_passes = std::max(1, std::min(3, atoi(n)));  // for --info and --peak
     tp::engines_init(opts);
 
     // trackerpals --info FILE [SUBSONG]: print what the Info screen reads from a file.

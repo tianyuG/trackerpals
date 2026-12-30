@@ -59,6 +59,9 @@ public:
     std::string shuffle_folder() const { return shuffler_ ? shuffler_->folder() : ""; }
     bool snapshot(Snapshot& out);  // newest snapshot that should be audible by now
     double position();
+    // Sound is only kept for audio_view() between these two calls.
+    void start_view();
+    void stop_view();
     void audio_view(AudioView& out, int frames);
     const std::string& error() const { return error_; }
     void clear_error() { error_.clear(); }
@@ -121,17 +124,21 @@ private:
     bool counted_ = false;
     std::unique_ptr<Shuffler> shuffler_;
     std::string error_;
+    // What the picture is drawn from. Its own lock (taken after mu_), so the UI
+    // never waits for a slow engine that is rendering.
+    std::mutex view_mu_;
     std::deque<Snapshot> snaps_;
     std::vector<float> levels_scratch_;
 
-    // For audio_view(). Its own lock, so a slow engine rendering under mu_
-    // doesn't hold up a 60 fps picture.
     struct ChannelState {
         double at = 0;
         std::vector<float> levels, pitches;
     };
-    void record(const int16_t* out, int frames, double audible_at, ChannelState&& state);
-    std::mutex view_mu_;
+    void record_channels(const Snapshot& s);
+    void clear_snapshots();
+    void record(const int16_t* out, int frames, double audible_at);
+    double clock_ = 0;           // audio thread only: when its next block is heard
+    bool viewing_ = false;
     std::vector<int16_t> ring_;  // stereo
     long long ring_end_ = 0;     // frames written so far
     double ring_time_ = 0;       // when frame ring_end_ is heard

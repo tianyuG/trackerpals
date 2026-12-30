@@ -13,10 +13,11 @@
 #include "gfx.h"
 #include "library.h"
 #include "player.h"
+#include "power.h"
 
 namespace tp {
 
-enum class Btn { Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Select, Start, Menu, Power, None };
+enum class Btn { Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Select, Start, Menu, Power, HoldY, None };
 Btn map_key(SDL_Keycode k);
 
 class App;
@@ -31,6 +32,7 @@ public:
     virtual void draw(Gfx& g, double t) = 0;
     virtual std::string hints() { return ""; }
     virtual bool overlay() const { return false; }  // drawn over the screen below
+    virtual bool wants_hold_y() const { return false; }  // Y held down is a button of its own
     virtual bool animated() const { return false; } // wants a redraw every frame
     virtual bool is_now_playing() const { return false; }
     // Full-screen graphics: called instead of draw() while nothing is above it.
@@ -77,7 +79,9 @@ public:
     // shared drawing
     void draw_header(Gfx& g, const std::string& title, const std::string& right = "",
                      bool select_icon = false);  // the Select button's sign, in front of `right`
-    void draw_hints(Gfx& g, const std::string& hints);
+    // `hints` is "A Open   Y Menu   HoldY Next": three spaces between entries.
+    // A, B, X and Y are drawn as the round buttons, filled when held.
+    void draw_hints(Gfx& g, const std::string& hints, int y = -1);
     void draw_mini_player(Gfx& g, int y, double t);
     void draw_stars(Gfx& g, int x, int y, int rating, int size);
     void draw_chip(Gfx& g, int x, int y, int w, int h, const std::string& label);
@@ -97,6 +101,7 @@ public:
     BackgroundScanner& bg() { return *bg_; }
     Player& player() { return *player_; }
     Gfx& gfx() { return gfx_; }
+    PowerControl& power() { return power_; }
 
     // settings, stored in the database
     int setting_int(const std::string& key, int fallback);
@@ -105,10 +110,13 @@ public:
 
 private:
     void handle(Btn b);
+    void button_down(Btn b);
+    void button_up(Btn b);
     void draw(double t);
 
     AppConfig cfg_;
     Gfx gfx_;
+    PowerControl power_;
     std::unique_ptr<Database> db_;
     std::unique_ptr<Scanner> scanner_;
     std::unique_ptr<BackgroundScanner> bg_;
@@ -123,6 +131,7 @@ private:
     bool quit_ = false;
     bool screen_on_ = true;
     double last_input_ = 0;
+    double y_down_ = 0;  // since when Y is held, while it may still become HoldY
 };
 
 std::string fmt_time(double seconds);

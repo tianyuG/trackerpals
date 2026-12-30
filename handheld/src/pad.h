@@ -16,12 +16,12 @@ public:
     Pad();
     ~Pad();
     // Calls `press` for every new button press, and again while a direction is held.
-    void poll(double now, const std::function<void(Btn)>& press);
+    void poll(double now, const std::function<void(Btn)>& press, const std::function<void(Btn)>& release);
 
 private:
     void open_device();
     void close_device();
-    void event(const input_event& e, double now, const std::function<void(Btn)>& press);
+    void event(const input_event& e, double now, const std::function<void(Btn)>& press, const std::function<void(Btn)>& release);
     void direction(Btn neg, Btn pos, int sign, int& state, double now, const std::function<void(Btn)>& press);
 
     int fd_ = -1;

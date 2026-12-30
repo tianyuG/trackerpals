@@ -90,10 +90,11 @@ void Pad::direction(Btn neg, Btn pos, int sign, int& state, double now, const st
     press(held_);
 }
 
-void Pad::event(const input_event& e, double now, const std::function<void(Btn)>& press) {
-    if (e.type == EV_KEY && e.value == 1) {
+void Pad::event(const input_event& e, double now, const std::function<void(Btn)>& press,
+                const std::function<void(Btn)>& release) {
+    if (e.type == EV_KEY && (e.value == 1 || e.value == 0)) {
         Btn b = key_button(e.code);
-        if (b != Btn::None) press(b);
+        if (b != Btn::None) (e.value ? press : release)(b);
     } else if (e.type == EV_ABS) {
         switch (e.code) {
             case ABS_HAT0X: direction(Btn::Left, Btn::Right, (e.value > 0) - (e.value < 0), hat_x_, now, press); break;
@@ -114,7 +115,7 @@ void Pad::event(const input_event& e, double now, const std::function<void(Btn)>
     }
 }
 
-void Pad::poll(double now, const std::function<void(Btn)>& press) {
+void Pad::poll(double now, const std::function<void(Btn)>& press, const std::function<void(Btn)>& release) {
     if (fd_ < 0) {
         if (now < retry_at_) return;
         retry_at_ = now + 2;
@@ -123,7 +124,7 @@ void Pad::poll(double now, const std::function<void(Btn)>& press) {
     }
     input_event e;
     ssize_t n;
-    while ((n = read(fd_, &e, sizeof e)) == static_cast<ssize_t>(sizeof e)) event(e, now, press);
+    while ((n = read(fd_, &e, sizeof e)) == static_cast<ssize_t>(sizeof e)) event(e, now, press, release);
     if (n < 0 && errno != EAGAIN && errno != EINTR) {  // the input daemon restarted
         close_device();
         return;

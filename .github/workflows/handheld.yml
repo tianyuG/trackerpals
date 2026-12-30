@@ -28,6 +28,9 @@ jobs:
       - name: Run the visualizer effects
         run: xvfb-run -a -s "-screen 0 1024x768x24" python3 handheld/tests/test_visualizer.py
 
+      - name: Check the speeds the player asks for
+        run: xvfb-run -a -s "-screen 0 1024x768x24" sh handheld/tests/test_power.sh
+
   brick-pro:
     runs-on: ubuntu-24.04
     steps:

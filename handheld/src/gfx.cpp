@@ -252,6 +252,40 @@ int Gfx::text(int x, int y, const std::string& s, int size, Color c, Align a, in
     return units(surf->w);
 }
 
+namespace {
+Uint32 code_point(const std::string& s) {
+    unsigned char c = s.empty() ? 0 : static_cast<unsigned char>(s[0]);
+    int more = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
+    Uint32 v = more == 3 ? c & 7 : more == 2 ? c & 15 : more == 1 ? c & 31 : c;
+    for (int i = 1; i <= more && i < static_cast<int>(s.size()); ++i) v = v << 6 | (static_cast<unsigned char>(s[static_cast<size_t>(i)]) & 63);
+    return v;
+}
+}  // namespace
+
+bool Gfx::has_character(const std::string& ch) {
+    TTF_Font* f = font(16, 0);
+    return f && TTF_GlyphIsProvided32(f, code_point(ch));
+}
+
+void Gfx::button(int x, int y, const std::string& ch, int size, Color c) {
+    TTF_Font* f = font(size, 0);
+    int x0, x1, y0, y1, adv;
+    if (!f || TTF_GlyphMetrics32(f, code_point(ch), &x0, &x1, &y0, &y1, &adv) != 0 || x1 <= x0) return;
+    // Pick the font size that makes the circle as wide as button_width().
+    int want = px(button_width(size));
+    int big = std::max(size, std::min(size * 3, size * want / (x1 - x0)));
+    TTF_Font* bf = font(big, 0);
+    if (!bf || TTF_GlyphMetrics32(bf, code_point(ch), &x0, &x1, &y0, &y1, &adv) != 0) return;
+    SDL_Surface* surf = rendered(ch, big, c, 0);
+    if (!surf) return;
+    // Centre it on the capital letters beside it.
+    int cx0, cx1, cy0, cy1;
+    TTF_GlyphMetrics32(f, 'H', &cx0, &cx1, &cy0, &cy1, &adv);
+    int middle = px(y) + TTF_FontAscent(f) - (cy0 + cy1) / 2;
+    SDL_Rect dst = {px(x) + (want - (x1 - x0)) / 2 - std::max(0, x0), middle - (TTF_FontAscent(bf) - (y0 + y1) / 2), 0, 0};
+    SDL_BlitSurface(surf, nullptr, screen_, &dst);
+}
+
 void Gfx::mono_text(int x, int y, const std::string& s, int size, Color c) {
     if (s.empty()) return;
     SDL_Surface* surf = rendered(s, size, c, 0);

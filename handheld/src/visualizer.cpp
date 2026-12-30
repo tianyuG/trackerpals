@@ -579,6 +579,8 @@ std::string read_file(const std::string& path) {
 class VisualizerScreen : public Screen {
 public:
     explicit VisualizerScreen(App& app) : Screen(app) {
+        app.power().set(Power::Full);  // before compiling, which is work too
+        app.player().start_view();
         std::string own = app.data_dir() + "/shaders";
         mkdir(own.c_str(), 0755);
         std::map<std::string, std::string> found;
@@ -591,7 +593,7 @@ public:
             if (effects_[i].name == wanted) current_ = static_cast<int>(i);
         scale_ = app.setting_int("viz_scale", 1);
         scale_ = std::max(0, std::min(3, scale_));
-        show_rate_ = app.setting_int("viz_rate", 1) != 0;
+        text_ = std::max(0, std::min(2, app.setting_int("viz_text", 2)));
         if (!runner_.init(app.gfx().window(), failure_)) failure_ = "This device can't show the visualizer. " + failure_;
         else if (effects_.empty()) failure_ = "No effects found in " + app.shader_dir();
         else load();
@@ -599,6 +601,7 @@ public:
     }
 
     ~VisualizerScreen() override {
+        app.player().stop_view();
         log_rate();
         if (runner_.ready()) runner_.begin();
     }
@@ -620,8 +623,8 @@ public:
             case Btn::Down: set_scale(scale_ - 1); break;
             case Btn::Up: set_scale(scale_ + 1); break;
             case Btn::X:
-                show_rate_ = !show_rate_;
-                app.set_setting_int("viz_rate", show_rate_);
+                text_ = (text_ + 2) % 3;
+                app.set_setting_int("viz_text", text_);
                 break;
             default: break;
         }
@@ -708,6 +711,7 @@ private:
         if (count_ == 0) first_ = window_start_ = now;
         ++count_;
         ++window_count_;
+        if (now - first_ < 1) first_second_ = count_;
         if (now - window_start_ >= 0.5) {
             rate_ = (window_count_ - 1) / (now - window_start_);
             window_start_ = now;
@@ -719,8 +723,9 @@ private:
     // Into the log on the card, so speeds can be compared later.
     void log_rate() {
         if (count_ > 60 && !effects_.empty())
-            fprintf(stderr, "visualizer: %s at %dx%d: %.1f fps\n", effects_[static_cast<size_t>(current_)].name.c_str(),
-                    runner_.out_w, runner_.out_h, (count_ - 1) / (latest_ - first_));
+            fprintf(stderr, "visualizer: %s at %dx%d: %.1f fps, first second %d fps, %s\n",
+                    effects_[static_cast<size_t>(current_)].name.c_str(), runner_.out_w, runner_.out_h,
+                    (count_ - 1) / (latest_ - first_), first_second_, app.power().speeds().c_str());
         count_ = window_count_ = 0;
         rate_ = 0;
     }
@@ -740,50 +745,56 @@ private:
         bool bars = now < bars_until_;
         if (!bars) note_.clear();
         char rate[64] = "";
-        if (show_rate_) snprintf(rate, sizeof rate, "%dx%d  %.0f fps", runner_.out_w, runner_.out_h, rate_);
+        if (text_ == 2 || bars) snprintf(rate, sizeof rate, "%dx%d  %.0f fps", runner_.out_w, runner_.out_h, rate_);
         const NowPlaying* np = app.player().current();
-        std::string title = !note_.empty() ? note_ : np ? np->song->title : "Nothing playing";
-        if (app.player().paused() && note_.empty()) title += "  (paused)";
-        std::string key = std::string(bars ? "1" : "0") + rate + "|" + title + "|" + std::to_string(current_) + failure_;
+        std::string title = np ? np->song->title : "Nothing playing", artist = np ? np->song->author : "";
+        if (!note_.empty()) title = note_, artist.clear();
+        else if (app.player().paused()) title += "  (paused)";
+        bool tune = text_ > 0 || bars;
+        std::string key = std::string(bars ? "1" : "0") + std::to_string(text_) + rate + "|" + title + "|" + artist + "|" +
+                          std::to_string(current_) + failure_;
         bool changed = key != text_key_;
-        const int top = 34, bottom = 52;
+        const int top = 34, bottom = bars ? 72 : 50;
         if (changed) {
             text_key_ = key;
             g.fill(0, 0, g.w(), g.h(), {0, 0, 0});
             if (rate[0]) g.text(g.w() - 10, 8, rate, 15, theme::ACCENT, Align::Right);
-            if (bars) {
-                if (!effects_.empty()) {
-                    std::string n = std::to_string(current_ + 1) + "/" + std::to_string(effects_.size());
-                    int w = g.text(10, 8, n, 15, theme::TEXT_DIM);
-                    g.text_fit(20 + w, 5, g.w() - 220 - w, effects_[static_cast<size_t>(current_)].name, 19, theme::TEXT, -1, 1);
-                }
-                g.text_fit(10, g.h() - bottom + 5, g.w() - 20, title, 17, theme::TEXT);
-                g.text_fit(10, g.h() - 22, g.w() - 20,
-                           "\xe2\x86\x90\xe2\x86\x92 Effect   \xe2\x86\x91\xe2\x86\x93 Sharpness   X Frame rate   A Pause   L1/R1 Track   L2/R2 Tune   B Back", 13,
-                           theme::TEXT_DIM);
+            if (bars && !effects_.empty()) {
+                std::string n = std::to_string(current_ + 1) + "/" + std::to_string(effects_.size());
+                int w = g.text(10, 8, n, 15, theme::TEXT_DIM);
+                g.text_fit(20 + w, 5, g.w() - 220 - w, effects_[static_cast<size_t>(current_)].name, 19, theme::TEXT, -1, 1);
             }
+            if (tune) {
+                int y = g.h() - bottom + (artist.empty() ? 16 : 3);
+                g.text_fit(10, y, g.w() - 20, title, 18, theme::TEXT, -1, 1);
+                g.text_fit(10, y + 23, g.w() - 20, artist, 15, theme::TEXT_DIM, -1, 2);
+            }
+            if (bars)
+                app.draw_hints(g, "\xe2\x86\x90\xe2\x86\x92 Effect   \xe2\x86\x91\xe2\x86\x93 Sharpness   X Text   A Pause   L1/R1 Track   L2/R2 Tune   B Back",
+                               g.h() - 24);
             if (!failure_.empty()) draw_failure(g);
         }
         SDL_Surface* s = g.surface();
         if (!failure_.empty()) {
             runner_.overlay(s, 0, s->h, 0.3f, changed);
-        } else if (bars) {
-            runner_.overlay(s, 0, g.to_pixels(top), 0.35f, changed);
+            return;
+        }
+        if (rate[0]) runner_.overlay(s, 0, g.to_pixels(top), bars ? 0.35f : 1.0f, changed);
+        if (tune) {
             int y = g.to_pixels(g.h() - bottom);
-            runner_.overlay(s, y, s->h - y, 0.35f, changed);
-        } else if (rate[0]) {
-            runner_.overlay(s, 0, g.to_pixels(top), 1.0f, changed);
+            runner_.overlay(s, y, s->h - y, bars ? 0.35f : 0.6f, changed);
         }
     }
 
     EffectRunner runner_;
     std::vector<EffectFile> effects_;
     int current_ = 0, scale_ = 1;
-    bool show_rate_ = true, saved_ = false;
+    int text_ = 2;  // what stays on screen: 2 the tune and the frame rate, 1 the tune, 0 nothing
+    bool saved_ = false;
     std::string failure_, note_, text_key_, picture_;
     double bars_until_ = 0, last_ = 0, time_ = 0;
     double first_ = 0, latest_ = 0, window_start_ = 0, rate_ = 0;
-    int count_ = 0, window_count_ = 0;
+    int count_ = 0, window_count_ = 0, first_second_ = 0;
     AudioView audio_;
     Spectrum left_, right_;
     std::vector<float> left_bins_, right_bins_;

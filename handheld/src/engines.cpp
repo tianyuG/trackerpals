@@ -190,6 +190,23 @@ openmpt_module* open_module(const std::string& path, std::string& err) {
     return mod;
 }
 
+// Modules and YM files always name a place to go back to, and the start is
+// what they say when nobody chose one. Only a later one counts as a loop.
+const double kMarkedLoop = 0.5;
+
+double passes_length(double loop_start, double loop_end, int passes) {
+    return loop_end + (passes - 1) * (loop_end - loop_start);
+}
+
+// The time in the first pass that sounds the same as `s`; `pass` counts from 0.
+double first_pass_time(double s, double loop_start, double loop_end, int passes, int& pass) {
+    pass = 0;
+    double length = loop_end - loop_start;
+    if (s < loop_end || length <= 0) return s;
+    pass = std::min(passes - 1, static_cast<int>((s - loop_start) / length));
+    return std::min(loop_end, s - pass * length);
+}
+
 class OpenmptSong : public Song {
 public:
     OpenmptSong(openmpt_module* mod, const std::string& path, int sub, const EngineOptions& opts)
@@ -197,7 +214,6 @@ public:
         subsong_count = std::max(1, openmpt_module_get_num_subsongs(mod));
         subsong = sub >= 0 && sub < subsong_count ? sub : 0;
         openmpt_module_select_subsong(mod, subsong);
-        openmpt_module_set_repeat_count(mod, 0);
         openmpt_module_set_render_param(mod, OPENMPT_MODULE_RENDER_INTERPOLATIONFILTER_LENGTH, opts.mpt_taps);
         format = upper(take(openmpt_module_get_metadata(mod, "type")));
         if (format.empty()) format = upper(extension_of(path));
@@ -216,6 +232,11 @@ public:
             loop_end = duration;
         }
 #endif
+        if (loop_start > kMarkedLoop) {
+            passes_ = opts.loop_passes;
+            duration = passes_length(loop_start, loop_end, passes_);
+        }
+        openmpt_module_set_repeat_count(mod, passes_ - 1);
         int n = openmpt_module_get_num_channels(mod);
         for (int i = 0; i < n; ++i) {
             std::string name = take(openmpt_module_get_channel_name(mod, i));
@@ -234,8 +255,18 @@ public:
         return done;
     }
 
-    double position() override { return openmpt_module_get_position_seconds(mod_); }
-    void seek(double s) override { openmpt_module_set_position_seconds(mod_, std::max(0.0, s)); }
+    // libopenmpt keeps counting up while it repeats, but can only be sent to a
+    // time in the first pass.
+    double position() override { return offset_ + openmpt_module_get_position_seconds(mod_); }
+    void seek(double s) override {
+        s = std::max(0.0, s);
+        int pass = 0;
+        double at = s;
+        if (passes_ > 1) at = first_pass_time(s, loop_start, loop_end, passes_, pass);
+        openmpt_module_set_repeat_count(mod_, passes_ - 1 - pass);
+        openmpt_module_set_position_seconds(mod_, at);
+        offset_ = s - at;
+    }
 
     void channel_levels(std::vector<float>& out) override {
         out.resize(channel_names.size());
@@ -275,6 +306,8 @@ private:
     }
 
     openmpt_module* mod_;
+    int passes_ = 1;       // how often the loop plays in all
+    double offset_ = 0;    // seconds of repeats skipped by a seek
     int rate_;
     std::map<int, std::vector<std::vector<std::string>>> cache_;
 };
@@ -325,11 +358,11 @@ struct GmeLength {
     double total() const { return seconds + fade; }
 };
 
-GmeLength gme_length(const GmeTrackInfo& i, double fallback) {
+GmeLength gme_length(const GmeTrackInfo& i, double fallback, int passes) {
     GmeLength out;
     out.known = true;
-    if (i.length > 0) out.seconds = i.length / 1000.0;
-    else if (i.loop > 0 && i.intro >= 0) out.seconds = (i.intro + 2 * i.loop) / 1000.0;
+    if (i.loop > 0 && i.intro >= 0) out.seconds = (i.intro + static_cast<double>(passes) * i.loop) / 1000.0;
+    else if (i.length > 0) out.seconds = i.length / 1000.0;
     else {
         out.known = false;
         out.seconds = fallback;
@@ -337,11 +370,11 @@ GmeLength gme_length(const GmeTrackInfo& i, double fallback) {
     return out;
 }
 
-GmeLength gme_length(const M3uTrack& t, double fallback) {
+GmeLength gme_length(const M3uTrack& t, double fallback, int passes) {
     GmeLength out;
     out.known = t.length > 0;
     out.seconds = out.known ? t.length : fallback;
-    if (t.loop > 0) out.seconds += t.loop * ((t.repeats > 0 ? t.repeats : 2) - 1);
+    if (t.loop > 0) out.seconds += t.loop * (passes - 1);
     if (t.fade >= 0) out.fade = t.fade;
     return out;
 }
@@ -408,14 +441,14 @@ std::unique_ptr<Song> open_gme(const std::string& path, int sub, const EngineOpt
     s->subsong = sub >= 0 && sub < s->subsong_count ? sub : 0;
     int track = listed.empty() ? s->subsong : listed[s->subsong].first;
     GmeTrackInfo info = gme_info(emu, track);
-    GmeLength length = gme_length(info, opts.default_seconds);
+    GmeLength length = gme_length(info, opts.default_seconds, opts.loop_passes);
     if (info.loop > 0 && info.intro >= 0) {
         s->loop_start = info.intro / 1000.0;
         s->loop_end = (info.intro + info.loop) / 1000.0;
     }
     if (!listed.empty()) {
         const M3uTrack& t = listed[s->subsong].second;
-        length = gme_length(t, opts.default_seconds);
+        length = gme_length(t, opts.default_seconds, opts.loop_passes);
         info.song = t.title;
         if (!m3u.game.empty()) info.game = m3u.game;
         if (!m3u.composer.empty()) info.author = m3u.composer;
@@ -459,7 +492,7 @@ bool probe_gme(const std::string& path, const M3u& m3u, Probe& p, std::string& e
     p.channels = gme_voice_count(emu);
     auto listed = gme_listed(emu, m3u);
     for (size_t i = 0; i < listed.size(); ++i) {
-        GmeLength length = gme_length(listed[i].second, g_opts.default_seconds);
+        GmeLength length = gme_length(listed[i].second, g_opts.default_seconds, g_opts.loop_passes);
         SubsongInfo sub;
         sub.index = static_cast<int>(i);
         sub.title = listed[i].second.title;
@@ -477,7 +510,7 @@ bool probe_gme(const std::string& path, const M3u& m3u, Probe& p, std::string& e
     int count = std::max(1, gme_track_count(emu));
     for (int i = 0; i < count; ++i) {
         GmeTrackInfo info = i == 0 ? first : gme_info(emu, i);
-        GmeLength length = gme_length(info, g_opts.default_seconds);
+        GmeLength length = gme_length(info, g_opts.default_seconds, g_opts.loop_passes);
         SubsongInfo sub;
         sub.index = i;
         sub.title = info.song;
@@ -570,7 +603,7 @@ public:
             if ((v.ctrl & 0x01) && (v.ctrl & 0xF0) && v.freq)
                 levels[i] = std::max(0.25f, v.sustain / 15.0f) * (v.volume ? v.volume / 15.0f : 1.0f);
             else
-                levels[i] *= 0.8f;
+                levels[i] *= 0.95f;  // asked for about every 10 ms
         }
         out = levels;
     }
@@ -721,6 +754,10 @@ public:
         cap_ = std::max(opts.default_seconds, 60.0) * 3;
         hvl_measure(ht_, subsong, cap_, duration, loop_start);
         if (loop_start >= 0) loop_end = duration;
+        if (loop_start > kMarkedLoop && opts.loop_passes > 1) {
+            duration = passes_length(loop_start, loop_end, opts.loop_passes);
+            repeats_ = true;
+        }
         hvl_InitSubsong(ht_, static_cast<uint32>(subsong));
         for (int i = 0; i < ht->ht_Channels; ++i) channel_names.push_back(std::to_string(i + 1));
         frame_.resize(static_cast<size_t>(rate_ / 50) * 2);
@@ -731,7 +768,7 @@ public:
         int done = 0;
         while (done < frames) {
             if (avail_ == 0) {
-                if (ht_->ht_SongEndReached || frames_out_ >= cap_ * rate_) break;
+                if (repeats_ ? frames_out_ >= duration * rate_ : ht_->ht_SongEndReached || frames_out_ >= cap_ * rate_) break;
                 hvl_DecodeFrame(ht_, reinterpret_cast<int8*>(frame_.data()), reinterpret_cast<int8*>(frame_.data() + 1), 4);
                 avail_ = static_cast<int>(frame_.size() / 2);
                 read_ = 0;
@@ -812,6 +849,7 @@ private:
     hvl_tune* ht_;
     int rate_;
     double cap_;
+    bool repeats_ = false;  // plays past the song's end, up to `duration`
     std::vector<int16_t> frame_;
     int avail_ = 0, read_ = 0;
     long frames_out_ = 0;
@@ -837,7 +875,7 @@ const double kYmClock = 2000000.0;  // Atari ST YM2149
 
 class YmSong : public Song {
 public:
-    YmSong(YMMUSIC* m, const std::string& path) : m_(m) {
+    YmSong(YMMUSIC* m, const std::string& path, int rate) : m_(m), rate_(rate) {
         ymMusicInfo_t info;
         ymMusicGetInfo(m, &info);
         format = "YM";
@@ -851,16 +889,32 @@ public:
     ~YmSong() override { ymMusicDestroy(m_); }
 
     int render(int16_t* out, int frames) override {
-        if (ymMusicIsOver(m_)) return 0;
+        if (repeats_) frames = static_cast<int>(std::max(0L, std::min<long>(frames, static_cast<long>(duration * rate_) - frames_out_)));
+        if (frames == 0 || ymMusicIsOver(m_)) return 0;
         mono_.resize(static_cast<size_t>(frames));
         if (!ymMusicCompute(m_, mono_.data(), frames)) return 0;
         for (int i = 0; i < frames; ++i) out[2 * i] = out[2 * i + 1] = mono_[i];
+        frames_out_ += frames;
         return frames;
     }
 
-    double position() override { return ymMusicGetPos(m_) / 1000.0; }
+    // After reading loop_start and loop_end: play the loop this often in all.
+    void repeat(int passes) {
+        if (passes < 2 || loop_start <= kMarkedLoop) return;
+        repeats_ = true;
+        passes_ = passes;
+        duration = passes_length(loop_start, loop_end, passes);
+        ymMusicSetLoopMode(m_, 1);
+    }
+
+    double position() override { return repeats_ ? static_cast<double>(frames_out_) / rate_ : ymMusicGetPos(m_) / 1000.0; }
     void seek(double s) override {
-        if (ymMusicIsSeekable(m_)) ymMusicSeek(m_, static_cast<ymu32>(std::max(0.0, s) * 1000));
+        if (!ymMusicIsSeekable(m_)) return;
+        s = std::max(0.0, s);
+        frames_out_ = static_cast<long>(s * rate_);
+        int pass = 0;
+        if (repeats_) s = first_pass_time(s, loop_start, loop_end, passes_, pass);
+        ymMusicSeek(m_, static_cast<ymu32>(s * 1000));
     }
 
     void channel_levels(std::vector<float>& out) override {
@@ -885,6 +939,9 @@ public:
 
 private:
     YMMUSIC* m_;
+    int rate_, passes_ = 1;
+    bool repeats_ = false;
+    long frames_out_ = 0;
     std::vector<ymsample> mono_;
 };
 
@@ -932,9 +989,10 @@ std::unique_ptr<Song> open_ym(const std::string& path, const EngineOptions& opts
     if (!m) return nullptr;
     ymMusicSetLoopMode(m, 0);
     ymMusicPlay(m);
-    std::unique_ptr<Song> s(new YmSong(m, path));
+    std::unique_ptr<YmSong> s(new YmSong(m, path, opts.sample_rate));
     s->loop_start = ym_loop_start(path, opts.sample_rate);
     if (s->loop_start >= 0) s->loop_end = s->duration;
+    s->repeat(opts.loop_passes);
     return s;
 }
 

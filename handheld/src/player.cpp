@@ -13,10 +13,11 @@ namespace tp {
 namespace {
 const int kRowsBefore = 12;
 const int kRowsAfter = 12;
-const size_t kMaxSnapshots = 64;
+const size_t kMaxSnapshots = 128;
+const int kPiece = 512;  // frames per snapshot, 11 ms
 const int kWavePoints = 160;
 const int kRingFrames = 32768;
-const size_t kMaxStates = 64;
+const size_t kMaxStates = 128;
 const size_t kMaxFolderTunes = 5000;
 const double kFolderIndexSeconds = 5;
 const double kPickIndexSeconds = 0.5;  // when one tune was picked: it already plays
@@ -38,7 +39,7 @@ double monotonic_seconds() {
 }
 
 Player::Player(Database& db, Scanner& scanner, AudioOut* out, int sample_rate, int block)
-    : db_(db), scanner_(scanner), out_(out), rate_(sample_rate), block_(block), ring_(kRingFrames * 2) {
+    : db_(db), scanner_(scanner), out_(out), rate_(sample_rate), block_(block) {
     latency_ = 2.0 * block / sample_rate;  // SDL keeps about two buffers queued
     std::string err;
     if (!out_->start(rate_, block_, [this](int16_t* b, int n) { fill(b, n); }, err))
@@ -56,31 +57,59 @@ Player::~Player() {
 void Player::fill(int16_t* out, int frames) {
     std::memset(out, 0, static_cast<size_t>(frames) * 4);
     std::lock_guard<std::mutex> lock(mu_);
-    double audible_at = monotonic_seconds() + latency_ + visual_delay;
-    if (!current_ || paused_ || ended_) {
-        record(out, frames, audible_at, ChannelState());
-        return;
-    }
-    Song& song = *current_->song;
-    int got = song.render(out, frames);
-    if (got < frames) ended_ = true;
+    // When this block is heard. The callback's timing wobbles, most of all when
+    // sound starts, so follow it slowly to keep the picture even.
+    double heard = monotonic_seconds() + latency_ + visual_delay;
+    double drift = heard - clock_;
+    clock_ = std::fabs(drift) > 0.1 ? heard : clock_ + drift * 0.05;
+    double audible_at = clock_;
+    clock_ += static_cast<double>(frames) / rate_;
 
-    Snapshot s;
-    s.audible_at = monotonic_seconds() + latency_ + visual_delay;
-    s.position = song.position();
-    song.channel_levels(s.levels);
-    int peak = 0;
-    s.wave.resize(kWavePoints);
-    for (int i = 0; i < got; ++i) peak = std::max(peak, std::abs(static_cast<int>(out[2 * i])));
-    for (int p = 0; p < kWavePoints; ++p) {
-        int i = got > 0 ? p * (got - 1) / (kWavePoints - 1) : 0;
-        s.wave[p] = got > 0 ? (out[2 * i] + out[2 * i + 1]) / 65536.0f : 0.0f;
+    std::vector<Snapshot> parts;
+    if (current_ && !paused_ && !ended_) {
+        // In short pieces, so that pattern rows change on time and not only
+        // once per block, which is 43 ms on the Brick Pro.
+        Song& song = *current_->song;
+        for (int done = 0; done < frames && !ended_;) {
+            int want = std::min(kPiece, frames - done);
+            int got = song.render(out + 2 * done, want);
+            if (got < want) ended_ = true;
+            Snapshot s;
+            s.audible_at = audible_at + static_cast<double>(done) / rate_;
+            s.position = song.position();
+            song.channel_levels(s.levels);
+            s.has_pattern = song.pattern_window(kRowsBefore, kRowsAfter, s.pattern);
+            s.has_notes = !s.has_pattern && song.channel_notes(s.notes);
+            parts.push_back(std::move(s));
+            done += want;
+        }
+        int peak = 0;
+        std::vector<float> wave(kWavePoints);
+        for (int i = 0; i < 2 * frames; i += 2) peak = std::max(peak, std::abs(static_cast<int>(out[i])));
+        for (int p = 0; p < kWavePoints; ++p) {
+            int i = p * (frames - 1) / (kWavePoints - 1);
+            wave[static_cast<size_t>(p)] = (out[2 * i] + out[2 * i + 1]) / 65536.0f;
+        }
+        for (auto& s : parts) {
+            s.master = peak / 32768.0f;
+            s.wave = wave;
+        }
     }
-    s.master = peak / 32768.0f;
-    s.has_pattern = song.pattern_window(kRowsBefore, kRowsAfter, s.pattern);
-    s.has_notes = !s.has_pattern && song.channel_notes(s.notes);
 
+    std::lock_guard<std::mutex> view(view_mu_);
+    if (viewing_) {
+        record(out, frames, audible_at);
+        for (auto& s : parts) record_channels(s);
+        if (parts.empty()) states_.push_back({audible_at, {}, {}});
+        while (states_.size() > kMaxStates) states_.pop_front();
+    }
+    for (auto& s : parts) snaps_.push_back(std::move(s));
+    while (snaps_.size() > kMaxSnapshots) snaps_.pop_front();
+}
+
+void Player::record_channels(const Snapshot& s) {
     ChannelState state;
+    state.at = s.audible_at;
     state.levels = s.levels;
     if (pitches_.size() != s.levels.size()) pitches_.assign(s.levels.size(), 0.5f);
     const std::vector<std::string>* cells = s.has_notes ? &s.notes : nullptr;
@@ -93,27 +122,34 @@ void Player::fill(int16_t* out, int frames) {
         if (pitch >= 0) pitches_[c] = pitch;
     }
     state.pitches = pitches_;
-    record(out, frames, audible_at, std::move(state));
-
-    snaps_.push_back(std::move(s));
-    while (snaps_.size() > kMaxSnapshots) snaps_.pop_front();
+    states_.push_back(std::move(state));
 }
 
-void Player::record(const int16_t* out, int frames, double audible_at, ChannelState&& state) {
-    std::lock_guard<std::mutex> lock(view_mu_);
-    // The callback's timing wobbles; follow it slowly so the picture runs evenly.
-    double drift = audible_at - ring_time_;
-    double begin = std::fabs(drift) > 0.1 ? audible_at : ring_time_ + drift * 0.05;
+void Player::record(const int16_t* out, int frames, double audible_at) {
     for (int i = 0; i < frames; ++i) {
         size_t at = static_cast<size_t>((ring_end_ + i) % kRingFrames) * 2;
         ring_[at] = out[2 * i];
         ring_[at + 1] = out[2 * i + 1];
     }
     ring_end_ += frames;
-    ring_time_ = begin + static_cast<double>(frames) / rate_;
-    state.at = begin;
-    states_.push_back(std::move(state));
-    while (states_.size() > kMaxStates) states_.pop_front();
+    ring_time_ = audible_at + static_cast<double>(frames) / rate_;
+}
+
+void Player::start_view() {
+    std::lock_guard<std::mutex> lock(view_mu_);
+    ring_.assign(static_cast<size_t>(kRingFrames) * 2, 0);
+    ring_end_ = 0;
+    ring_time_ = monotonic_seconds();
+    states_.clear();
+    pitches_.clear();
+    viewing_ = true;
+}
+
+void Player::stop_view() {
+    std::lock_guard<std::mutex> lock(view_mu_);
+    viewing_ = false;
+    std::vector<int16_t>().swap(ring_);
+    states_.clear();
 }
 
 // ---- what the UI reads -------------------------------------------------
@@ -124,6 +160,7 @@ void Player::audio_view(AudioView& out, int frames) {
     out.levels.clear();
     out.pitches.clear();
     std::lock_guard<std::mutex> lock(view_mu_);
+    if (!viewing_) return;
     double now = monotonic_seconds();
     long long end = ring_end_ + static_cast<long long>((now - ring_time_) * rate_) + frames / 2;
     end = std::min(end, ring_end_);
@@ -141,8 +178,13 @@ void Player::audio_view(AudioView& out, int frames) {
     }
 }
 
+void Player::clear_snapshots() {
+    std::lock_guard<std::mutex> lock(view_mu_);
+    snaps_.clear();
+}
+
 bool Player::snapshot(Snapshot& out) {
-    std::lock_guard<std::mutex> lock(mu_);
+    std::lock_guard<std::mutex> lock(view_mu_);
     if (snaps_.empty()) return false;
     double now = monotonic_seconds();
     const Snapshot* best = nullptr;
@@ -183,7 +225,7 @@ bool Player::start(const std::string& path, int subsong) {
     {
         std::lock_guard<std::mutex> lock(mu_);
         current_ = std::move(np);  // the old song is freed here, under the lock
-        snaps_.clear();
+        clear_snapshots();
         ended_ = false;
         paused_ = false;
     }
@@ -391,7 +433,7 @@ void Player::toggle_pause() {
 void Player::stop() {
     std::lock_guard<std::mutex> lock(mu_);
     current_.reset();
-    snaps_.clear();
+    clear_snapshots();
 }
 
 bool Player::next() {
@@ -416,7 +458,7 @@ void Player::seek(double seconds) {
     std::lock_guard<std::mutex> lock(mu_);
     if (!current_) return;
     current_->song->seek(seconds);
-    snaps_.clear();
+    clear_snapshots();
     ended_ = false;
 }
 

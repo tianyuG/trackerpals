@@ -19,12 +19,13 @@ MADE=""
 for f in /tmp/stay_awake /tmp/stay_alive; do
     [ -e "$f" ] || { touch "$f"; MADE="$MADE $f"; }
 done
-rm -f /tmp/trackerpals-backlight
+rm -f /tmp/trackerpals-backlight /tmp/trackerpals-power
 
 {
     date
     uname -a
     echo "AUDIODEV=${AUDIODEV:-default}"
+    echo "leds:" $(ls /sys/class/led_anim 2>/dev/null)
 } > "$LOG" 2>&1
 
 # Songs are looked for in these folders; add more as extra arguments.
@@ -35,6 +36,11 @@ echo "exit status $STATUS" >> "$LOG"
 # If it crashed with the screen off, turn the light back on.
 if [ -f /tmp/trackerpals-backlight ]; then
     ./trackerpals --backlight "$(cat /tmp/trackerpals-backlight)" >> "$LOG" 2>&1
+fi
+# The same for the CPU and GPU speed limits.
+if [ -f /tmp/trackerpals-power ]; then
+    while read -r VALUE FILE; do echo "$VALUE" > "$FILE"; done < /tmp/trackerpals-power
+    rm -f /tmp/trackerpals-power
 fi
 [ -n "$MADE" ] && rm -f $MADE
 exit "$STATUS"
