@@ -169,7 +169,7 @@ def main() -> None:
 
     # Root folders sort A-Z: AHX, Amiga, Atari ST, C64, NES.
     shot("browser-folders", music)
-    shot("queue", music, "Y,DOWN,DOWN,DOWN,A")  # before anything plays and changes the queue
+    shot("queue", music, "Y,DOWN,DOWN,DOWN,DOWN,DOWN,A")  # before anything plays and changes the queue
     shot("browser-recent", amiga, sort=2)
     shot("browser-select", amiga, "X,DOWN,DOWN,X,DOWN,DOWN,X")
     shot("browser-subsongs", music / "C64", "RIGHT")
@@ -180,13 +180,14 @@ def main() -> None:
     shot("now-playing-ym", music / "Atari ST", "DOWN,A", frames=200)
     shot("info", amiga, "R2")
     shot("info-notes", amiga, "R2,RIGHT")
-    shot("playlists", music, "Y,DOWN,DOWN,DOWN,DOWN,A")
+    shot("playlists", music, "Y,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,A")
     shot("browser-show-mp3", music / "NES", "L2")
     shot("now-playing-mp3", music / "NES", "L2,A", frames=120)
     shot("browser-zip", music / "Amiga", "DOWN")
     shot("browser-in-zip", music / "Amiga" / "module_pack.zip" / "Collection")
-    shot("library", music, "Y,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,A")
-    shot("settings", music, "Y,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,A")
+    shot("library", music, "Y,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,A")
+    shot("queue-folder", music, "R2,X,RIGHT", sel=1)  # last: it changes the queue
+    shot("settings", music, "Y,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,DOWN,A")
 
 if __name__ == "__main__":
     main()

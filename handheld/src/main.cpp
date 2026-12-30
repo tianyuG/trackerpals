@@ -9,6 +9,8 @@
 //   TP_KEYS        buttons to press at start, e.g. "DOWN,A,START"
 //   TP_FRAMES      frames to wait after TP_KEYS before the screenshot
 
+#include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -46,16 +48,38 @@ int main(int argc, char** argv) {
     if (argc >= 3 && std::string(argv[1]) == "--info") {
         tp::Details d;
         std::string err;
-        if (!tp::read_details(argv[2], argc > 3 ? atoi(argv[3]) : -1, d, err)) {
+        if (!tp::read_details(argv[2], argc > 3 ? atoi(argv[3]) : -1, d, err, tp::find_m3u(argv[2]))) {
             fprintf(stderr, "%s\n", err.c_str());
             return 1;
         }
+        printf("subsongs=%d\ncopyright=%s\n", d.subsong_count, d.copyright.c_str());
         printf("title=%s\nartist=%s\nformat=%s\nduration=%.2f\nloop_start=%.2f\nloop_end=%.2f\n", d.title.c_str(),
                d.author.c_str(), d.format.c_str(), d.duration, d.loop_start, d.loop_end);
         for (auto& s : d.notes) {
             printf("[%s]\n", s.heading.c_str());
             for (auto& l : s.lines) printf("%s\n", l.c_str());
         }
+        return 0;
+    }
+
+    // trackerpals --peak FILE SUBSONG [SECONDS]: play without sound; print the
+    // loudest sample (of 32767) and how long it played.
+    if (argc >= 4 && std::string(argv[1]) == "--peak") {
+        std::string err;
+        auto song = tp::open_song(argv[2], atoi(argv[3]), err, tp::find_m3u(argv[2]));
+        if (!song) {
+            fprintf(stderr, "%s\n", err.c_str());
+            return 1;
+        }
+        std::vector<int16_t> buf(2048);
+        long frames = 0, limit = 48000L * (argc > 4 ? atoi(argv[4]) : 5);
+        int peak = 0, got;
+        while (frames < limit && (got = song->render(buf.data(), 1024)) > 0) {
+            for (int i = 0; i < got * 2; ++i) peak = std::max(peak, abs(buf[static_cast<size_t>(i)]));
+            frames += got;
+            if (got < 1024) break;
+        }
+        printf("peak=%d\nseconds=%.2f\n", peak, frames / 48000.0);
         return 0;
     }
 

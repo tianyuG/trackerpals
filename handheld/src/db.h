@@ -40,6 +40,11 @@ struct FileStats {
     double last_played = 0;
     int rating = 0;
     int subsong_count = 1;
+    // HES and KSS files can't say how many tunes they hold: without a track
+    // list they count as 256, most of them silent.
+    bool guessed = false;
+    // How many tunes a folder or random play takes from this file.
+    int playable_count() const { return guessed ? 1 : subsong_count; }
 };
 
 struct Described {
@@ -53,6 +58,14 @@ struct FileFacts {
     long size = 0;
     double mtime = 0;     // the file's own date
     double added_at = 0;  // when TrackerPals first indexed it; 0 = before that was recorded
+};
+
+// One queue entry. Tunes added with a folder share a group number, so the
+// queue can show them folded under the folder's name.
+struct QueueItem {
+    long id = 0;     // subsong
+    long group = 0;  // 0 = added on its own
+    std::string folder;
 };
 
 struct LibraryCounts {
@@ -72,6 +85,7 @@ struct Location {
     long track_id = 0;
     long size = 0;
     double mtime = 0;
+    std::string track_list;  // signature of the .m3u it was indexed with
 };
 
 class Database {
@@ -85,7 +99,7 @@ public:
     bool location(const std::string& path, Location& out);
     void touch_location(const std::string& path);
     long upsert_file(const std::string& path, const std::string& root, long size, double mtime,
-                     const std::string& content_hash, const Probe& probe);
+                     const std::string& content_hash, const Probe& probe, const std::string& track_list = "");
     void remove_location(const std::string& path);
     void mark_missing(const std::vector<std::string>& paths);
     std::vector<std::string> locations_under(const std::string& folder);
@@ -121,8 +135,8 @@ public:
     void delete_playlist(long playlist_id);
 
     // queue
-    std::vector<long> queue();
-    void set_queue(const std::vector<long>& subsong_ids);
+    std::vector<QueueItem> queue();
+    void set_queue(const std::vector<QueueItem>& items);
     int queue_position();
     void set_queue_position(int index);
 
@@ -138,6 +152,7 @@ public:
 private:
     class Stmt;
     void exec(const char* sql);
+    void store_subsongs(long track_id, const Probe& probe);
     void copy_track(long from, long to, const std::string& src, const std::string& dst);
     void restore_from_archive(const std::string& content_hash, long track_id);
     std::vector<SubsongRow> subsong_rows(const std::string& where, const std::vector<std::string>& args);

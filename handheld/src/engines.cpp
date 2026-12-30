@@ -318,13 +318,46 @@ GmeTrackInfo gme_info(Music_Emu* emu, int track) {
     return out;
 }
 
-// Seconds before the fade, and whether the file said so.
-double gme_seconds(const GmeTrackInfo& i, double fallback, bool* known) {
-    *known = true;
-    if (i.length > 0) return i.length / 1000.0;
-    if (i.loop > 0 && i.intro >= 0) return (i.intro + 2 * i.loop) / 1000.0;
-    *known = false;
-    return fallback;
+// How long to play a track: up to `seconds`, then `fade` more while it fades.
+struct GmeLength {
+    double seconds = 0, fade = kFadeSeconds;
+    bool known = false;
+    double total() const { return seconds + fade; }
+};
+
+GmeLength gme_length(const GmeTrackInfo& i, double fallback) {
+    GmeLength out;
+    out.known = true;
+    if (i.length > 0) out.seconds = i.length / 1000.0;
+    else if (i.loop > 0 && i.intro >= 0) out.seconds = (i.intro + 2 * i.loop) / 1000.0;
+    else {
+        out.known = false;
+        out.seconds = fallback;
+    }
+    return out;
+}
+
+GmeLength gme_length(const M3uTrack& t, double fallback) {
+    GmeLength out;
+    out.known = t.length > 0;
+    out.seconds = out.known ? t.length : fallback;
+    if (t.loop > 0) out.seconds += t.loop * ((t.repeats > 0 ? t.repeats : 2) - 1);
+    if (t.fade >= 0) out.fade = t.fade;
+    return out;
+}
+
+// Where each entry of a track list is in the file. Entries the file doesn't
+// have are left out.
+std::vector<std::pair<int, M3uTrack>> gme_listed(Music_Emu* emu, const M3u& m3u) {
+    std::vector<std::pair<int, M3uTrack>> out;
+    // As in Game_Music_Emu: decimal numbers count from 1, except for KSS.
+    bool from_one = std::strcmp(gme_type_extension(gme_type(emu)), "KSS") != 0;
+    int count = gme_track_count(emu);
+    for (auto& t : m3u.tracks) {
+        int raw = t.number - (t.decimal && from_one ? 1 : 0);
+        if (raw >= 0 && raw < count) out.push_back({raw, t});
+    }
+    return out;
 }
 
 std::string gme_format(Music_Emu* emu, const std::string& path) {
@@ -339,38 +372,67 @@ public:
 
     int render(int16_t* out, int frames) override {
         if (gme_track_ended(emu_)) return 0;
-        if (gme_play(emu_, frames * 2, out)) return 0;
+        double start = position();
+        frames = static_cast<int>(std::max(0.0, std::min<double>(frames, (duration - start) * rate)));
+        if (frames == 0 || gme_play(emu_, frames * 2, out)) return 0;
+        if (fade > 0 && start + static_cast<double>(frames) / rate > duration - fade) {
+            for (int i = 0; i < frames; ++i) {
+                double left = duration - start - static_cast<double>(i) / rate;
+                double g = std::min(1.0, std::max(0.0, left / fade));
+                out[2 * i] = static_cast<int16_t>(out[2 * i] * g);
+                out[2 * i + 1] = static_cast<int16_t>(out[2 * i + 1] * g);
+            }
+        }
         return frames;
     }
     double position() override { return gme_tell(emu_) / 1000.0; }
     void seek(double s) override { gme_seek(emu_, static_cast<int>(std::max(0.0, s) * 1000)); }
 
+    int rate = 48000;
+    double fade = 0;
+
 private:
     Music_Emu* emu_;
 };
 
-std::unique_ptr<Song> open_gme(const std::string& path, int sub, const EngineOptions& opts, std::string& err) {
+std::unique_ptr<Song> open_gme(const std::string& path, int sub, const EngineOptions& opts, const M3u& m3u, std::string& err) {
     Music_Emu* emu = nullptr;
     if (gme_err_t e = gme_open_file(path.c_str(), &emu, opts.sample_rate)) {
         err = "Game_Music_Emu could not open " + basename_of(path) + ": " + e;
         return nullptr;
     }
     std::unique_ptr<GmeSong> s(new GmeSong(emu));
-    s->subsong_count = std::max(1, gme_track_count(emu));
+    auto listed = gme_listed(emu, m3u);
+    s->rate = opts.sample_rate;
+    s->subsong_count = listed.empty() ? std::max(1, gme_track_count(emu)) : static_cast<int>(listed.size());
     s->subsong = sub >= 0 && sub < s->subsong_count ? sub : 0;
-    GmeTrackInfo info = gme_info(emu, s->subsong);
-    if (gme_err_t e = gme_start_track(emu, s->subsong)) {
-        err = std::string("could not start the track: ") + e;
-        return nullptr;
-    }
-    bool known;
-    double secs = gme_seconds(info, opts.default_seconds, &known);
-    gme_set_fade(emu, static_cast<int>(secs * 1000));
-    s->duration = secs + kFadeSeconds;
+    int track = listed.empty() ? s->subsong : listed[s->subsong].first;
+    GmeTrackInfo info = gme_info(emu, track);
+    GmeLength length = gme_length(info, opts.default_seconds);
     if (info.loop > 0 && info.intro >= 0) {
         s->loop_start = info.intro / 1000.0;
         s->loop_end = (info.intro + info.loop) / 1000.0;
     }
+    if (!listed.empty()) {
+        const M3uTrack& t = listed[s->subsong].second;
+        length = gme_length(t, opts.default_seconds);
+        info.song = t.title;
+        if (!m3u.game.empty()) info.game = m3u.game;
+        if (!m3u.composer.empty()) info.author = m3u.composer;
+        else if (!m3u.artist.empty()) info.author = m3u.artist;
+        if (t.loop > 0) {
+            s->loop_start = t.length - t.loop;
+            s->loop_end = t.length;
+        }
+        // The list says how long it is, so a quiet passage isn't the end.
+        if (length.known) gme_ignore_silence(emu, 1);
+    }
+    if (gme_err_t e = gme_start_track(emu, track)) {
+        err = std::string("could not start the track: ") + e;
+        return nullptr;
+    }
+    s->duration = length.total();
+    s->fade = length.fade;
     s->format = gme_format(emu, path);
     std::string base = info.game.empty() ? stem_of(path) : info.game;
     if (!info.song.empty()) s->title = info.song != base ? base + ": " + info.song : base;
@@ -384,24 +446,44 @@ std::unique_ptr<Song> open_gme(const std::string& path, int sub, const EngineOpt
     return std::unique_ptr<Song>(s.release());
 }
 
-bool probe_gme(const std::string& path, Probe& p, std::string& err) {
+bool probe_gme(const std::string& path, const M3u& m3u, Probe& p, std::string& err) {
     Music_Emu* emu = nullptr;
     if (gme_err_t e = gme_open_file(path.c_str(), &emu, g_opts.sample_rate)) {
         err = e;
         return false;
     }
-    int count = std::max(1, gme_track_count(emu));
     GmeTrackInfo first = gme_info(emu, 0);
-    for (int i = 0; i < count; ++i) {
-        GmeTrackInfo info = i == 0 ? first : gme_info(emu, i);
-        bool known;
-        double secs = gme_seconds(info, g_opts.default_seconds, &known);
-        p.subsongs.push_back({i, info.song, known ? secs + kFadeSeconds : 0});
-    }
     p.format = gme_format(emu, path);
     p.title = first.game;
     p.author = first.author;
     p.channels = gme_voice_count(emu);
+    auto listed = gme_listed(emu, m3u);
+    for (size_t i = 0; i < listed.size(); ++i) {
+        GmeLength length = gme_length(listed[i].second, g_opts.default_seconds);
+        SubsongInfo sub;
+        sub.index = static_cast<int>(i);
+        sub.title = listed[i].second.title;
+        sub.duration = length.known ? length.total() : 0;
+        sub.number = listed[i].first;
+        p.subsongs.push_back(sub);
+    }
+    if (!listed.empty()) {
+        if (!m3u.game.empty()) p.title = m3u.game;
+        if (!m3u.composer.empty()) p.author = m3u.composer;
+        else if (!m3u.artist.empty()) p.author = m3u.artist;
+        gme_delete(emu);
+        return true;
+    }
+    int count = std::max(1, gme_track_count(emu));
+    for (int i = 0; i < count; ++i) {
+        GmeTrackInfo info = i == 0 ? first : gme_info(emu, i);
+        GmeLength length = gme_length(info, g_opts.default_seconds);
+        SubsongInfo sub;
+        sub.index = i;
+        sub.title = info.song;
+        sub.duration = length.known ? length.total() : 0;
+        p.subsongs.push_back(sub);
+    }
     gme_delete(emu);
     return true;
 }
@@ -1112,13 +1194,14 @@ std::string label_for(const std::string& path) {
     return upper(ext);
 }
 
-std::unique_ptr<Song> open_song(const std::string& path, int subsong, const EngineOptions& opts, std::string& err) {
+std::unique_ptr<Song> open_song(const std::string& path, int subsong, std::string& err, const M3u& m3u) {
+    const EngineOptions& opts = g_opts;
     switch (family_of(path)) {
         case Family::Openmpt: {
             openmpt_module* mod = open_module(path, err);
             return mod ? std::unique_ptr<Song>(new OpenmptSong(mod, path, subsong, opts)) : nullptr;
         }
-        case Family::Gme: return open_gme(path, subsong, opts, err);
+        case Family::Gme: return open_gme(path, subsong, opts, m3u, err);
         case Family::Sid: return open_sid(path, subsong, opts, err);
         case Family::Hvl: {
             hvl_tune* ht = hvl_open(path, opts.sample_rate);
@@ -1133,15 +1216,11 @@ std::unique_ptr<Song> open_song(const std::string& path, int subsong, const Engi
     }
 }
 
-std::unique_ptr<Song> open_song(const std::string& path, int subsong, std::string& err) {
-    return open_song(path, subsong, g_opts, err);
-}
-
-bool probe(const std::string& path, Probe& out, std::string& err) {
+bool probe(const std::string& path, Probe& out, std::string& err, const M3u& m3u) {
     out = Probe();
     switch (family_of(path)) {
         case Family::Openmpt: return probe_openmpt(path, out, err);
-        case Family::Gme: return probe_gme(path, out, err);
+        case Family::Gme: return probe_gme(path, m3u, out, err);
         case Family::Sid: return probe_sid(path, out, err);
         case Family::Hvl: return probe_hvl(path, out, err);
         case Family::Ym: return probe_ym(path, out, err);
@@ -1190,11 +1269,11 @@ void add_note(Details& d, const std::string& heading, const std::string& text) {
 
 }  // namespace
 
-bool read_details(const std::string& path, int subsong, Details& d, std::string& err) {
+bool read_details(const std::string& path, int subsong, Details& d, std::string& err, const M3u& m3u) {
     d = Details();
     d.family = family_of(path);
     {
-        std::unique_ptr<Song> song = open_song(path, subsong, err);
+        std::unique_ptr<Song> song = open_song(path, subsong, err, m3u);
         if (!song) return false;
         d.title = song->title;
         d.author = song->author;
@@ -1236,12 +1315,22 @@ bool read_details(const std::string& path, int subsong, Details& d, std::string&
             Music_Emu* emu = nullptr;
             if (gme_open_file(path.c_str(), &emu, gme_info_only)) break;
             gme_info_t* i = nullptr;
-            if (!gme_track_info(emu, &i, d.subsong) && i) {
+            auto listed = gme_listed(emu, m3u);
+            int track = listed.empty() ? d.subsong : listed[static_cast<size_t>(d.subsong)].first;
+            if (!gme_track_info(emu, &i, track) && i) {
                 d.system = latin1(i->system);
                 d.copyright = latin1(i->copyright);
                 add_note(d, "Comment", latin1(i->comment, false));
                 add_note(d, "Ripped by", latin1(i->dumper));
                 gme_free_info(i);
+            }
+            if (!listed.empty()) {
+                // The composer is the artist here, so the list's artist (often
+                // the publisher) and date go with the copyright.
+                std::string who = m3u.copyright.empty() && m3u.artist != d.author ? m3u.artist : m3u.copyright;
+                std::string text = m3u.date.empty() || who.empty() ? m3u.date + who : m3u.date + " " + who;
+                if (!text.empty()) d.copyright = text;
+                add_note(d, "Ripped by", m3u.ripper);
             }
             gme_delete(emu);
             break;
@@ -1288,29 +1377,6 @@ bool read_details(const std::string& path, int subsong, Details& d, std::string&
     }
     err.clear();
     return true;
-}
-
-const std::vector<std::string>& variants_of(Family f) {
-    static const std::vector<std::string> mpt = {"8-tap sinc", "cubic", "linear", "none"};
-    static const std::vector<std::string> gme = {"default"};
-    static const std::vector<std::string> one = {"default"};
-    static const std::vector<std::string> sid = {"reSIDfp", "reSIDfp fast", "reSID", "reSID fast"};
-    static const std::vector<std::string> none = {};
-    switch (f) {
-        case Family::Openmpt: return mpt;
-        case Family::Gme: return gme;
-        case Family::Sid: return sid;
-        case Family::Hvl: case Family::Ym: case Family::Mp3: return one;
-        default: return none;
-    }
-}
-
-EngineOptions options_for_variant(Family f, int variant) {
-    EngineOptions o = g_opts;
-    static const int taps[] = {8, 4, 2, 1};
-    if (f == Family::Openmpt) o.mpt_taps = taps[std::min(std::max(variant, 0), 3)];
-    if (f == Family::Sid) o.sid_engine = std::min(std::max(variant, 0), 3);
-    return o;
 }
 
 std::string note_name(double freq) {
