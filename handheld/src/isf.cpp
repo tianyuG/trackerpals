@@ -315,7 +315,7 @@ bool isf_parse(const std::string& src, const std::string& vertex_src, bool es3, 
                 in.value[0] = static_cast<float>(d->num);
                 for (size_t k = 0; k < d->items.size() && k < 4; ++k) in.value[k] = static_cast<float>(d->items[k].num);
             }
-            if (in.type == "image" && in.name != "channels") {
+            if (in.type == "image" && in.name != "channels" && in.name != "message") {
                 err = "This effect changes a picture or video (input \"" + in.name + "\"), and there isn't one here";
                 return false;
             }

@@ -34,6 +34,11 @@ OWN = {
                 "  bool ok = IMG_SIZE(wave) == vec2(64.0, 2.0) && IMG_SIZE(fft).x == 4.0 && IMG_SIZE(small) == vec2(129.0, 16.0);\n"
                 "  gl_FragColor = PASSINDEX == 0 ? vec4(1.0) : ok ? IMG_PIXEL(small, vec2(3.5, 2.5)) * vec4(0.0, 1.0, 0.0, 1.0)\n"
                 "                                                 : vec4(1.0, 0.0, 0.0, 1.0);\n}\n", None),
+    # the title starts in the first cell, on rows of 64 cells of 24 by 48
+    "message": ('/*{"INPUTS": [{"NAME": "message", "TYPE": "image"}]}*/\nvoid main() {\n  float ink = 0.0;\n'
+                "  for (int i = 0; i < 96; i++) ink += IMG_PIXEL(message, vec2(0.5 + mod(float(i), 24.0), 14.5 + 6.0 * floor(float(i) / 24.0))).r;\n"
+                "  bool ok = IMG_SIZE(message).x == 1536.0 && mod(IMG_SIZE(message).y, 48.0) == 0.0 && ink > 3.0;\n"
+                "  gl_FragColor = ok ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);\n}\n", None),
     "syntax": (HEAD % ("", "") + "void main() {\n  gl_FragColor = vec4(nothing);\n}\n", "nothing"),
     "json": ('/*{"INPUTS": [}*/\nvoid main() { gl_FragColor = vec4(1.0); }\n', "JSON header has a mistake near line 1"),
     "picture": (HEAD % (', {"NAME": "inputImage", "TYPE": "image"}', "") + "void main() { gl_FragColor = vec4(1.0); }\n",
@@ -113,7 +118,7 @@ def check(job):
         if name in TUNES:
             count, a, b = round(px[2] / 255 * 16), px[1] / 255, px[0] / 255
             assert TUNES[name][2](count, a, b), f"{name}: {count} channels, levels {a:.2f} and {b:.2f}\n{log}"
-        elif name == "sizes":
+        elif name in ("sizes", "message"):
             assert px[1] == 255 and px[2] == 0, f"{name}: not green: {px[:3]}"
         else:
             assert 1 < mean < 200, f"{name}: average brightness {mean:.1f}"

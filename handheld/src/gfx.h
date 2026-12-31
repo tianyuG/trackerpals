@@ -17,6 +17,7 @@
 #include <string>
 #include <tuple>
 #include <unordered_map>
+#include <vector>
 
 namespace tp {
 
@@ -80,6 +81,11 @@ public:
     // For artists' notes: keeps leading spaces and is cached like text().
     void mono_text(int x, int y, const std::string& s, int size, Color c);
     int mono_columns(int size, int w);  // how many characters fit in a width
+
+    // Text as a grid of equal cells, `columns` a row, one byte of coverage per
+    // pixel, for effects that draw letters themselves. Characters the font
+    // doesn't have become spaces.
+    std::vector<Uint8> text_sheet(const std::string& s, int columns, int cell_w, int cell_h, int& rows);
 
     // Drawing in screen pixels, where rounding to layout units would show.
     int px(double v) const { return static_cast<int>(std::floor(v * scale_)); }

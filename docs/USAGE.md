@@ -314,6 +314,15 @@ much text stays on the screen, and **B** goes back.
 
 ![Channel Orbs](screenshots/brick-pro/visualizer-orbs.png)
 
+Eight effects are in the style of old demos: **Copper Bars**, **Plasma**,
+**Rotozoomer**, **Checker Tunnel**, **Twister**, **Shade Bobs**, **Sine Scroller** and
+**Megademo**, which mixes several of them. The scrollers in the last two show the
+title and artist, then the artist's notes and the instrument names.
+
+![Sine Scroller](screenshots/brick-pro/visualizer-scroller.png)
+
+![Megademo](screenshots/brick-pro/visualizer-megademo.png)
+
 You can [add your own effects](../handheld/README.md#visualizer-effects).
 
 ## Settings

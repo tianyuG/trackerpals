@@ -287,6 +287,7 @@ What effects get:
 | `"TYPE": "audio"` | The waveform now: up to 512 columns, left channel in row 1, right in row 2, 0.5 is silence |
 | `"TYPE": "audioFFT"` | The spectrum: up to 512 columns from 0 to 24 kHz, 0 to 1, on a decibel scale with the treble lifted |
 | `"NAME": "channels", "TYPE": "image"` | TrackerPals' own addition: one pixel per channel of the tune. Red is its loudness, green its last note from low (0) to high (1). Formats without notes stay at 0.5 |
+| `"NAME": "message", "TYPE": "image"` | TrackerPals' own addition: text about the tune for scrollers. It has the title and artist, then the artist's notes and the instrument and sample names, and ends with 26 spaces before it repeats. 64 letters a row, each in a cell of 24 by 48 pixels, first row at y = 0, red is the ink. `letter()` in `Sine Scroller.fs` reads it |
 
 Several passes, buffers that persist between frames, float buffers, buffer
 sizes and `.vs` files work. Values such as `float` and `color` keep their

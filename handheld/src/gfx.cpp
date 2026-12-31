@@ -290,6 +290,39 @@ void Gfx::mono_text(int x, int y, const std::string& s, int size, Color c) {
     SDL_BlitSurface(surf, nullptr, screen_, &dst);
 }
 
+std::vector<Uint8> Gfx::text_sheet(const std::string& s, int columns, int cell_w, int cell_h, int& rows) {
+    std::vector<std::string> chars;
+    for (size_t i = 0; i < s.size();) {
+        size_t n = 1;
+        while (i + n < s.size() && (static_cast<unsigned char>(s[i + n]) & 0xC0) == 0x80) ++n;
+        chars.push_back(s.substr(i, n));
+        i += n;
+    }
+    rows = std::max(1, (static_cast<int>(chars.size()) + columns - 1) / columns);
+    const int width = columns * cell_w;
+    std::vector<Uint8> out(static_cast<size_t>(width) * static_cast<size_t>(rows * cell_h), 0);
+    // The em that leaves the letters a little air on all sides.
+    TTF_Font* f = TTF_OpenFont((font_dir_ + "/IosevkaTerm-Bold.ttf").c_str(), cell_h * 5 / 6);
+    if (!f) return out;
+    for (size_t i = 0; i < chars.size(); ++i) {
+        if (chars[i] == " " || !TTF_GlyphIsProvided32(f, code_point(chars[i]))) continue;
+        SDL_Surface* g = TTF_RenderUTF8_Blended(f, chars[i].c_str(), {255, 255, 255, 255});
+        if (!g) continue;
+        int left = static_cast<int>(i) % columns * cell_w, top = static_cast<int>(i) / columns * cell_h;
+        int dx = (cell_w - g->w) / 2, dy = (cell_h - g->h) / 2;
+        for (int y = 0; y < g->h; ++y) {
+            if (y + dy < 0 || y + dy >= cell_h) continue;
+            const Uint32* from = reinterpret_cast<const Uint32*>(static_cast<const Uint8*>(g->pixels) + y * g->pitch);
+            for (int x = 0; x < g->w; ++x)
+                if (x + dx >= 0 && x + dx < cell_w)
+                    out[static_cast<size_t>((top + y + dy) * width + left + x + dx)] = static_cast<Uint8>(from[x] >> 24);
+        }
+        SDL_FreeSurface(g);
+    }
+    TTF_CloseFont(f);
+    return out;
+}
+
 int Gfx::mono_columns(int size, int w) {
     int cw = 0, ch = 0;
     TTF_Font* f = font(size, 0);

@@ -12,6 +12,7 @@
 #include <time.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <complex>
 #include <cstdio>
@@ -19,15 +20,21 @@
 #include <fstream>
 #include <map>
 #include <sstream>
+#include <thread>
 
+#include "engines.h"
 #include "isf.h"
+#include "m3u.h"
 #include "screens.h"
+#include "vfs.h"
 
 namespace tp {
 
 namespace {
 
 const int kFftSize = 2048;
+// The "message" picture: 64 letters a row, each in a cell this big.
+const int kLetters = 64, kLetterW = 24, kLetterH = 48, kLetterRows = 32;
 const int kWaveColumns = 512, kSpectrumColumns = 512;
 const int kScales[] = {25, 50, 75, 100};
 const double kBarSeconds = 4;
@@ -203,6 +210,24 @@ public:
             if (in.type == "audio" || in.type == "audioFFT" || in.type == "image") inputs_[in.name] = texture();
         frame_ = 0;
         return true;
+    }
+
+    // Whether the effect draws the tune's text.
+    bool wants_message() const {
+        for (auto& in : effect_.inputs)
+            if (in.type == "image" && in.name == "message") return program_ != 0;
+        return false;
+    }
+
+    // `sheet` is from Gfx::text_sheet().
+    void set_message(const std::vector<Uint8>& sheet, int rows) {
+        auto it = inputs_.find("message");
+        if (it == inputs_.end()) return;
+        gl.ActiveTexture(GL_TEXTURE0);
+        gl.BindTexture(GL_TEXTURE_2D, it->second);
+        gl.TexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE, kLetters * kLetterW, rows * kLetterH, 0, GL_LUMINANCE, GL_UNSIGNED_BYTE,
+                      sheet.data());
+        sizes_["message"] = {kLetters * kLetterW, rows * kLetterH};
     }
 
     // Draws one frame into the back buffer. The effect renders at `scale` percent.
@@ -433,7 +458,7 @@ private:
     void upload_audio(const AudioView& audio, const std::vector<float>& left, const std::vector<float>& right) {
         for (auto& in : effect_.inputs) {
             auto it = inputs_.find(in.name);
-            if (it == inputs_.end()) continue;
+            if (it == inputs_.end() || in.name == "message") continue;
             int w, h = 2;
             if (in.type == "image") {
                 w = std::max<int>(1, static_cast<int>(audio.levels.size()));
@@ -569,6 +594,32 @@ void find_effects(const std::string& dir, std::map<std::string, std::string>& ou
     closedir(d);
 }
 
+// What a scroller says about a tune: title, artist, and what the artist wrote
+// in the notes and the instrument names.
+std::string scroll_text(const std::string& path, int subsong) {
+    std::string err, out;
+    // UADE tunes store no notes, and asking would start another helper program.
+    Details d;
+    if (family_of(path) == Family::Uade) return "";
+    std::string local = vfs_local(path, &err);
+    if (local.empty() || !read_details(local, subsong, d, err, find_m3u(path))) return "";
+    for (auto& section : d.notes) {
+        std::string words;
+        for (auto& line : section.lines) words += line + " ";
+        // One space between words, and no long rulers such as "----------".
+        std::string tidy;
+        for (char c : words) {
+            size_t n = tidy.size();
+            if (c == ' ' && (n == 0 || tidy[n - 1] == ' ')) continue;
+            bool letter = isalnum(static_cast<unsigned char>(c)) || (c & 0x80);
+            if (!letter && n >= 3 && tidy[n - 1] == c && tidy[n - 2] == c && tidy[n - 3] == c) continue;
+            tidy += c;
+        }
+        if (tidy.size() > 1) out += tidy + " \xe2\x98\x85  ";
+    }
+    return out;
+}
+
 std::string read_file(const std::string& path) {
     std::ifstream f(path, std::ios::binary);
     std::stringstream ss;
@@ -602,6 +653,7 @@ public:
 
     ~VisualizerScreen() override {
         app.player().stop_view();
+        if (reader_.joinable()) reader_.join();
         log_rate();
         if (runner_.ready()) runner_.begin();
     }
@@ -661,6 +713,7 @@ public:
         lap(Sound);
 
         runner_.begin();
+        if (runner_.wants_message()) update_message();
         runner_.draw(audio_, left_bins_, right_bins_, time_, dt, kScales[scale_]);
         lap(Effect);
         draw_text(now);
@@ -695,6 +748,46 @@ private:
                 audio_.levels[s] = std::max(audio_.levels[s], std::max(left_bins_[i], right_bins_[i]));
             audio_.pitches[s] = (static_cast<float>(s) + 0.5f) / static_cast<float>(slices);
         }
+    }
+
+    // Reads the tune's notes on a thread of its own, as that opens the file
+    // again, and hands the effect the text when it is there.
+    void update_message() {
+        const NowPlaying* np = app.player().current();
+        std::string key = np ? np->path + "#" + std::to_string(np->subsong) : "";
+        if (key != message_key_ && !reading_) {
+            if (reader_.joinable()) reader_.join();
+            message_key_ = key;
+            notes_.clear();
+            message_shown_ = false;
+            if (np) {
+                reading_ = true;
+                reader_ = std::thread([this, path = np->path, subsong = np->subsong] {
+                    notes_ = scroll_text(path, subsong);
+                    reading_ = false;
+                });
+            }
+        }
+        if (message_shown_ || reading_) return;
+        std::string text = "TrackerPals";
+        if (np && key == message_key_) {
+            text = np->song->title;
+            if (!np->song->author.empty()) text += "  by  " + np->song->author;
+            text += "  \xe2\x98\x85  ";
+            if (!notes_.empty()) text += notes_;
+            else text += np->song->format + ", " + std::to_string(np->song->channel_names.size()) + " channels  \xe2\x98\x85  ";
+        }
+        // Cut long notes to what fits, between characters.
+        const size_t most = static_cast<size_t>(kLetters * kLetterRows - kGap);
+        size_t letters = 0, end = 0;
+        for (; end < text.size(); ++end)
+            if ((static_cast<unsigned char>(text[end]) & 0xC0) != 0x80 && ++letters > most) break;
+        text = text.substr(0, end) + std::string(kGap, ' ');
+        int rows = 0;
+        std::vector<Uint8> sheet = app.gfx().text_sheet(text, kLetters, kLetterW, kLetterH, rows);
+        runner_.set_message(sheet, rows);
+        message_shown_ = true;
+        time_ = 0;  // it starts at the right edge
     }
 
     // Where a frame's time goes, for the log. Swap is the wait for the GPU and
@@ -734,6 +827,8 @@ private:
             failure_ = err;
             fprintf(stderr, "visualizer: %s: %s\n", e.path.c_str(), err.c_str());
         }
+        message_shown_ = false;  // the new effect has no text yet
+        if (runner_.wants_message()) runner_.set_message(std::vector<Uint8>(static_cast<size_t>(kLetters * kLetterW * kLetterH), 0), 1);
         drawn_ = 0;
         last_ = 0;  // the time compiling took isn't part of the animation
         time_ = 0;
@@ -834,6 +929,11 @@ private:
         }
     }
 
+    static const int kGap = 26;  // spaces before the text comes round again: about a screenful
+    std::thread reader_;
+    std::atomic<bool> reading_{false};
+    std::string notes_, message_key_;  // notes_ is the thread's while reading_
+    bool message_shown_ = false;
     EffectRunner runner_;
     std::vector<EffectFile> effects_;
     int current_ = 0, scale_ = 1;
