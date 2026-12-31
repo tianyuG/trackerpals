@@ -90,7 +90,7 @@ These work on every screen:
 | Button | Does |
 |---|---|
 | Select (━) | File manager |
-| Start (▶) | Now Playing |
+| Start (▶) | Now Playing; hold it to pause or play from any screen (not listed in the info bars) |
 | Select + Start | [Screenshot or video capture](#screenshots) |
 | FN1 | Queue; hold it for Playlists |
 | FN2 | Search |
@@ -139,7 +139,8 @@ row that folds open.
 | Hold X | Info |
 | Y | Menu: visualizer, add to a playlist or the queue, clear the rating, section loops for this tune, hide and play next, screen off, stop random play, stop. With the menu open, Y again opens the visualizer |
 | Left stick press | Tracker view on or off (the top bar shows the lanes, such as "8-Ch"). While on, ▵Ⓛ▽ zooms between 2 and 36 lanes, two at a time, and ◁Ⓛ▷ moves one channel left or right; zoomed to 8 lanes or fewer, each lane also names its instrument and traces its loudness; past 16 lanes the notes get smaller, and past 24 the lanes show only how loud each channel is |
-| Hold left stick | Back to the view that fits the most channels (up to 16) |
+| Hold left stick | Back to the view that fits the most channels (up to 16), tracker view off |
+| Hold right stick | Back to the tune's own speed, scrubber off |
 | Right stick press | Scrubber on or off, for tracker modules. While on, ▵Ⓡ▽ steps one row back or forward and ◁Ⓡ▷ changes the tempo one BPM at a time. The top bar always shows a module's BPM, and "127/125 bpm" (playing/own) once the scrubber has been used on the tune. Holding the stick steps on through the rows: each step plays a moment of its row and then holds there, so holding up goes back through the tune; let go and it plays on. While the scrubber is on, the tracker view leaves out the loudness bars behind the channels and keeps the last rows on screen between steps, so it doesn't flash |
 | B | Back |
 
@@ -249,7 +250,7 @@ switch between them, and B or X goes back:
 | MP3 | ID3 comment | No |
 | UADE formats | None | No |
 
-**Looped section plays** (in Settings) is how often a tune's marked loop plays
+**Loopable section repeats** (in Settings) is how often a tune's marked loop plays
 in all, shown as how often it comes round again: no loop, 1x (the default,
 which plays it twice) up to 5x. It wins over the time limit for tunes
 that never end, and over the count in an `.m3u`. Modules, AHX/HVL and YM files
@@ -271,11 +272,12 @@ the tune has a loop that can change.
 | SID engine, see [SID quality](#sid-quality) | reSID fast, the lightest |
 | Tracker interpolation | 8-tap sinc, the best |
 | Screen off after idling for (visualizer bypasses this setting) | 2 minutes, on any screen, music or not; also 30 seconds, 1, 5 or 10 minutes, or never |
-| Looped section plays | 1x (no loop, 1x to 5x) |
+| Loopable section repeats | 1x (no loop, 1x to 5x) |
 | Tunes that never end play for | 3 minutes |
 | Screenshot or video capture with ━ + ▶ | Screenshot |
 | Skip with L1/R1 and L2/R2 while the screen is off | Off: they turn the screen on, like any other button |
-| Tracker view for the next tune | Back to the default: each tune starts with the view that fits the most channels |
+| Tracker view for the next tune | Back to the default: each tune starts with the lanes that fit the most channels. "Keep the custom view" keeps your zoom and channels |
+| Remember tracker view and scrubber across tunes | Off: both turn off when a new tune starts. On: they stay on (the scrubber only for tunes it works with) |
 
 ### Screenshots
 

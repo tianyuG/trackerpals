@@ -776,7 +776,7 @@ private:
     void log_rate() {
         if (count_ > 60 && !effects_.empty()) {
             const NowPlaying* np = app.player().current();
-            std::string tune = !np ? "no tune" : np->song->format + " with " + std::to_string(np->song->channel_names.size()) + " channels";
+            std::string tune = !np ? "no tune" : np->song->format + " with " + count_of(static_cast<long>(np->song->channel_names.size()), "channel", "channels");
             if (np && app.player().paused()) tune += ", paused";
             double ms = 1000.0 / count_;
             fprintf(stderr,

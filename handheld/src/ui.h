@@ -28,6 +28,8 @@ enum class Btn {
     HoldA,  // A held: so far only on the name keyboard's shift key
     HoldPressL,  // the left stick held in
     HoldFn1,     // FN1 held: Playlists
+    HoldStart,   // Start held alone: pause or play, anywhere
+    HoldPressR,  // the right stick held in
     None
 };
 Btn map_key(SDL_Keycode k);
@@ -220,10 +222,13 @@ private:
     bool y_down_ = false;
     // Select and Start act when released, so that pressing both does neither's job.
     bool select_down_ = false, start_down_ = false;
+    double start_since_ = 0;
     Btn waiting_ = Btn::None;  // the one that acts on release
 };
 
 std::string fmt_time(double seconds);
 std::string fmt_played(double ts);
+// "1 tune", "2 tunes": a count with the word that agrees with it.
+std::string count_of(long n, const char* one, const char* many);
 
 }  // namespace tp

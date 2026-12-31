@@ -871,6 +871,13 @@ public:
                 slots_ = -1;
                 first_ = 0;
                 return;
+            case Btn::HoldPressR:  // the tune's own speed again, scrubber off
+                scrub_ = false;
+                if (tempo_ != 1.0) {
+                    tempo_ = 1.0;
+                    p.set_tempo_factor(1.0);
+                }
+                return;
             case Btn::RPress:
                 if (!p.current()) return;
                 if (!scrub_ && !p.current()->song->can_scrub()) {
@@ -936,7 +943,7 @@ public:
         }
     }
     bool wants_hold(Btn b) const override {
-        return app.player().has_current() && (b == Btn::X || b == Btn::LPress);
+        return app.player().has_current() && (b == Btn::X || b == Btn::LPress || b == Btn::RPress);
     }
 
     // Lanes on the screen by default: every channel up to 16, in pairs, so 7
@@ -959,10 +966,10 @@ public:
         scrubbed_ = false;
         held_ = Snapshot();
         first_ = 0;
-        if (!app.setting_int("keep_view", 0)) {  // the default view, and the stick back to normal
-            view_ = false;
-            slots_ = -1;
-        }
+        if (!app.setting_int("keep_view", 0)) slots_ = -1;  // the default lanes
+        // Tracker view and scrubber off for the new tune, unless Settings say
+        // to keep them on.
+        if (!app.setting_int("keep_modes", 0)) view_ = scrub_ = false;
         names_.clear();
         scopes_.clear();
         if (scrub_ && (!now || !now->song->can_scrub())) scrub_ = false;
@@ -1298,7 +1305,7 @@ public:
 
     std::string hints() override {
         if (view_) return "UDL Zoom   LRL Channels   PressL Done   Hold \U0001F15B Reset";
-        if (scrub_) return "UDR Row   LRR BPM   PressR Done";
+        if (scrub_) return "UDR Row   LRR BPM   PressR Done   Hold \U0001F161 Reset";
         return std::string("\xe2\x86\x91\xe2\x86\x93 Rate   \xe2\x86\x90\xe2\x86\x92 Seek   L1/R1 Track   ") +
                (app.player().has_subsongs() ? "L2/R2 Subsong   " : "") +
                (app.player().has_current() ? "X Notes   HoldX Info   " : "") + "Y Menu   PressL View   PressR Scrub";
@@ -2160,11 +2167,12 @@ public:
             {"SID engine", "sid_engine", kSidNames, {0, 1, 2, 3}, 3},
             {"Tracker interpolation", "mpt_taps", {"8-tap sinc (best)", "Cubic", "Linear", "None"}, {8, 4, 2, 1}, 8},
             {"Screen off after idling for (visualizer bypasses this setting)", "screen_off_s", {"Never", "30 seconds", "1 minute", "2 minutes", "5 minutes", "10 minutes"}, {0, 30, 60, 120, 300, 600}, 120},
-            {"Looped section plays", "loop_passes", {"No loop", "1x", "2x", "3x", "4x", "5x"}, {1, 2, 3, 4, 5, 6}, 2},
+            {"Loopable section repeats", "loop_passes", {"No loop", "1x", "2x", "3x", "4x", "5x"}, {1, 2, 3, 4, 5, 6}, 2},
             {"Tunes that never end play for", "default_seconds", {"2 minutes", "3 minutes", "5 minutes", "10 minutes"}, {120, 180, 300, 600}, 180},
             {std::string("Screenshot or video capture with ") + kSelectSign + " + " + kStartSign, "screenshots", {"Off", "Screenshot", "Video capture"}, {0, 1, 2}, 1},
             {"Skip with L1/R1 and L2/R2 while the screen is off", "dark_skip", {"Off", "On"}, {0, 1}, 0},
             {"Tracker view for the next tune", "keep_view", {"Back to the default", "Keep the custom view"}, {0, 1}, 0},
+            {"Remember tracker view and scrubber across tunes", "keep_modes", {"Off", "On"}, {0, 1}, 0},
         };
     }
 
@@ -2446,7 +2454,7 @@ public:
                      app.toast("No missing files");
                      return;
                  }
-                 app.confirm("Move " + std::to_string(counts_.missing) + " missing tunes to the archive?", [this] {
+                 app.confirm("Move " + count_of(counts_.missing, "missing tune", "missing tunes") + " to the archive?", [this] {
                      int kept = 0;
                      int moved = app.db().archive_missing(&kept);
                      std::string msg = "Moved " + std::to_string(moved) + " to the archive";
@@ -2472,7 +2480,7 @@ public:
     void draw(Gfx& g, double now) override {
         app.draw_header(g, "Library and database");
         if (now - counted_at_ > 5 && !app.bg().busy()) refresh();
-        std::string line = std::to_string(counts_.tracks) + " tunes indexed, " + std::to_string(counts_.missing) +
+        std::string line = count_of(counts_.tracks, "tune", "tunes") + " indexed, " + std::to_string(counts_.missing) +
                            " missing from the card, " + std::to_string(counts_.archived) + " archived";
         g.text(20, kHeaderH + 10, line, 15, theme::TEXT_DIM);
         std::string st = app.bg().status();
@@ -2502,7 +2510,7 @@ private:
         std::string err;
         std::string file = export_library(app.db(), kind, app.data_dir() + "/exports", &count, &err);
         if (file.empty()) app.toast("Export failed: " + err, 4);
-        else app.toast("Wrote " + std::to_string(count) + " lines to " + basename_of(file), 4);
+        else app.toast("Wrote " + count_of(count, "line", "lines") + " to " + basename_of(file), 4);
     }
 
     ListView list_;
@@ -2517,7 +2525,7 @@ class FolderInfoScreen : public Screen {
 public:
     FolderInfoScreen(App& app, std::string folder) : Screen(app), folder_(std::move(folder)) {
         FolderSummary f = app.db().folder_summary(folder_);
-        auto count = [](long n, const char* one, const char* many) { return std::to_string(n) + " " + (n == 1 ? one : many); };
+        auto count = count_of;
         lines_.push_back({"Files", count(f.files, "file", "files") + (f.tunes != f.files ? ", " + count(f.tunes, "tune", "tunes") + " with subsongs" : "")});
         std::string length = f.timed ? long_time(f.seconds) : "Unknown";
         if (f.timed && f.timed < f.tunes) length += ", for " + std::to_string(f.timed) + " of " + std::to_string(f.tunes) + " tunes";

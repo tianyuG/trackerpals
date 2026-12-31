@@ -21,7 +21,7 @@ The pictures show a made-up demo library.
 Five buttons work on every screen:
 
 - **Select (━)** opens the file manager.
-- **Start (▶)** opens Now Playing.
+- **Start (▶)** opens Now Playing. Hold it to pause or play from any screen.
 - **FN1** opens the queue, and closes it. Hold **FN1** for Playlists.
 - **FN2** opens search, and closes it.
 - **Menu** asks to quit.
@@ -187,6 +187,7 @@ Press the **right stick** for the scrubber, which works with tracker modules
 
 - **▵Ⓡ▽** steps back or forward one row at a time.
 - **◁Ⓡ▷** takes the tempo down or up one BPM at a time.
+- Hold the **right stick** to go back to the tune's own speed and leave the scrubber.
 
 The top bar always shows a module's tempo, such as "125 bpm". Once you have
 used the scrubber on a tune, it shows the tempo playing and the tune's own, such
@@ -344,7 +345,7 @@ the audio load stays at the bottom.
 - **SID engine:** the default is the lightest. For a more accurate one, watch the
   audio load at the bottom, as described under
   [SID quality](../handheld/README.md#sid-quality).
-- **Looped section plays:** how often the repeating part of a tune comes round again:
+- **Loopable section repeats:** how often the repeating part of a tune comes round again:
   no loop, or 1x to 5x, as in Now Playing's **Section loops for**.
 - **Screen off after idling for:** everywhere but the visualizer.
 - **Tunes that never end play for:** the time limit for tunes that give no length.
@@ -353,8 +354,10 @@ the audio load stays at the bottom.
   change the song or subsong and the screen stays off. When off, they turn the
   screen on.
 - **Tracker view for the next tune:** "Back to the default" (to begin with)
-  starts each tune with the view that fits the most channels and the tracker
-  view off. "Keep the custom view" keeps your zoom from tune to tune.
+  starts each tune with the lanes that fit the most channels. "Keep the custom
+  view" keeps your zoom from tune to tune.
+- **Remember tracker view and scrubber across tunes:** off to begin with, so both
+  turn off when a new tune starts. On, they stay on.
 
 ## Library and database
 

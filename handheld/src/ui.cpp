@@ -287,7 +287,7 @@ void App::play_file(const std::string& path, int subsong, std::vector<std::strin
     int left_out = 0;
     if (player_->play_from(path, subsong, folder, files, &left_out)) {
         show_now_playing();
-        if (left_out) toast(std::to_string(left_out) + " files of this folder aren't in the queue", 3);
+        if (left_out) toast(left_out == 1 ? "1 file of this folder isn't in the queue" : std::to_string(left_out) + " files of this folder aren't in the queue", 3);
     } else {
         toast(player_->error(), 4);
     }
@@ -376,9 +376,11 @@ void App::play_folder(const std::string& folder) {
     if (left_out) toast("Playing " + tunes_text(items.size(), left_out), 4);
 }
 
+std::string count_of(long n, const char* one, const char* many) { return std::to_string(n) + " " + (n == 1 ? one : many); }
+
 std::string App::tunes_text(size_t tunes, int left_out) {
-    std::string s = std::to_string(tunes) + (tunes == 1 ? " tune" : " tunes");
-    if (left_out) s += " (" + std::to_string(left_out) + " files left out)";
+    std::string s = count_of(static_cast<long>(tunes), "tune", "tunes");
+    if (left_out) s += " (" + count_of(left_out, "file", "files") + " left out)";
     return s;
 }
 
@@ -525,10 +527,14 @@ bool App::pair_down(Btn b) {
     bool& down = b == Btn::Select ? select_down_ : start_down_;
     bool other = b == Btn::Select ? start_down_ : select_down_;
     if (down) return true;  // a keyboard repeating the key
-    if (!screen_on_ || (!setting_int("screenshots", 1) && !recorder_.active())) return false;
+    if (!screen_on_) return false;
+    bool combo = setting_int("screenshots", 1) || recorder_.active();
+    // Start always waits for the release, so that holding it can pause.
+    if (!combo && b == Btn::Select) return false;
     down = true;
-    waiting_ = other ? Btn::None : b;
-    if (other) handle(Btn::Screenshot);
+    if (b == Btn::Start) start_since_ = monotonic_seconds();
+    waiting_ = other && combo ? Btn::None : b;
+    if (other && combo) handle(Btn::Screenshot);
     return true;
 }
 
@@ -576,7 +582,7 @@ void App::button_down(Btn b, bool repeat) {
     if (b == Btn::Fn1 && !repeat && screen_on_) {  // FN1 is the queue, held it is Playlists
         held_ = b;
         held_since_ = monotonic_seconds();
-    } else if ((b == Btn::X || b == Btn::Y || b == Btn::L2 || b == Btn::A || b == Btn::LPress) && !repeat && screen_on_ && stack_.back()->wants_hold(b)) {  // wait and see
+    } else if ((b == Btn::X || b == Btn::Y || b == Btn::L2 || b == Btn::A || b == Btn::LPress || b == Btn::RPress) && !repeat && screen_on_ && stack_.back()->wants_hold(b)) {  // wait and see
         held_ = b;
         held_since_ = monotonic_seconds();
     } else {
@@ -631,6 +637,13 @@ void App::handle(Btn b) {
     // Once there, they sort and pause.
     if (b == Btn::Select && stack_.size() > 1) {
         show_browser();
+        return;
+    }
+    if (b == Btn::HoldStart) {
+        if (player_->has_current()) {
+            player_->toggle_pause();
+            toast(player_->paused() ? "Paused" : "Playing", 1);
+        }
         return;
     }
     if (b == Btn::Start && !stack_.back()->is_now_playing()) {
@@ -841,7 +854,7 @@ void App::run() {
         std::string k;
         const char* names[] = {"UP", "DOWN", "LEFT", "RIGHT", "A", "B", "X", "Y", "L1", "R1", "L2", "R2", "SELECT", "START", "MENU",
                                "POWER", "HOLDX", "HOLDY", "FN1", "FN2", "LUP", "LDOWN", "LLEFT", "LRIGHT", "LPRESS",
-                               "RUP", "RDOWN", "RLEFT", "RRIGHT", "RPRESS", "SCREENSHOT", "HOLDL2", "HOLDA", "HOLDLPRESS", "HOLDFN1"};
+                               "RUP", "RDOWN", "RLEFT", "RRIGHT", "RPRESS", "SCREENSHOT", "HOLDL2", "HOLDA", "HOLDLPRESS", "HOLDFN1", "HOLDSTART", "HOLDRPRESS"};
         while (std::getline(ss, k, ',')) {
             // Y pressed and let go, for the buttons used while it is held.
             if (k == "YDOWN") script.push_back(kYDown);
@@ -868,9 +881,14 @@ void App::run() {
         pad_->poll(monotonic_seconds(), [this](Btn b) { button_down(b, pad_->repeating()); }, [this](Btn b) { button_up(b); });
         if (g_terminated) quit_ = true;
 #endif
+        // Start held on its own: pause or play, from any screen.
+        if (waiting_ == Btn::Start && start_down_ && monotonic_seconds() - start_since_ > kHoldSeconds) {
+            waiting_ = Btn::None;
+            handle(Btn::HoldStart);
+        }
         if (held_ != Btn::None && monotonic_seconds() - held_since_ > kHoldSeconds) {
             Btn b = held_ == Btn::X ? Btn::HoldX : held_ == Btn::Y ? Btn::HoldY : held_ == Btn::A ? Btn::HoldA
-                  : held_ == Btn::LPress ? Btn::HoldPressL : held_ == Btn::Fn1 ? Btn::HoldFn1 : Btn::HoldL2;
+                  : held_ == Btn::LPress ? Btn::HoldPressL : held_ == Btn::RPress ? Btn::HoldPressR : held_ == Btn::Fn1 ? Btn::HoldFn1 : Btn::HoldL2;
             held_ = Btn::None;
             handle(b);
         }

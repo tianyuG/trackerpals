@@ -41,5 +41,60 @@ def main() -> None:
     print("ok")
 
 
+
+
+def keep_modes() -> None:
+    """Settings can keep the tracker view and the scrubber on for the next tune."""
+    p = Player()
+    amiga = p.music / "Amiga" / "Demoscene"
+
+    def top_bar(keys: str, keep: int) -> bytes:
+        p.db.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('keep_modes', ?)", (str(keep),))
+        p.db.commit()
+        p.play(keys, amiga)
+        return Image.open(p.data / "shot.bmp").convert("RGB").crop((600, 0, 900, 50)).tobytes()
+
+    on = top_bar("A,LPRESS,RPRESS", 0)  # both on: the badges are orange
+    off = top_bar("A", 0)
+    assert on != off
+    assert top_bar("A,LPRESS,RPRESS,R1", 0) == off, "off for the next tune by default"
+    assert top_bar("A,LPRESS,RPRESS,R1", 1) == on, "kept on"
+
+
+
+def hold_start() -> None:
+    """Start held on its own pauses or plays, from any screen."""
+    p = Player()
+    amiga = p.music / "Amiga" / "Demoscene"
+
+    def button(keys: str) -> bytes:  # the play or pause sign at the bottom left of Now Playing
+        p.play(keys, amiga)
+        return Image.open(p.data / "shot.bmp").convert("RGB").crop((0, 680, 60, 730)).tobytes()
+
+    playing = button("A")
+    assert button("A,HOLDSTART") != playing
+    assert button("A,HOLDSTART,HOLDSTART") == playing
+    assert button("A,SELECT,HOLDSTART,START") != playing, "from the file manager too"
+
+
+def hold_resets() -> None:
+    """Holding the right stick in puts the tune back to its own speed and leaves the scrubber."""
+    p = Player()
+    amiga = p.music / "Amiga" / "Demoscene"
+
+    def top_bar(keys: str) -> bytes:
+        p.play(keys, amiga)
+        return Image.open(p.data / "shot.bmp").convert("RGB").crop((600, 0, 900, 50)).tobytes()
+
+    faster = top_bar("A,RPRESS,RRIGHT,RRIGHT,RPRESS")  # 127/125 bpm
+    reset = top_bar("A,RPRESS,RRIGHT,RRIGHT,HOLDRPRESS")  # 125/125 bpm
+    plain = top_bar("A,RPRESS,RPRESS")  # scrubbed once at its own speed: 125/125 bpm
+    assert faster != reset and reset == plain
+
+
 if __name__ == "__main__":
     main()
+    keep_modes()
+    hold_start()
+    hold_resets()
+    print("ok")
