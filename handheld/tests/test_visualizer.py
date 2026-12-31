@@ -41,9 +41,10 @@ OWN = {
 }
 
 
-CHANNELS = ('/*{"INPUTS": [{"NAME": "channels", "TYPE": "image"}]}*/\nvoid main() {\n  bool ok = %s;\n'
-            "  gl_FragColor = ok ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);\n}\n")
-LOUD = "IMG_PIXEL(channels, vec2(%d.5, 0.5)).r"
+# Shows what an effect gets: red is the number of channels / 16, green and blue two of the levels.
+CHANNELS = ('/*{"INPUTS": [{"NAME": "channels", "TYPE": "image"}]}*/\nvoid main() {\n'
+            "  gl_FragColor = vec4(IMG_SIZE(channels).x / 16.0, IMG_PIXEL(channels, vec2(%d.5, 0.5)).r,\n"
+            "                      IMG_PIXEL(channels, vec2(%d.5, 0.5)).r, 1.0);\n}\n")
 
 
 def make_vgm(path: Path):
@@ -59,12 +60,12 @@ def make_vgm(path: Path):
 # Tunes without levels of their own from the library that plays them.
 TUNES = {
     # an NSF whose first channel plays and whose second doesn't
-    "nsf": (make_nsf, "IMG_SIZE(channels).x == 5.0 && " + LOUD % 0 + " > 0.3 && " + LOUD % 1 + " < 0.1"),
+    "nsf": (make_nsf, (0, 1), lambda count, a, b: count == 5 and a > 0.3 and b < 0.1),
     # no channels to be had: slices of the spectrum
-    "vgm": (make_vgm, "IMG_SIZE(channels).x == 8.0 && max(" + LOUD % 3 + ", " + LOUD % 4 + ") > 0.5"),
+    "vgm": (make_vgm, (3, 4), lambda count, a, b: count == 8 and max(a, b) > 0.5),
 }
-for kind, (_, test) in TUNES.items():
-    OWN[kind] = (CHANNELS % test, None)
+for kind, (_, pair, _) in TUNES.items():
+    OWN[kind] = (CHANNELS % pair, None)
 
 
 def run(tmp: Path, music: Path, name: str, es2: bool, scale: int = 1):
@@ -108,7 +109,10 @@ def check(job):
     else:
         assert log.count(".fs: ") == 0, f"{name}: {log}"
         mean = sum(px) / len(px)
-        if name == "sizes" or name in TUNES:
+        if name in TUNES:
+            count, a, b = round(px[2] / 255 * 16), px[1] / 255, px[0] / 255
+            assert TUNES[name][2](count, a, b), f"{name}: {count} channels, levels {a:.2f} and {b:.2f}\n{log}"
+        elif name == "sizes":
             assert px[1] == 255 and px[2] == 0, f"{name}: not green: {px[:3]}"
         else:
             assert 1 < mean < 200, f"{name}: average brightness {mean:.1f}"
@@ -125,14 +129,21 @@ def main() -> None:
         assert names, SHADERS
         jobs = [(tmp, music, n, es2, 1) for n in names + sorted(set(OWN) - set(TUNES)) for es2 in (False, True)]
         jobs += [(tmp, music, names[0], False, 3), (tmp, music, names[1], False, 0)]
-        for kind, (make, _) in ({} if os.environ.get("TP_NO_GME") else TUNES).items():
+        for kind, (make, _, _) in ({} if os.environ.get("TP_NO_GME") else TUNES).items():
             folder = tmp / kind
             folder.mkdir()
             make(folder / f"a.{kind}")
             jobs.append((tmp, folder, kind, False, 1))
         with ThreadPoolExecutor(4) as pool:
-            for line in pool.map(check, jobs):
-                print(line)
+            results = [(job, pool.submit(check, job)) for job in jobs]
+            failed = 0
+            for job, result in results:
+                try:
+                    print(result.result())
+                except AssertionError as e:
+                    failed += 1
+                    print(f"FAIL  {job[2]}: {e}")
+        sys.exit(1 if failed else 0)
 
 
 if __name__ == "__main__":
