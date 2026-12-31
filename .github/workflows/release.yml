@@ -1,0 +1,51 @@
+# Publishes TrackerPals-BrickPro.zip as a GitHub release. Only by hand
+# (Actions > release > Run workflow), so each release is asked for.
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release name and tag, such as v2026.12.31"
+        required: true
+      notes:
+        description: "What changed (optional)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  brick-pro:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends binutils-aarch64-linux-gnu
+          python3 -m venv /tmp/zig
+          /tmp/zig/bin/pip install ziglang==0.14.1
+
+      - name: Cache the playback libraries
+        uses: actions/cache@v4
+        with:
+          path: handheld/build/trimui/deps
+          key: trimui-deps-${{ hashFiles('handheld/deps/**') }}
+
+      - name: Build
+        run: |
+          export PATH=/tmp/zig/bin:$PATH
+          make -C handheld trimui
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          notes="${NOTES:-TrackerPals for the TrimUI Brick Pro. Unzip onto the card so it makes Apps/TrackerPals; keep its data folder when updating.}"
+          gh release create "$TAG" handheld/build/TrackerPals-BrickPro.zip \
+            --target "$GITHUB_SHA" --title "$TAG" --notes "$notes"

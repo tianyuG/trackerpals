@@ -57,7 +57,8 @@ VTX and AdLib formats (through AdPlug) are planned. MSX-native formats are not.
 ## Install
 
 1. Turn the Brick Pro off and put its SD card in your computer.
-2. Unzip `TrackerPals-BrickPro.zip` and copy `Apps/TrackerPals` into the
+2. Get `TrackerPals-BrickPro.zip` from the
+   [releases](https://github.com/tianyuG/trackerpals/releases), unzip it and copy `Apps/TrackerPals` into the
    card's `Apps` folder, so you have `Apps/TrackerPals/launch.sh`.
 3. Put music in a `Music` folder at the top of the card. Subfolders and zips
    are fine. `Media/Music` is read too.
@@ -335,6 +336,7 @@ Needs Python, `binutils-aarch64-linux-gnu`, CMake and Zig from PyPI:
 ```sh
 pip install ziglang==0.14.1
 make -C handheld trimui      # build/TrackerPals-BrickPro.zip
+# A release: Actions > release > Run workflow, with a tag such as v2026.12.31.
 ```
 
 Zig targets glibc 2.17, and everything but SDL2 is linked in statically. SDL2
