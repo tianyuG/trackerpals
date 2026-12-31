@@ -9,6 +9,7 @@ The NSF needs version 0.6.4 or later.
 """
 
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -34,17 +35,22 @@ OWN = {
                 "  bool ok = IMG_SIZE(wave) == vec2(64.0, 2.0) && IMG_SIZE(fft).x == 4.0 && IMG_SIZE(small) == vec2(129.0, 16.0);\n"
                 "  gl_FragColor = PASSINDEX == 0 ? vec4(1.0) : ok ? IMG_PIXEL(small, vec2(3.5, 2.5)) * vec4(0.0, 1.0, 0.0, 1.0)\n"
                 "                                                 : vec4(1.0, 0.0, 0.0, 1.0);\n}\n", None),
-    # the title starts in the first cell, on rows of 64 cells of 24 by 48
+    # the title starts at the left, in rows 48 pixels high
     "message": ('/*{"INPUTS": [{"NAME": "message", "TYPE": "image"}]}*/\nvoid main() {\n  float ink = 0.0;\n'
                 "  for (int i = 0; i < 96; i++) ink += IMG_PIXEL(message, vec2(0.5 + mod(float(i), 24.0), 14.5 + 6.0 * floor(float(i) / 24.0))).r;\n"
-                "  bool ok = IMG_SIZE(message).x == 1536.0 && mod(IMG_SIZE(message).y, 48.0) == 0.0 && ink > 3.0;\n"
+                "  bool ok = IMG_SIZE(message).x > 500.0 && IMG_SIZE(message).x <= 1536.0 && mod(IMG_SIZE(message).y, 48.0) == 0.0 && ink > 3.0;\n"
                 "  gl_FragColor = ok ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);\n}\n", None),
+    # effects move with music, and stand still without
+    "moving": (HEAD % ("", "") + "void main() { gl_FragColor = TIME > 0.3 && TIMEDELTA > 0.0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0); }\n", None),
+    "paused": (HEAD % ("", "") + "void main() { gl_FragColor = TIMEDELTA == 0.0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0); }\n", None),
+    "silent": (HEAD % ("", "") + "void main() { gl_FragColor = TIME == 0.0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0); }\n", None),
     "syntax": (HEAD % ("", "") + "void main() {\n  gl_FragColor = vec4(nothing);\n}\n", "nothing"),
     "json": ('/*{"INPUTS": [}*/\nvoid main() { gl_FragColor = vec4(1.0); }\n', "JSON header has a mistake near line 1"),
     "picture": (HEAD % (', {"NAME": "inputImage", "TYPE": "image"}', "") + "void main() { gl_FragColor = vec4(1.0); }\n",
                 "changes a picture or video"),
     "header": ("void main() { gl_FragColor = vec4(1.0); }\n", "must start with"),
 }
+OWN["font"] = OWN["message"]  # the same with a font next to the effect
 
 
 # Shows what an effect gets: red is the number of channels / 16, green and blue two of the levels.
@@ -74,11 +80,20 @@ for kind, (_, pair, _) in TUNES.items():
     OWN[kind] = (CHANNELS % pair, None)
 
 
+def make_silent(path: Path):
+    """A tune that plays, but whose samples are all zero."""
+    demo_mod(path, "silence", seed=3)
+    song = path.read_bytes()
+    path.write_bytes(song[:1084 + 2 * 1024] + bytes(len(song) - 1084 - 2 * 1024))
+
+
 def run(tmp: Path, music: Path, name: str, es2: bool, scale: int = 1):
     data = tmp / f"{name}-{es2}-{scale}"
     (data / "shaders").mkdir(parents=True)
     if name in OWN:
         (data / "shaders" / f"{name}.fs").write_text(OWN[name][0])
+    if name == "font":
+        shutil.copy(FONTS / "IosevkaTerm-Italic.ttf", data / "shaders")
     import sqlite3
     env = dict(os.environ, SDL_AUDIODRIVER="dummy", TP_DATA=str(data), TP_FONTS=str(FONTS), TP_SHADERS=str(SHADERS),
                SDL_RENDER_DRIVER="opengles2", TP_SCREENSHOT=str(data / "shot.bmp"))
@@ -92,7 +107,8 @@ def run(tmp: Path, music: Path, name: str, es2: bool, scale: int = 1):
     if es2:
         env["TP_GLES2"] = "1"
     # The tune, its menu, Visualizer, then hide the frame rate.
-    out = subprocess.run([BIN, str(music)], env=dict(env, TP_KEYS="A,Y,A,X", TP_FRAMES="90"), capture_output=True, text=True,
+    keys, frames = ("A,Y,A,X,A", "200") if name == "paused" else ("A,Y,A,X", "90")
+    out = subprocess.run([BIN, str(music)], env=dict(env, TP_KEYS=keys, TP_FRAMES=frames), capture_output=True, text=True,
                          timeout=100)
     assert out.returncode == 0, out.stderr
     bmp = (data / "shot.bmp").read_bytes()
@@ -118,7 +134,7 @@ def check(job):
         if name in TUNES:
             count, a, b = round(px[2] / 255 * 16), px[1] / 255, px[0] / 255
             assert TUNES[name][2](count, a, b), f"{name}: {count} channels, levels {a:.2f} and {b:.2f}\n{log}"
-        elif name in ("sizes", "message"):
+        elif name in ("sizes", "message", "font", "moving", "paused", "silent"):
             assert px[1] == 255 and px[2] == 0, f"{name}: not green: {px[:3]}"
         else:
             assert 1 < mean < 200, f"{name}: average brightness {mean:.1f}"
@@ -133,8 +149,11 @@ def main() -> None:
         demo_mod(music / "a.mod", "visualizer test", seed=3)
         names = sorted(p.stem for p in SHADERS.glob("*.fs"))
         assert names, SHADERS
-        jobs = [(tmp, music, n, es2, 1) for n in names + sorted(set(OWN) - set(TUNES)) for es2 in (False, True)]
+        jobs = [(tmp, music, n, es2, 1) for n in names + sorted(set(OWN) - set(TUNES) - {"silent"}) for es2 in (False, True)]
         jobs += [(tmp, music, names[0], False, 3), (tmp, music, names[1], False, 0)]
+        (tmp / "silent").mkdir()
+        make_silent(tmp / "silent" / "a.mod")
+        jobs.append((tmp, tmp / "silent", "silent", False, 1))
         for kind, (make, _, _) in ({} if os.environ.get("TP_NO_GME") else TUNES).items():
             folder = tmp / kind
             folder.mkdir()

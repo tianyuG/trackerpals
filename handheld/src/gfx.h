@@ -82,10 +82,12 @@ public:
     void mono_text(int x, int y, const std::string& s, int size, Color c);
     int mono_columns(int size, int w);  // how many characters fit in a width
 
-    // Text as a grid of equal cells, `columns` a row, one byte of coverage per
-    // pixel, for effects that draw letters themselves. Characters the font
-    // doesn't have become spaces.
-    std::vector<Uint8> text_sheet(const std::string& s, int columns, int cell_w, int cell_h, int& rows);
+    // One long line of text, then `gap` empty pixels, cut into rows of equal
+    // width that are kTextStripH high, for effects that draw letters
+    // themselves. One byte of coverage per pixel. `font_file` may be empty;
+    // what it lacks comes from bold Iosevka Term. Stops at kTextStripRows rows.
+    static const int kTextStripH = 48, kTextStripW = 1536, kTextStripRows = 32;
+    std::vector<Uint8> text_strip(const std::string& s, const std::string& font_file, int gap, int& width, int& rows);
 
     // Drawing in screen pixels, where rounding to layout units would show.
     int px(double v) const { return static_cast<int>(std::floor(v * scale_)); }

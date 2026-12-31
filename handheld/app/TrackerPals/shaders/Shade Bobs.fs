@@ -48,9 +48,10 @@ void main() {
     float frames = clamp(TIMEDELTA * 60.0, 0.0, 4.0);
     vec4 spot = IMG_NORM_PIXEL(shades, uv);
 
-    // Fade one step of the 8 bits every other frame, so old trails go.
+    // Fade one step of the 8 bits every other frame, so old trails go. TIMEDELTA
+    // is 0 while there is no music.
     float fresh = spot.g;
-    if (mod(float(FRAMEINDEX), 2.0) < 0.5) fresh = max(0.0, fresh - 1.0 / 255.0);
+    if (TIMEDELTA > 0.0 && mod(float(FRAMEINDEX), 2.0) < 0.5) fresh = max(0.0, fresh - 1.0 / 255.0);
 
     float count = max(1.0, IMG_SIZE(channels).x);
     float shown = clamp(count, 4.0, 10.0);

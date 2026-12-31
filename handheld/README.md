@@ -287,7 +287,16 @@ What effects get:
 | `"TYPE": "audio"` | The waveform now: up to 512 columns, left channel in row 1, right in row 2, 0.5 is silence |
 | `"TYPE": "audioFFT"` | The spectrum: up to 512 columns from 0 to 24 kHz, 0 to 1, on a decibel scale with the treble lifted |
 | `"NAME": "channels", "TYPE": "image"` | TrackerPals' own addition: one pixel per channel of the tune. Red is its loudness, green its last note from low (0) to high (1). Formats without notes stay at 0.5 |
-| `"NAME": "message", "TYPE": "image"` | TrackerPals' own addition: text about the tune for scrollers. It has the title and artist, then the artist's notes and the instrument and sample names, and ends with 26 spaces before it repeats. 64 letters a row, each in a cell of 24 by 48 pixels, first row at y = 0, red is the ink. `letter()` in `Sine Scroller.fs` reads it |
+| `"NAME": "message", "TYPE": "image"` | TrackerPals' own addition: text about the tune for scrollers. It has the title and artist, then the artist's notes and the instrument and sample names, and ends with a gap before it repeats. It is one long line cut into rows that are 48 pixels high and as wide as the picture, first row at y = 0; red is the ink. `letter()` in `Sine Scroller.fs` reads it |
+
+While there is no sound, `TIME` stands still and `TIMEDELTA` is 0, so effects
+hold still. Use those two for movement, not `FRAMEINDEX` or `DATE`.
+
+The text in `message` is bold Iosevka Term. For another font, put a `.ttf` or
+`.otf` file in `data/shaders/`. Characters that it lacks still come from Iosevka.
+To build a zip that has one, keep the font in a folder of its own outside the
+repository and add `SHADER_FONTS=folder` to `make trimui`. Fonts next to the
+effects are ignored by git, because many licenses don't allow sharing them.
 
 Several passes, buffers that persist between frames, float buffers, buffer
 sizes and `.vs` files work. Values such as `float` and `color` keep their

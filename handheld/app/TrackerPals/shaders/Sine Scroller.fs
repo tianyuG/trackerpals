@@ -7,7 +7,7 @@
     { "NAME": "spectrum", "TYPE": "audioFFT" },
     { "NAME": "message", "TYPE": "image" },
     { "NAME": "height", "TYPE": "float", "DEFAULT": 0.22, "MIN": 0.05, "MAX": 0.4 },
-    { "NAME": "speed_letters", "TYPE": "float", "DEFAULT": 5.0, "MIN": 1.0, "MAX": 15.0 }
+    { "NAME": "speed", "TYPE": "float", "DEFAULT": 2.6, "MIN": 0.5, "MAX": 8.0 }
   ]
 }*/
 
@@ -30,14 +30,15 @@ float hash(float n) {
     return fract(sin(n * 91.345) * 47453.5453);
 }
 
-// The scroll text: p.x counts letters from the start, p.y goes down from 0 to 1.
-// `message` has 64 letters in each row of 48 pixels, and starts again at the end.
+// The scroll text: p.x goes along it in letter heights, p.y goes down from 0 to 1.
+// `message` is one long line, cut into rows 48 pixels high, that starts again at
+// the end.
 float letter(vec2 p) {
     if (p.y < 0.0 || p.y > 1.0) return 0.0;
     vec2 size = IMG_SIZE(message);
-    float n = mod(p.x, 64.0 * size.y / 48.0);
-    float row = floor(n / 64.0);
-    return IMG_PIXEL(message, vec2((n - row * 64.0) * 24.0, (row + clamp(p.y, 0.02, 0.98)) * 48.0)).r;
+    float x = mod(p.x * 48.0, size.x * size.y / 48.0);
+    float row = floor(x / size.x);
+    return IMG_PIXEL(message, vec2(x - row * size.x, (row + clamp(p.y, 0.02, 0.98)) * 48.0)).r;
 }
 
 void main() {
@@ -57,11 +58,11 @@ void main() {
 
     // Stars.
     float line = floor(y * 110.0);
-    float speed = 0.05 + 0.07 * floor(hash(line) * 3.0);
-    float sx = fract(x + TIME * speed + hash(line + 7.0));
+    float drift = 0.05 + 0.07 * floor(hash(line) * 3.0);
+    float sx = fract(x + TIME * drift + hash(line + 7.0));
     float star = step(abs(sx - 0.5), 0.0022) * step(abs(fract(y * 110.0) - 0.5), 0.3) * step(0.4, hash(line + 3.0));
     vec3 color = mix(vec3(0.02, 0.0, 0.12), vec3(0.30, 0.02, 0.28), smoothstep(0.75, 0.30, y));
-    color += star * speed * 5.0;
+    color += star * drift * 5.0;
 
     // Copper bars that swing behind the letters.
     for (int i = 0; i < 5; i++) {
@@ -74,8 +75,8 @@ void main() {
     // The letters: each column of the picture slides up and down on its own.
     float middle = 0.66 + (0.12 + 0.05 * bass) * sin(x * 5.5 + TIME * 2.3) + 0.03 * sin(x * 11.0 - TIME * 1.7);
     float at = (middle - y) / height + 0.5;                  // 0 at the top of the letters, 1 at the bottom
-    float across = x * aspect / (height * 0.5) + TIME * speed_letters - aspect / (height * 0.5);
-    float shadow = letter(vec2(across - 0.09, at - 0.05));
+    float across = x * aspect / height + TIME * speed - aspect / height;
+    float shadow = letter(vec2(across - 0.045, at - 0.05));
     float ink = letter(vec2(across, at));
     color *= 1.0 - 0.8 * shadow;
     // Metal: sky above, ground below, a bright line between.

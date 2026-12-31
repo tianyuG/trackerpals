@@ -33,8 +33,6 @@ namespace tp {
 namespace {
 
 const int kFftSize = 2048;
-// The "message" picture: 64 letters a row, each in a cell this big.
-const int kLetters = 64, kLetterW = 24, kLetterH = 48, kLetterRows = 32;
 const int kWaveColumns = 512, kSpectrumColumns = 512;
 const int kScales[] = {25, 50, 75, 100};
 const double kBarSeconds = 4;
@@ -219,15 +217,15 @@ public:
         return false;
     }
 
-    // `sheet` is from Gfx::text_sheet().
-    void set_message(const std::vector<Uint8>& sheet, int rows) {
+    // `strip` is from Gfx::text_strip().
+    void set_message(const std::vector<Uint8>& strip, int width, int rows) {
         auto it = inputs_.find("message");
         if (it == inputs_.end()) return;
         gl.ActiveTexture(GL_TEXTURE0);
         gl.BindTexture(GL_TEXTURE_2D, it->second);
-        gl.TexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE, kLetters * kLetterW, rows * kLetterH, 0, GL_LUMINANCE, GL_UNSIGNED_BYTE,
-                      sheet.data());
-        sizes_["message"] = {kLetters * kLetterW, rows * kLetterH};
+        gl.TexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE, width, rows * Gfx::kTextStripH, 0, GL_LUMINANCE, GL_UNSIGNED_BYTE,
+                      strip.data());
+        sizes_["message"] = {width, rows * Gfx::kTextStripH};
     }
 
     // Draws one frame into the back buffer. The effect renders at `scale` percent.
@@ -584,6 +582,19 @@ struct EffectFile {
     std::string name, path;  // name without .fs
 };
 
+// The first font file in a folder, for the scrollers. Empty if there is none.
+std::string find_font(const std::string& dir) {
+    std::string best;
+    DIR* d = opendir(dir.c_str());
+    if (!d) return best;
+    while (dirent* e = readdir(d)) {
+        std::string f = e->d_name, ext = extension_of(f);
+        if (f[0] != '.' && (ext == "otf" || ext == "ttf") && (best.empty() || f < best)) best = f;
+    }
+    closedir(d);
+    return best.empty() ? "" : dir + "/" + best;
+}
+
 void find_effects(const std::string& dir, std::map<std::string, std::string>& out) {
     DIR* d = opendir(dir.c_str());
     if (!d) return;
@@ -637,6 +648,8 @@ public:
         std::map<std::string, std::string> found;
         find_effects(app.shader_dir(), found);
         find_effects(own, found);  // the user's version of a built-in effect wins
+        font_ = find_font(own);
+        if (font_.empty()) font_ = find_font(app.shader_dir());
         for (auto& kv : found) effects_.push_back({kv.first, kv.second});
         std::string wanted = app.db().get_setting("viz_effect");
         if (wanted.empty()) wanted = "Neon Bloom";
@@ -704,12 +717,21 @@ public:
         }
         last_ = now;
         measure(now);
-        time_ += dt;
 
         app.player().audio_view(audio_, kFftSize);
         left_.update(audio_.left, dt, left_bins_);
         right_.update(audio_.right, dt, right_bins_);
         if (audio_.levels.empty()) split_spectrum();
+        // No music, no movement: slow down to a stop, and pick up again quickly.
+        float peak = 0;
+        for (size_t i = 0; i < audio_.left.size(); ++i)
+            peak = std::max(peak, std::max(std::fabs(audio_.left[i]), std::fabs(audio_.right[i])));
+        if (peak > 0.002f) heard_ = now;
+        double pace = now - heard_ < 0.4 ? 1 : 0;
+        pace_ += (pace - pace_) * std::min(1.0, dt * (pace > 0 ? 12 : 5));
+        if (pace == 0 && pace_ < 0.01) pace_ = 0;
+        dt *= pace_;
+        time_ += dt;
         lap(Sound);
 
         runner_.begin();
@@ -777,15 +799,9 @@ private:
             if (!notes_.empty()) text += notes_;
             else text += np->song->format + ", " + std::to_string(np->song->channel_names.size()) + " channels  \xe2\x98\x85  ";
         }
-        // Cut long notes to what fits, between characters.
-        const size_t most = static_cast<size_t>(kLetters * kLetterRows - kGap);
-        size_t letters = 0, end = 0;
-        for (; end < text.size(); ++end)
-            if ((static_cast<unsigned char>(text[end]) & 0xC0) != 0x80 && ++letters > most) break;
-        text = text.substr(0, end) + std::string(kGap, ' ');
-        int rows = 0;
-        std::vector<Uint8> sheet = app.gfx().text_sheet(text, kLetters, kLetterW, kLetterH, rows);
-        runner_.set_message(sheet, rows);
+        int width = 0, rows = 0;
+        std::vector<Uint8> strip = app.gfx().text_strip(text, font_, kGap, width, rows);
+        runner_.set_message(strip, width, rows);
         message_shown_ = true;
         time_ = 0;  // it starts at the right edge
     }
@@ -828,7 +844,7 @@ private:
             fprintf(stderr, "visualizer: %s: %s\n", e.path.c_str(), err.c_str());
         }
         message_shown_ = false;  // the new effect has no text yet
-        if (runner_.wants_message()) runner_.set_message(std::vector<Uint8>(static_cast<size_t>(kLetters * kLetterW * kLetterH), 0), 1);
+        if (runner_.wants_message()) runner_.set_message(std::vector<Uint8>(64 * Gfx::kTextStripH, 0), 64, 1);
         drawn_ = 0;
         last_ = 0;  // the time compiling took isn't part of the animation
         time_ = 0;
@@ -929,7 +945,9 @@ private:
         }
     }
 
-    static const int kGap = 26;  // spaces before the text comes round again: about a screenful
+    static const int kGap = 13 * Gfx::kTextStripH;  // before the text comes round again: about a screenful
+    std::string font_;                              // for the scrollers; empty: the app's own
+    double heard_ = -1, pace_ = 0;                  // when there was last sound; how fast effects move, 0 to 1
     std::thread reader_;
     std::atomic<bool> reading_{false};
     std::string notes_, message_key_;  // notes_ is the thread's while reading_

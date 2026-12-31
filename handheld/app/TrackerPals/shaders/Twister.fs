@@ -1,11 +1,11 @@
 /*{
   "ISFVSN": "2",
-  "DESCRIPTION": "A twisting column with the spectrum on its sides, in front of copper bars.",
+  "DESCRIPTION": "Three twisting columns of polished metal in front of copper bars. The bass wrings them.",
   "CREDIT": "TrackerPals",
   "CATEGORIES": ["Generator", "Audio Visualizer", "Demoscene"],
   "INPUTS": [
     { "NAME": "spectrum", "TYPE": "audioFFT" },
-    { "NAME": "twist", "TYPE": "float", "DEFAULT": 2.6, "MIN": 0.0, "MAX": 8.0 }
+    { "NAME": "twist", "TYPE": "float", "DEFAULT": 3.0, "MIN": 0.0, "MAX": 8.0 }
   ]
 }*/
 
@@ -24,42 +24,64 @@ float loud(float x) {
     return IMG_NORM_PIXEL(spectrum, vec2(x, 0.5)).r;
 }
 
+// One side of a twisted column, from edge `a` to edge `b`: u runs across it.
+// Paints over `color` where the side faces us.
+void side(float x, float y, float a, float b, float width, float which, float bass, inout vec3 color) {
+    if (x < a || x >= b) return;
+    float u = (x - a) / (b - a);
+    float facing = (b - a) / (width * 1.4142);              // 1: straight at us
+    float across = (x / width);                             // -1 to 1 over the whole column
+
+    // Every side has its own pattern.
+    float odd;
+    if (which < 0.5) odd = mod(floor(u * 4.0) + floor(y * 16.0), 2.0);             // a checkerboard
+    else if (which < 1.5) odd = step(0.5, fract(y * 10.0 + u));                    // slanted stripes
+    else if (which < 2.5) odd = step(abs(u - 0.5) * 2.0, loud(0.003 + 0.02 * mod(floor(y * 24.0), 16.0))) * step(0.3, fract(y * 24.0));   // meters
+    else odd = step(length(vec2(u - 0.5, (fract(y * 8.0) - 0.5) * 0.7)), 0.27);    // dots
+    vec3 paint = rainbow(which * 0.25 + 0.12 * y + TIME * 0.06);
+    vec3 face = mix(paint * 0.28, paint * 0.85 + 0.25, odd);
+
+    // Polished metal: light from the left, a glint, and bright edges.
+    float lit = 0.22 + 0.85 * facing * (0.75 - 0.35 * across);
+    float glint = pow(max(0.0, 1.0 - abs(across + 0.35 - 0.25 * (u - 0.5))), 10.0) * facing;
+    float edge = smoothstep(0.06, 0.0, min(u, 1.0 - u) * facing);
+    color = face * lit + (0.55 + 0.5 * bass) * glint + edge * 0.35 * paint;
+}
+
+void column(float x, float y, float turn, float width, float bass, inout vec3 color) {
+    float s = sin(turn) * width, c = cos(turn) * width;     // the four corners: s, c, -s, -c
+    side(x, y, s, c, width, 0.0, bass, color);
+    side(x, y, c, -s, width, 1.0, bass, color);
+    side(x, y, -s, -c, width, 2.0, bass, color);
+    side(x, y, -c, s, width, 3.0, bass, color);
+}
+
 void main() {
     vec2 uv = isf_FragNormCoord;
     float bass = loud(0.008);
-    float aspect = RENDERSIZE.x / RENDERSIZE.y;
-    float x = (uv.x - 0.5) * aspect;
+    float x = (uv.x - 0.5) * RENDERSIZE.x / RENDERSIZE.y;
     float y = uv.y;
 
-    // Bars behind, darker than the column.
-    float roll = y * 5.0 + 0.6 * sin(TIME * 0.5) - TIME * 0.25;
-    float bar = 1.0 - abs(fract(roll) - 0.5) * 2.0;
-    vec3 color = rainbow(floor(roll) * 0.13 + 0.55) * bar * bar * (0.22 + 0.25 * bass);
-
-    x -= 0.16 * sin(TIME * 0.7 + y * 2.2);                  // the column sways
-    float turn = TIME * 0.9 + twist * sin(TIME * 0.45) * (y - 0.5) * 2.0 + 0.7 * sin(y * 3.0 + TIME * 1.1);
-    float width = 0.23 + 0.07 * bass;
-
-    // Shadow on the bars.
-    color *= 0.45 + 0.55 * smoothstep(width * 0.9, width * 1.7, abs(x - 0.05));
-
-    for (int i = 0; i < 4; i++) {
-        float side = float(i);
-        float left = sin(turn + side * TAU / 4.0) * width;
-        float right = sin(turn + (side + 1.0) * TAU / 4.0) * width;
-        if (x < left || x >= right) continue;               // also skips the sides that face away
-        float u = (x - left) / (right - left);
-        float facing = (right - left) / (width * 1.4142);
-        vec3 paint = rainbow(side * 0.25 + TIME * 0.03);
-
-        // A meter on each side: rows go from bass to treble.
-        float row = floor(y * 28.0);
-        float level = loud(0.003 + 0.45 * pow((row + 0.5) / 28.0, 2.0));
-        vec2 led = vec2(abs(u - 0.5) * 2.0, abs(fract(y * 28.0) - 0.5) * 2.0);
-        float lit = step(led.x, level * 0.85) * step(led.y, 0.7);
-        float frame = step(0.93, led.x);
-        vec3 face = paint * 0.30 + paint * lit * 0.9 + lit * 0.25 * level + frame * 0.5;
-        color = face * (0.25 + 0.85 * facing);
+    // Copper bars that swing behind.
+    vec3 color = vec3(0.02, 0.0, 0.10) + vec3(0.10, 0.0, 0.16) * y;
+    for (int i = 0; i < 7; i++) {
+        float n = float(i);
+        float d = abs(y - 0.5 - 0.44 * sin(TIME * 0.9 + n * 0.5)) / (0.030 + 0.03 * loud(0.006 + 0.03 * n));
+        if (d < 1.0) color = rainbow(n * 0.10 + TIME * 0.04) * (1.0 - d * d) * 0.55;
     }
+
+    // How far each height has turned: waves of twist run along the columns.
+    float wring = twist * (sin(TIME * 0.6) * (y - 0.5) * 2.0 + 0.55 * sin(y * 4.0 - TIME * 1.7)) + bass * 1.2 * sin(y * 9.0 + TIME * 3.0);
+
+    // Two thin ones further back, then the big one with its shadow.
+    float sway = 0.07 * sin(TIME * 0.8 + y * 3.0);
+    vec3 back = color;
+    column(x + 0.47 + sway, y, -TIME * 1.6 - wring, 0.095, bass, back);
+    column(x - 0.47 + sway, y, TIME * 1.6 + wring + 0.8, 0.095, bass, back);
+    color = mix(color, back, 0.75);
+    float middle = x - 0.10 * sin(TIME * 0.7 + y * 2.2);
+    float width = 0.25 + 0.06 * bass + 0.03 * sin(y * 5.0 + TIME * 1.3);
+    color *= 0.35 + 0.65 * smoothstep(width * 0.7, width * 1.5, abs(middle - 0.05));
+    column(middle, y, TIME * 1.2 + wring, width, bass, color);
     gl_FragColor = vec4(amiga(color), 1.0);
 }

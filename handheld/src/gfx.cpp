@@ -290,36 +290,75 @@ void Gfx::mono_text(int x, int y, const std::string& s, int size, Color c) {
     SDL_BlitSurface(surf, nullptr, screen_, &dst);
 }
 
-std::vector<Uint8> Gfx::text_sheet(const std::string& s, int columns, int cell_w, int cell_h, int& rows) {
-    std::vector<std::string> chars;
-    for (size_t i = 0; i < s.size();) {
+std::vector<Uint8> Gfx::text_strip(const std::string& s, const std::string& font_file, int gap, int& width, int& rows) {
+    const int h = kTextStripH;
+    // The largest size that leaves the letters a little air.
+    TTF_Font* fonts[2] = {nullptr, TTF_OpenFont((font_dir_ + "/IosevkaTerm-Bold.ttf").c_str(), h * 5 / 6)};
+    for (int size = h * 3 / 2; !font_file.empty() && size > 8; --size) {
+        fonts[0] = TTF_OpenFont(font_file.c_str(), size);
+        if (!fonts[0] || TTF_FontHeight(fonts[0]) <= h - 2) break;
+        TTF_CloseFont(fonts[0]);
+        fonts[0] = nullptr;
+    }
+    TTF_Font* main = fonts[0] ? fonts[0] : fonts[1];
+    const int baseline = main ? (h - TTF_FontHeight(main)) / 2 + TTF_FontAscent(main) : 0;
+
+    // Runs of characters from the same font, a word at a time.
+    struct Run {
+        SDL_Surface* image;
+        int x, y;
+    };
+    std::vector<Run> runs;
+    int x = 0;
+    const int most = kTextStripW * kTextStripRows - gap;
+    std::string run;
+    TTF_Font* from = nullptr;
+    auto flush = [&] {
+        int w = 0, unused = 0;
+        if (run.empty() || !from) return;
+        TTF_SizeUTF8(from, run.c_str(), &w, &unused);
+        if (x + w <= most) {
+            if (SDL_Surface* g = TTF_RenderUTF8_Blended(from, run.c_str(), {255, 255, 255, 255}))
+                runs.push_back({g, x, baseline - TTF_FontAscent(from)});
+            x += w;
+        } else {
+            x = most;  // full: nothing more goes in
+        }
+        run.clear();
+    };
+    for (size_t i = 0; i < s.size() && x < most;) {
         size_t n = 1;
         while (i + n < s.size() && (static_cast<unsigned char>(s[i + n]) & 0xC0) == 0x80) ++n;
-        chars.push_back(s.substr(i, n));
+        std::string ch = s.substr(i, n);
         i += n;
+        TTF_Font* f = nullptr;
+        for (TTF_Font* one : fonts)
+            if (!f && one && TTF_GlyphIsProvided32(one, code_point(ch))) f = one;
+        if (!f) f = main, ch = " ";
+        if (f != from) flush();
+        from = f;
+        run += ch;
+        if (ch == " ") flush();
     }
-    rows = std::max(1, (static_cast<int>(chars.size()) + columns - 1) / columns);
-    const int width = columns * cell_w;
-    std::vector<Uint8> out(static_cast<size_t>(width) * static_cast<size_t>(rows * cell_h), 0);
-    // The em that leaves the letters a little air on all sides.
-    TTF_Font* f = TTF_OpenFont((font_dir_ + "/IosevkaTerm-Bold.ttf").c_str(), cell_h * 5 / 6);
-    if (!f) return out;
-    for (size_t i = 0; i < chars.size(); ++i) {
-        if (chars[i] == " " || !TTF_GlyphIsProvided32(f, code_point(chars[i]))) continue;
-        SDL_Surface* g = TTF_RenderUTF8_Blended(f, chars[i].c_str(), {255, 255, 255, 255});
-        if (!g) continue;
-        int left = static_cast<int>(i) % columns * cell_w, top = static_cast<int>(i) / columns * cell_h;
-        int dx = (cell_w - g->w) / 2, dy = (cell_h - g->h) / 2;
-        for (int y = 0; y < g->h; ++y) {
-            if (y + dy < 0 || y + dy >= cell_h) continue;
-            const Uint32* from = reinterpret_cast<const Uint32*>(static_cast<const Uint8*>(g->pixels) + y * g->pitch);
-            for (int x = 0; x < g->w; ++x)
-                if (x + dx >= 0 && x + dx < cell_w)
-                    out[static_cast<size_t>((top + y + dy) * width + left + x + dx)] = static_cast<Uint8>(from[x] >> 24);
+    flush();
+
+    const int total = std::max(1, x + gap);
+    rows = (total + kTextStripW - 1) / kTextStripW;
+    width = (total + rows - 1) / rows;
+    std::vector<Uint8> out(static_cast<size_t>(width) * static_cast<size_t>(rows * h), 0);
+    for (auto& r : runs) {
+        for (int y = std::max(0, -r.y); y < r.image->h && y + r.y < h; ++y) {
+            const Uint32* px = reinterpret_cast<const Uint32*>(static_cast<const Uint8*>(r.image->pixels) + y * r.image->pitch);
+            for (int c = 0; c < r.image->w && r.x + c < width * rows; ++c) {
+                int at = r.x + c;
+                Uint8& to = out[static_cast<size_t>((at / width * h + y + r.y) * width + at % width)];
+                to = std::max(to, static_cast<Uint8>(px[c] >> 24));  // slanted letters may overlap
+            }
         }
-        SDL_FreeSurface(g);
+        SDL_FreeSurface(r.image);
     }
-    TTF_CloseFont(f);
+    for (TTF_Font* f : fonts)
+        if (f) TTF_CloseFont(f);
     return out;
 }
 
