@@ -171,7 +171,7 @@ public:
 
     bool animated() const override { return true; }  // the cursor blinks
     bool wants_sticks() const override { return true; }
-    bool wants_hold(Btn b) const override { return b == Btn::L2; }
+    bool wants_hold(Btn b) const override { return b == Btn::A && keyboard_.on_shift(); }
 
     void key(Btn b) override {
         bool changed = false;
@@ -202,7 +202,7 @@ public:
     }
 
     std::string hints() override {
-        return "R Key   A Type   L1/R1 Cursor   L2 Shift   HoldL2 Caps   R2 Space   Y Done   B " +
+        return std::string(keyboard_.on_shift() ? "A Shift   HoldA Caps lock" : "A Type") + "   R Key   L2/R2 Cursor   Y Done   B " +
                std::string(keyboard_.text().empty() ? "Cancel" : "Delete");
     }
 
@@ -234,33 +234,41 @@ void add_to_playlist_menu(App& app, TuneMaker tunes, std::function<void()> done,
         std::string name = pl.name;
         items.push_back({name, [add, id, name] { add(id, name); }});
     }
-    if (items.empty())
-        items.push_back({"New playlist...", [&app, add] {
-            app.push(make_text_entry(app, "Name the new playlist", app.db().next_playlist_name(), [&app, add](const std::string& name) {
-                add(app.db().create_playlist(name), name);
-            }));
-        }});
+    items.push_back({"New playlist...", [&app, add] {
+        app.push(make_text_entry(app, "Name the new playlist", app.db().next_playlist_name(), [&app, add](const std::string& name) {
+            add(app.db().create_playlist(name), name);
+        }));
+    }});
     app.menu("Add to playlist", items, std::move(extra));
 }
 
 void add_to_queue_menu(App& app, TuneMaker tunes, std::function<void()> done, MenuExtra extra) {
-    auto add = [&app, tunes, done](bool next) {
+    enum class How { Now, Next, Last };
+    auto add = [&app, tunes, done](How how) {
         int left_out = 0;
         auto items = tunes(left_out);
         if (items.empty()) {
             app.toast(left_out ? "Still indexing. Try again in a moment" : "Nothing playable there");
             return;
         }
-        size_t added = app.player().add_to_queue(items, next ? Player::Where::Next : Player::Where::Last);
+        if (how == How::Now) {
+            if (done) done();
+            if (app.player().play_items(items)) app.show_now_playing();
+            else app.toast("Hidden files aren't played");
+            return;
+        }
+        size_t added = app.player().add_to_queue(items, how == How::Next ? Player::Where::Next : Player::Where::Last);
         if (!added) {
             app.toast("Hidden files aren't queued");
             return;
         }
         std::string n = App::tunes_text(added, left_out);
-        app.toast(next ? n + " up next" : "Added " + n + " to the queue");
+        app.toast(how == How::Next ? n + " up next" : "Added " + n + " to the queue");
         if (done) done();
     };
-    app.menu("Add to queue", {{"Play next", [add] { add(true); }}, {"Play last", [add] { add(false); }}}, std::move(extra));
+    app.menu("Add to queue",
+             {{"Play now", [add] { add(How::Now); }}, {"Play next", [add] { add(How::Next); }}, {"Play last", [add] { add(How::Last); }}},
+             std::move(extra));
 }
 
 namespace {
@@ -511,11 +519,12 @@ public:
         return {first, last};
     }
 
-    void stick_menu(bool left) {
+    void stick_menu(bool left, bool jumps = true) {
         TuneMaker tunes = stick_tunes();
         if (!tunes) return;
         bool in_song = current() && current()->kind == ItemKind::Subsong;
         MenuExtra extra;
+        if (jumps) {
         extra.again = left ? Btn::LLeft : Btn::LRight;
         extra.notice = std::string(left ? "Push left again: top of " : "Push right again: bottom of ") + (in_song ? "the subsongs" : "the list");
         extra.on_again = [this, left] {
@@ -525,6 +534,7 @@ public:
             scroll_start_ = -1;
             remember();
         };
+        }
         auto done = [this] {
             ticked_.clear();
             selecting_ = false;
@@ -535,30 +545,9 @@ public:
 
     void selection_menu() {
         std::string n = std::to_string(ticked_.size()) + " ticked";
-        using Items = std::vector<QueueItem>;
         app.menu(n, {
-            {"Play now", [this] { with_selection([this](const Items& items, const std::string&) {
-                 if (app.player().play_items(items)) app.show_now_playing();
-                 else app.toast("Nothing playable there"); }); }},
-            {"Play next", [this] { with_selection([this](const Items& items, const std::string& n) {
-                 app.player().add_to_queue(items, Player::Where::Next);
-                 app.toast(n + " up next"); }); }},
-            {"Add to queue", [this] { with_selection([this](const Items& items, const std::string& n) {
-                 app.player().add_to_queue(items, Player::Where::End);
-                 app.toast("Added " + n + " to the queue"); }); }},
-            {"New playlist...", [this] {
-                 app.push(make_text_entry(app, "Name the new playlist", app.db().next_playlist_name(), [this](const std::string& name) {
-                     with_selection([this, name](const Items& items, const std::string& n) {
-                         long id = app.db().create_playlist(name);
-                         app.db().add_playlist_entries(id, items);
-                         app.toast("Made " + name + " with " + n); });
-                 })); }},
-            {"Add to playlist...", [this] {
-                 app.push(make_pick_playlist(app, [this](long pid) {
-                     with_selection([this, pid](const Items& items, const std::string& n) {
-                         app.db().add_playlist_entries(pid, items);
-                         app.toast("Added " + n); });
-                 })); }},
+            {"Add to queue...", [this] { stick_menu(false, false); }},
+            {"Add to playlist...", [this] { stick_menu(true, false); }},
             {"Clear ticks", [this] { ticked_.clear(); selecting_ = false; }},
         });
     }
@@ -829,14 +818,14 @@ public:
     }
 
     std::string hints() override {
-        if (selecting_) return "X Tick   Y Actions   L2 Filter";
+        if (selecting_) return "X Tick   Y Actions   LRL Add   L2 Filter";
         Item* it = current();
         std::string extra;
         if (it && (it->kind == ItemKind::Subsong || it->expanded)) extra = "\xe2\x86\x90 Collapse   ";
         else if (it && it->kind == ItemKind::File && it->subsong_count > 1) extra = "\xe2\x86\x92 Expand   ";
         std::string info = it && !is_folder(*it) ? "HoldX Info   " : "";
         std::string play = it && is_folder(*it) ? "R2 Play folder   " : "";
-        return extra + "X Tick   " + info + "Y Menu   " + play + "L2 Filter   FN1 Queue   FN2 Search";
+        return extra + "X Tick   " + info + "Y Menu   LRL Add   " + play + "L2 Filter   FN1 Queue   FN2 Search";
     }
 
 private:
@@ -870,10 +859,50 @@ public:
 
     void key(Btn b) override {
         Player& p = app.player();
+        follow_tune();
         switch (b) {
-            case Btn::LUp: b = Btn::Up; break;
-            case Btn::LDown: b = Btn::Down; break;
+            case Btn::LPress:
+                view_ = !view_;
+                app.toast(view_ ? "Tracker view: the left stick changes the channels" : "Tracker view off", 1.5);
+                return;
+            case Btn::RPress:
+                if (!p.current()) return;
+                if (!scrub_ && !p.current()->song->can_scrub()) {
+                    app.toast("The scrubber works with tracker modules only");
+                    return;
+                }
+                scrub_ = !scrub_;
+                app.toast(scrub_ ? "Scrubber: the right stick steps through rows and changes the speed" : "Scrubber off", 1.5);
+                return;
+            case Btn::RUp: case Btn::RDown:
+                if (scrub_) p.step_rows(b == Btn::RUp ? -1 : 1);
+                return;
+            case Btn::RLeft: case Btn::RRight:
+                if (scrub_) {
+                    tempo_ = std::max(0.5, std::min(2.0, tempo_ + (b == Btn::RLeft ? -0.05 : 0.05)));
+                    p.set_tempo_factor(tempo_);
+                    double bpm = p.tempo_bpm();
+                    char text[64];
+                    std::snprintf(text, sizeof text, "Speed %d%%", static_cast<int>(std::lround(tempo_ * 100)));
+                    std::string msg = text;
+                    if (bpm > 0) msg += ", " + std::to_string(static_cast<int>(std::lround(bpm * tempo_))) + " BPM";
+                    app.toast(msg, 1.2);
+                }
+                return;
+            case Btn::LUp: case Btn::LDown:
+                if (view_) {
+                    // Wider (up) or narrower (down): notes, + instrument, + volume, + effect.
+                    int w = width_ < 0 ? auto_width_ : width_;
+                    width_ = std::max(0, std::min(3, w + (b == Btn::LUp ? 1 : -1)));
+                    return;
+                }
+                b = b == Btn::LUp ? Btn::Up : Btn::Down;
+                break;
             case Btn::LLeft: case Btn::LRight:
+                if (view_) {
+                    page_ += b == Btn::LRight ? 1 : pages_ - 1;
+                    return;
+                }
                 if (!app.repeating() && p.current() && p.current()->subsong_id) {
                     long id = p.current()->subsong_id;
                     TuneMaker tunes = [id](int& left_out) {
@@ -916,6 +945,20 @@ public:
         return app.player().has_current() && (b == Btn::X || (b == Btn::Y && pages_ > 1));
     }
 
+    // A new tune starts at its own speed, with its instruments unknown.
+    void follow_tune() {
+        const NowPlaying* now = app.player().current();
+        long id = now ? now->subsong_id : 0;
+        std::string path = now ? now->path : "";
+        if (path == tune_path_ && id == tune_id_) return;
+        tune_path_ = path;
+        tune_id_ = id;
+        tempo_ = 1.0;
+        instruments_.clear();
+        scopes_.clear();
+        if (scrub_ && (!now || !now->song->can_scrub())) scrub_ = false;
+    }
+
     void rate(int delta) {
         Player& p = app.player();
         if (!p.current() || !p.current()->subsong_id) return;
@@ -935,13 +978,15 @@ public:
             items.push_back({"Next channels  (" + std::to_string(page_ + 1) + "/" + std::to_string(pages_) + ")", [this] { ++page_; }, "HoldY"});
         if (p.shuffling()) items.push_back({"Stop random play", [this] { app.player().stop_shuffle(); }});
         if (p.current() && p.current()->subsong_id) {
-            items.push_back({"Add to playlist...", [this] {
-                long id = app.player().current()->subsong_id;
-                app.push(make_pick_playlist(app, [this, id](long pid) {
-                    app.db().add_to_playlist(pid, {id});
-                    app.toast("Added");
-                }));
-            }});
+            long id = p.current()->subsong_id;
+            TuneMaker tunes = [id](int& left_out) {
+                left_out = 0;
+                QueueItem q;
+                q.id = id;
+                return std::vector<QueueItem>{q};
+            };
+            items.push_back({"Add to playlist...", [this, tunes] { add_to_playlist_menu(app, tunes, nullptr, MenuExtra()); }});
+            items.push_back({"Add to queue...", [this, tunes] { add_to_queue_menu(app, tunes, nullptr, MenuExtra()); }});
             items.push_back({"Clear rating", [this] { app.player().set_rating(0); }});
         }
         if (p.current()) {
@@ -978,7 +1023,15 @@ public:
     void draw(Gfx& g, double t) override {
         Player& p = app.player();
         const NowPlaying* now = p.current();
+        follow_tune();
         std::string right = p.shuffling() ? "Random: " + basename_of(p.shuffle_folder()) : "";
+        if (scrub_) {
+            char text[32];
+            std::snprintf(text, sizeof text, "Scrubber, speed %d%%", static_cast<int>(std::lround(tempo_ * 100)));
+            right = text;
+        } else if (view_) {
+            right = "Tracker view";
+        }
         app.draw_header(g, "Now Playing", right);
         if (!now) {
             draw_empty(g, kHeaderH + 80, "Nothing playing");
@@ -1074,13 +1127,15 @@ public:
         int cw = g.mono_width(mono);
         bool pattern = snap && snap->has_pattern;
         bool notes = snap && snap->has_notes;
-        // Wide cells when few channels fit, narrower ones (note + instrument) for more.
+        // Wide cells when few channels fit, narrower ones (note + instrument) for
+        // more, unless the tracker view picked a width.
+        static const int kCellChars[] = {3, 6, 10, 14};
         int per_page;
         if (pattern) {
-            int full = 14 * cw + 8;
-            per_page = std::max(1, w / full);
-            if (nch > per_page) per_page = std::max(1, w / (7 * cw + 8));
-            if (nch > per_page) per_page = std::max(1, w / (4 * cw + 6));
+            auto fit = [&](int level) { return std::max(1, w / (kCellChars[level] * cw + 8)); };
+            auto_width_ = 3;
+            while (auto_width_ > 0 && nch > fit(auto_width_)) --auto_width_;
+            per_page = fit(width_ < 0 ? auto_width_ : width_);
         } else {
             per_page = std::min(nch, 8);
         }
@@ -1093,7 +1148,33 @@ public:
         int header_h = 18, row_h = 15;
         int body_y = y0 + header_h, body_h = h - header_h;
         int centre_y = body_y + body_h / 2 - row_h / 2;
+        // With 8 channels or fewer: two rows of instrument names on top and two
+        // of each channel's loudness at the bottom. The current row stays put.
+        bool extras = pattern && shown <= 8;
+        int extra_h = extras ? 2 * row_h : 0;
+        int rows_y = body_y + extra_h, rows_h = body_h - 2 * extra_h;
         g.fill(x0, centre_y, w, row_h, theme::CURRENT_ROW);
+        if (extras) {
+            if (instruments_.size() != static_cast<size_t>(nch)) instruments_.assign(static_cast<size_t>(nch), "");
+            if (scopes_.size() != static_cast<size_t>(nch)) scopes_.assign(static_cast<size_t>(nch), {});
+            const NowPlaying* now = app.player().current();
+            const PatternWindow& pw = snap->pattern;
+            for (int ch = first; ch < first + shown; ++ch) {
+                // The instrument of the latest row up to now that names one.
+                for (int i = std::min(static_cast<int>(pw.rows.size()) - 1, pw.current_row - pw.first_row); i >= 0; --i) {
+                    if (ch >= static_cast<int>(pw.rows[i].size())) break;
+                    std::string name = now ? now->song->instrument_name(pw.rows[i][ch]) : "";
+                    if (!name.empty()) {
+                        instruments_[ch] = name;
+                        break;
+                    }
+                }
+                float level = ch < static_cast<int>(snap->levels.size()) ? snap->levels[ch] : 0;
+                auto& sc = scopes_[ch];
+                sc.push_back(level);
+                while (sc.size() > 60) sc.pop_front();
+            }
+        }
 
         if (notes) {
             double now = monotonic_seconds();
@@ -1111,19 +1192,31 @@ public:
                 if (ch < static_cast<int>(snap->levels.size())) level = snap->levels[ch];
                 else if (snap->levels.empty()) level = snap->master;
             }
-            int bar_h = static_cast<int>(body_h * std::max(0.0f, std::min(1.0f, level)));
-            if (bar_h > 0) g.blend(lx + 3, body_y + body_h - bar_h, lane_w - 6, bar_h, level > 0.9f ? theme::METER_HOT : theme::METER, 55);
+            // The loudness bar stays between the instrument names and the scopes.
+            int bar_h = static_cast<int>(rows_h * std::max(0.0f, std::min(1.0f, level)));
+            if (bar_h > 0) g.blend(lx + 3, rows_y + rows_h - bar_h, lane_w - 6, bar_h, level > 0.9f ? theme::METER_HOT : theme::METER, 55);
             if (col) g.vline(lx, y0, h, theme::PANEL_HI);
             std::string label = names[ch].substr(0, static_cast<size_t>(std::max(1, lane_w / 8)));
             g.text(lx + lane_w / 2, y0 + 1, label, 12, theme::TEXT_DIM, Align::Center);
             int chars = std::max(3, (lane_w - 6) / std::max(1, cw));
-            g.clip(lx + 1, body_y, lane_w - 2, body_h);
+            if (extras) {
+                g.text_fit(lx + 4, body_y + 6, lane_w - 8, instruments_[ch], 12, theme::TEXT_DIM, monotonic_seconds());
+                // Recent loudness, mirrored around a line, newest on the right.
+                const auto& sc = scopes_[ch];
+                int sy = body_y + body_h - extra_h, mid = sy + extra_h / 2, n = static_cast<int>(sc.size());
+                for (int i = 0; i < n; ++i) {
+                    int xx = lx + 3 + (lane_w - 6) * (60 - n + i) / 60;
+                    int half = std::max(1, static_cast<int>(sc[static_cast<size_t>(i)] * (extra_h / 2 - 2)));
+                    g.vline(xx, mid - half, 2 * half, theme::GOOD);
+                }
+            }
+            g.clip(lx + 1, rows_y, lane_w - 2, rows_h);
             if (pattern) {
                 const PatternWindow& pw = snap->pattern;
                 for (size_t i = 0; i < pw.rows.size(); ++i) {
                     int r = pw.first_row + static_cast<int>(i);
                     int yy = centre_y + (r - pw.current_row) * row_h;
-                    if (yy < body_y - row_h || yy > body_y + body_h) continue;
+                    if (yy < rows_y - row_h || yy > rows_y + rows_h) continue;
                     if (ch < static_cast<int>(pw.rows[i].size()))
                         g.mono(lx + lane_w / 2, yy, cell_text(pw.rows[i][ch], chars), mono,
                                r == pw.current_row ? theme::TEXT : theme::TEXT_DIM, Align::Center);
@@ -1143,7 +1236,7 @@ public:
         }
         if (pages > 1) {
             std::string s = "Channels " + std::to_string(first + 1) + "-" + std::to_string(first + shown) + " of " +
-                            std::to_string(nch) + ", " + App::button_sign(g, "HoldY") + " to scroll";
+                            std::to_string(nch) + ", " + App::button_sign(g, view_ ? "LRL" : "HoldY") + " to scroll";
             int tw = g.text_width(s, 12) + 10;
             g.fill(x0 + w - tw - 4, y0 + h - 18, tw, 16, theme::BG);
             g.text(x0 + w - 8, y0 + h - 17, s, 12, theme::TEXT_DIM, Align::Right);
@@ -1151,13 +1244,24 @@ public:
     }
 
     std::string hints() override {
+        if (view_) return "UDL Channel width   LRL Channels   PressL Done";
+        if (scrub_) return "UDR Row   LRR Speed   PressR Done";
         return std::string("\xe2\x86\x91\xe2\x86\x93 Rate   \xe2\x86\x90\xe2\x86\x92 Seek   L1/R1 Track   ") +
                (app.player().has_subsongs() ? "L2/R2 Subsong   " : "") +
-               (app.player().has_current() ? "X Notes   HoldX Info   " : "") + "Y Menu";
+               (app.player().has_current() ? "X Notes   HoldX Info   LRL Add   " : "") + "Y Menu   PressL View   PressR Scrub";
     }
 
 private:
     int page_ = 0, pages_ = 1;
+    bool view_ = false;     // the left stick changes the channel view
+    bool scrub_ = false;    // the right stick steps rows and changes the speed
+    int width_ = -1;        // 0 notes .. 3 everything; -1 picks by the number of channels
+    int auto_width_ = 3;    // what that pick was
+    double tempo_ = 1.0;
+    std::string tune_path_;
+    long tune_id_ = -1;
+    std::vector<std::string> instruments_;      // per channel: the last instrument named
+    std::vector<std::deque<float>> scopes_;     // per channel: recent loudness
     std::vector<std::vector<std::string>> note_history_;
     double last_note_push_ = 0;
 };
@@ -1489,8 +1593,8 @@ public:
         }
         if (!editable()) return play_hint() + "   " + fold + sort + "B Back";
         if (ticking())
-            return "X/A Tick   HoldY+\xe2\x86\x91\xe2\x86\x93 More   L2 Off   R2 On   Y Actions   " + sort + "B Done";
-        return play_hint() + "   " + fold + "X Tick   HoldX Info   Y Remove   HoldY " + clear_label() + "   " + sort + "B Back";
+            return "X/A Tick   HoldY+\xe2\x86\x91\xe2\x86\x93 More   L2 Off   R2 On   Y Actions   LRL Add   " + sort + "B Done";
+        return play_hint() + "   " + fold + "X Tick   HoldX Info   Y Remove   HoldY " + clear_label() + "   LRL Add   " + sort + "B Back";
     }
 
 protected:
@@ -1829,14 +1933,12 @@ private:
 
 class PlaylistsScreen : public Screen {
 public:
-    PlaylistsScreen(App& app, std::function<void(long)> on_pick)
-        : Screen(app), on_pick_(std::move(on_pick)) {}
+    explicit PlaylistsScreen(App& app) : Screen(app) {}
 
     int rows() const { return (kScreenH - kHeaderH - kHintsH) / kRowH; }
     void on_show() override { load(); }
     void load() {
         lists_ = app.db().playlists();
-        if (on_pick_) return;
         // Always up to date: they list whatever has these stars now.
         std::vector<PlaylistRow> stars;
         for (auto& s : {std::make_pair(5, 5), std::make_pair(4, 4), std::make_pair(4, 5)}) {
@@ -1859,7 +1961,7 @@ public:
         }
         lists_.insert(lists_.begin(), stars.begin(), stars.end());
     }
-    int count() const { return static_cast<int>(lists_.size()) + (on_pick_ ? 1 : 0); }
+    int count() const { return static_cast<int>(lists_.size()); }
 
     bool wants_sticks() const override { return true; }
 
@@ -1869,7 +1971,7 @@ public:
             case Btn::LUp: case Btn::RUp: b = Btn::Up; break;
             case Btn::LDown: case Btn::RDown: b = Btn::Down; break;
             case Btn::LLeft: case Btn::LRight:
-                if (!on_pick_ && !app.repeating() && list_.sel < static_cast<int>(lists_.size())) {
+                if (!app.repeating() && list_.sel < static_cast<int>(lists_.size())) {
                     PlaylistRow pl = lists_[list_.sel];
                     TuneMaker tunes = [this, pl](int& left_out) {
                         left_out = 0;
@@ -1887,20 +1989,6 @@ public:
             app.pop();
             return;
         }
-        if (on_pick_) {
-            if (b != Btn::A || !n) return;
-            auto pick = on_pick_;
-            if (list_.sel == 0) {
-                App* a = &app;  // this screen is gone by then
-                app.replace_top(make_text_entry(app, "Name the new playlist", app.db().next_playlist_name(),
-                                                [a, pick](const std::string& name) { pick(a->db().create_playlist(name)); }));
-                return;
-            }
-            long id = lists_[list_.sel - 1].id;
-            app.pop();
-            pick(id);
-            return;
-        }
         if (b == Btn::X) {
             app.push(make_text_entry(app, "Name the new playlist", app.db().next_playlist_name(), [this](const std::string& name) {
                 long id = app.db().create_playlist(name);
@@ -1916,10 +2004,18 @@ public:
             auto entries = [this, pl] { return entries_of(pl); };
             std::vector<MenuItem> items = {
                 {"Play", [this, pl, entries] { app.play_playlist(pl.name, entries()); }},
-                {"Add to queue", [this, pl, entries] {
-                     auto e = entries();
-                     app.player().add_to_queue(app.player().playlist_group(pl.name, e), Player::Where::End);
-                     app.toast("Added " + App::tunes_text(e.size(), 0) + " to the queue"); }},
+                {"Add to queue...", [this, pl, entries] {
+                     TuneMaker tunes = [this, pl, entries](int& left_out) {
+                         left_out = 0;
+                         return app.player().playlist_group(pl.name, entries());
+                     };
+                     add_to_queue_menu(app, tunes, nullptr, MenuExtra()); }},
+                {"Add to playlist...", [this, pl, entries] {
+                     TuneMaker tunes = [this, pl, entries](int& left_out) {
+                         left_out = 0;
+                         return app.player().playlist_group(pl.name, entries());
+                     };
+                     add_to_playlist_menu(app, tunes, nullptr, MenuExtra()); }},
             };
             if (!pl.dynamic()) {
                 items.push_back({"Rename...", [this, pl] {
@@ -1940,7 +2036,7 @@ public:
     }
 
     void draw(Gfx& g, double) override {
-        app.draw_header(g, on_pick_ ? "Add to playlist" : "Playlists");
+        app.draw_header(g, "Playlists");
         int n = count();
         if (!n) {
             draw_empty(g, kHeaderH + 40, "No playlists yet");
@@ -1952,19 +2048,15 @@ public:
         for (int i = list_.top, row = 0; i < n && row < r; ++i, ++row) {
             int y = kHeaderH + row * kRowH;
             if (i == list_.sel) g.fill(0, y, g.w(), kRowH, theme::SELECTED);
-            if (on_pick_ && i == 0) {
-                g.text(20, y + 8, "+ New playlist", 18, theme::ACCENT);
-                continue;
-            }
-            const PlaylistRow& pl = lists_[i - (on_pick_ ? 1 : 0)];
+            const PlaylistRow& pl = lists_[i];
             g.text_fit(20, y + 8, g.w() - 140, pl.name, 18, pl.dynamic() ? theme::STAR : theme::TEXT);
             g.text(g.w() - 16, y + 10, App::tunes_text(static_cast<size_t>(pl.count), 0), 15, theme::TEXT_DIM, Align::Right);
         }
         list_.draw_scrollbar(g, kHeaderH, r * kRowH, n, r);
     }
 
-    std::string hints() override { if (on_pick_) return "A Choose   B Cancel";
-        return "A Open   X New playlist   Y Menu   B Back"; }
+    std::string hints() override {
+        return "A Open   X New playlist   Y Menu   LRL Add   B Back"; }
 
 private:
     std::vector<QueueItem> entries_of(const PlaylistRow& pl) {
@@ -1978,7 +2070,6 @@ private:
         return out;
     }
 
-    std::function<void(long)> on_pick_;
     std::vector<PlaylistRow> lists_;
     ListView list_;
 };
@@ -2352,10 +2443,7 @@ std::unique_ptr<Screen> make_library(App& app) { return std::unique_ptr<Screen>(
 std::unique_ptr<Screen> make_browser(App& app) { return std::unique_ptr<Screen>(new BrowserScreen(app)); }
 std::unique_ptr<Screen> make_now_playing(App& app) { return std::unique_ptr<Screen>(new NowPlayingScreen(app)); }
 std::unique_ptr<Screen> make_queue(App& app) { return std::unique_ptr<Screen>(new QueueScreen(app)); }
-std::unique_ptr<Screen> make_playlists(App& app) { return std::unique_ptr<Screen>(new PlaylistsScreen(app, nullptr)); }
-std::unique_ptr<Screen> make_pick_playlist(App& app, std::function<void(long)> on_pick) {
-    return std::unique_ptr<Screen>(new PlaylistsScreen(app, std::move(on_pick)));
-}
+std::unique_ptr<Screen> make_playlists(App& app) { return std::unique_ptr<Screen>(new PlaylistsScreen(app)); }
 std::unique_ptr<Screen> make_settings(App& app) { return std::unique_ptr<Screen>(new SettingsScreen(app)); }
 std::unique_ptr<Screen> make_text_entry(App& app, const std::string& title, const std::string& text,
                                         std::function<void(const std::string&)> done) {

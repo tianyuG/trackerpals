@@ -37,10 +37,17 @@ def main() -> None:
     play("DOWN,LLEFT,A", amiga)
     assert playlists() == {"Playlist 1": [tunes[0], tunes[1]]}, "added to the one there is"
 
-    # X in Playlists asks for a name. Shift is for one letter, held L2 is caps
-    # lock, the digits shift to marks, L1 moves the cursor and R2 is a space.
-    play("Y,DOWN,A,X" + ",B" * 10 + ",L2,A,A,HOLDL2,A,A,L2,UP,L2,A,L1,R2,Y", music)
-    assert "QqQQ ." in playlists(), playlists()
+    # X in Playlists asks for a name. The shift key (two rows below Q) is for
+    # one letter; A held on it is caps lock, which a press ends. The digits
+    # shift to marks, L2 moves the cursor and the space key types a space.
+    shift, back = "DOWN,DOWN", "UP,UP"
+    keys = (f"{shift},A,{back},A,A,{shift},HOLDA,{back},A,A,{shift},A,{back},A,{shift},A,UP,{back},A,L2,"
+            "DOWN,DOWN,DOWN" + ",RIGHT" * 8 + ",A,Y")
+    play("Y,DOWN,A,X" + ",B" * 10 + "," + keys, music)
+    assert "QqQQq ." in playlists(), playlists()
+    # Every Add to playlist menu ends with New playlist.
+    play("DOWN,DOWN,LLEFT,DOWN,DOWN,A,Y", amiga)
+    assert playlists()["Playlist 2"] == [tunes[2]], playlists()
 
     # Pushing the stick again jumps to the top or bottom of the list.
     assert play("DOWN,DOWN,LRIGHT,LRIGHT,A", amiga) == tunes[-1]
@@ -50,14 +57,14 @@ def main() -> None:
     # the file, not the end of the folder. Play next goes right after.
     lk = [f"lighthouse_keeper.sid#{i}" for i in range(4)]
     to_ahx = "RIGHT,DOWN,DOWN,A,SELECT,LEFT,LEFT,UP,UP,UP,LRIGHT"
-    play(to_ahx + ",DOWN,A", c64)
+    play(to_ahx + ",DOWN,DOWN,A", c64)
     assert queue() == lk + ["karma.ahx", "sunspots.hvl", "rasterline.sid"], queue()
-    play(to_ahx + ",A", c64)
+    play(to_ahx + ",DOWN,A", c64)
     assert queue() == lk[:2] + ["karma.ahx", "sunspots.hvl"] + lk[2:] + ["rasterline.sid"], queue()
 
     # Ticked tunes go in the order the file manager shows them (Z-A here; the
     # highlight stays on the first file, now the last row).
-    play("SELECT,X,DOWN,DOWN,X,LRIGHT,DOWN,A", amiga)
+    play("SELECT,X,DOWN,DOWN,X,LRIGHT,DOWN,DOWN,A", amiga)
     rev = sorted(tunes, reverse=True)
     assert queue() == [rev[1], rev[-1]], queue()
     db.execute("UPDATE settings SET value = '0' WHERE key = 'sort'")
@@ -77,8 +84,11 @@ def main() -> None:
     play("A,FN1,RIGHT,DOWN,X,DOWN,X,Y,DOWN,DOWN,A", amiga)
     assert queue() == [tunes[0]] + tunes[3:], queue()
     # Hold Y with Up/Down ticks a range in the file manager too.
-    play("X,YDOWN,DOWN,DOWN,YUP,LRIGHT,DOWN,A", amiga)
+    play("X,YDOWN,DOWN,DOWN,YUP,LRIGHT,DOWN,DOWN,A", amiga)
     assert queue() == tunes[:3], queue()
+    # The same menu from Y with ticks; Play now plays them.
+    assert play("DOWN,X,DOWN,X,Y,A,A", amiga) == tunes[1]
+    assert queue() == tunes[1:3], queue()
     # Hold X: info from the queue.
     play("A,FN1,RIGHT,DOWN,HOLDX,B,B,R1", amiga)
 
@@ -109,6 +119,8 @@ def main() -> None:
     assert play(f"FN2,{TYPE_GL},RDOWN,RRIGHT,RPRESS,LPRESS", amiga) == "glass_rain.mod"
     g_maybe_l = "RDOWN" + ",RRIGHT" * 4 + ",RPRESS,RDOWN" + ",RLEFT" * 4 + ",RPRESS,RUP" + ",RIGHT" * 8 + ",A"
     assert play(f"FN2,{g_maybe_l},LPRESS", amiga) == "glass_rain.mod", "g?l"
+    # Now Playing: the scrubber and the tracker view, engaged and left again.
+    assert play("A,START,RPRESS,RDOWN,RDOWN,RUP,RRIGHT,RLEFT,RPRESS,LPRESS,LUP,LDOWN,LDOWN,LRIGHT,LLEFT,LPRESS", amiga) == tunes[0]
     print("ok")
 
 

@@ -110,6 +110,10 @@ public:
     bool previous_song();
     bool has_subsongs() const { return current_ && current_->song->subsong_count > 1; }
     void seek(double seconds);
+    // The scrubber: rows forward or back, and the speed (1 = as written).
+    bool step_rows(int delta);
+    void set_tempo_factor(double factor);
+    double tempo_bpm();
     bool select_subsong(int index);
     void set_rating(int rating);
     int rating();

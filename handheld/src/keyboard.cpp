@@ -62,24 +62,11 @@ bool Keyboard::key(Btn b, bool& changed) {
         case Btn::Left: case Btn::RLeft: move_column(-1); break;
         case Btn::Right: case Btn::RRight: move_column(+1); break;
         case Btn::A: case Btn::RPress: press_key(); break;
-        case Btn::L1: case Btn::R1: case Btn::L2: case Btn::R2: {
-            Btn left = search_ ? Btn::L2 : Btn::L1, right = search_ ? Btn::R2 : Btn::R1;
-            if (b == left) {
-                if (cursor_ > 0) --cursor_;
-            } else if (b == right) {
-                if (cursor_ < text_.size()) ++cursor_;
-            } else if (search_) {
-                return false;  // L1/R1: the results' pages
-            } else if (b == Btn::R2) {
-                type(' ');
-            } else {
-                case_ = case_ == Case::Lower ? Case::Upper : Case::Lower;
-            }
-            break;
-        }
-        case Btn::HoldL2:
-            if (search_) return false;
-            case_ = case_ == Case::Lower ? Case::Caps : Case::Lower;
+        case Btn::L2: if (cursor_ > 0) --cursor_; break;
+        case Btn::R2: if (cursor_ < text_.size()) ++cursor_; break;
+        case Btn::HoldA:
+            if (!on_shift()) return false;
+            case_ = Case::Caps;
             break;
         default: return false;
     }
@@ -87,6 +74,8 @@ bool Keyboard::key(Btn b, bool& changed) {
     changed = text_ != old;
     return true;
 }
+
+bool Keyboard::on_shift() const { return !search_ && layout()[row_][key_].kind == KeyKind::Shift; }
 
 void Keyboard::press_key() {
     const Key& k = layout()[row_][key_];

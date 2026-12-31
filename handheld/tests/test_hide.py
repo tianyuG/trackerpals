@@ -37,7 +37,7 @@ def main() -> None:
     assert hidden() == []
 
     # Hidden from Now Playing (the entry after Clear rating): the next tune starts.
-    assert p.play("A,Y,DOWN,DOWN,DOWN,A", amiga) == second
+    assert p.play("A,Y,DOWN,DOWN,DOWN,DOWN,A", amiga) == second
     assert hidden() == [first]
 
     # A playlist and random play pass over it too.

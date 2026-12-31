@@ -112,8 +112,8 @@ A menu entry that has a button of its own shows the same sign.
 | L2 | Filter: trackers and chip only (the default), MP3 only, or all |
 | R2 | Play everything in the highlighted folder or zip |
 | Hold X | The highlighted tune's info and the artist's notes |
-| Left stick left | Add to playlist: the ticked tunes, or the highlighted row, to one of your playlists (or a new one, when there is none). Pushing left again jumps to the top of the list, or of the open file's subsongs |
-| Left stick right | Add to queue: Play next (right after the tune playing) or Play last (at the end of what is playing: the other subsongs of its file, or else the rest of its folder or playlist). Pushing right again jumps to the bottom |
+| Left stick left | Add to playlist: the ticked tunes, or the highlighted row, to one of your playlists or a new one. Pushing left again jumps to the top of the list, or of the open file's subsongs |
+| Left stick right | Add to queue: Play now, Play next (right after the tune playing) or Play last (at the end of what is playing: the other subsongs of its file, or else the rest of its folder or playlist). Pushing right again jumps to the bottom |
 
 Ticked tunes go into the queue or a playlist in the order the file manager
 shows them. A ticked folder, or a file with several subsongs, comes in as one
@@ -130,8 +130,10 @@ row that folds open.
 | L2 / R2 | Previous or next subsong. For a song without subsongs, the same as L1 / R1 |
 | X | Artist notes |
 | Hold X | Info |
-| Y | Menu: visualizer, next channels, add to a playlist, clear the rating, hide and play next, screen off, stop random play, stop |
+| Y | Menu: visualizer, next channels, add to a playlist or the queue, clear the rating, hide and play next, screen off, stop random play, stop |
 | Left stick left / right | Add the tune to a playlist, or to the queue |
+| Left stick press | Tracker view on or off. While on, ▵Ⓛ▽ makes the channels wider or narrower and ◁Ⓛ▷ shows the previous or next channels; with 8 channels or fewer, each lane also names its instrument and traces its loudness |
+| Right stick press | Scrubber on or off, for tracker modules. While on, ▵Ⓡ▽ steps one row back or forward and ◁Ⓡ▷ changes the speed (50% to 200%) |
 | Hold Y | Next channels, for modules with more than fit on the screen |
 | B | Back |
 
@@ -140,7 +142,7 @@ row that folds open.
 | Button | Does |
 |---|---|
 | Left stick up / down | Pick a result |
-| Left stick left / right | Add the result to a playlist, or to the queue (Play next or Play last) |
+| Left stick left / right | Add the result to a playlist, or to the queue (Play now, Play next or Play last) |
 | Press the left stick | Play it, and queue the rest of its folder |
 | L1 / R1 | A page of results |
 | Right stick or D-pad | Move over the keyboard |
@@ -155,10 +157,11 @@ row that folds open.
 Every typed word has to match. Search covers indexed files that the L2
 filter includes, and lists up to 200.
 
-The keyboard that asks for a playlist's name has L1 / R1 for the cursor, L2
-for shift (capitals, and . , - _ ' " & + ( ) on the number row), R2 for a
-space, and holding L2 is caps lock until L2 is pressed again. The shift key shows ⇧ dim
-for lower case, ⇧ lit for one capital and ⇪ for caps lock. Y saves the name.
+The keyboard that asks for a playlist's name has L2 / R2 for the cursor too. Its
+shift key (left of Z) gives one capital, or . , - _ ' " & + ( ) on the number row;
+holding A on it is caps lock, and pressing it again ends caps lock. The ␣ key
+types a space. The shift key shows ⇧ dim for lower case, ⇧ lit for one capital
+and ⇪ for caps lock. Y saves the name.
 
 **Visualizer** (Y in Now Playing)
 
@@ -213,7 +216,7 @@ moves on to the next one.
 up to 500) and played once. Only the last 10 plays of a tune are kept, so most
 played counts up to 10. A playlist shows hidden tunes with their ∅; the queue
 never takes them in. X makes a new playlist and asks for its name; Y on a playlist
-plays it, adds it to the queue, renames it or deletes it.
+plays it, adds it to the queue or another playlist, renames it or deletes it.
 
 A green bracket under the progress bar marks the part that repeats. When the tune
 plays it again, a bracket above the bar marks each of those times.

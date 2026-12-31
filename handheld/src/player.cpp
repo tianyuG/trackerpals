@@ -585,6 +585,24 @@ void Player::seek(double seconds) {
     ended_ = false;
 }
 
+bool Player::step_rows(int delta) {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (!current_ || !current_->song->step_rows(delta)) return false;
+    clear_snapshots();
+    ended_ = false;
+    return true;
+}
+
+void Player::set_tempo_factor(double factor) {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (current_) current_->song->set_tempo_factor(factor);
+}
+
+double Player::tempo_bpm() {
+    std::lock_guard<std::mutex> lock(mu_);
+    return current_ ? current_->song->tempo_bpm() : 0;
+}
+
 bool Player::select_subsong(int index) {
     if (!current_ || index < 0 || index >= current_->song->subsong_count) return false;
     std::string path = current_->path;

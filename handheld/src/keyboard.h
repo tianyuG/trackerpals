@@ -16,6 +16,8 @@ namespace tp {
 class Keyboard {
 public:
     Keyboard(bool search, size_t max_length) : search_(search), max_(max_length) {}
+    // The highlight is on the name keyboard's shift key, where holding A locks capitals.
+    bool on_shift() const;
 
     // True if it used the button. `changed` is set when the text changed.
     bool key(Btn b, bool& changed);

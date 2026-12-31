@@ -105,7 +105,7 @@ public:
     }
 
     std::string hints() override {
-        return "L Result   PressL Play   L1/R1 Page   R Key   PressR Type   L2/R2 Cursor   HoldX Info   B " +
+        return "UDL Result   PressL Play   LRL Add   L1/R1 Page   R Key   PressR Type   L2/R2 Cursor   HoldX Info   B " +
                std::string(keyboard_.text().empty() ? "Back" : "Delete");
     }
 

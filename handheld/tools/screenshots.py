@@ -191,7 +191,10 @@ def main() -> None:
     # "li": from Q, eight right to O... down to L, then up and one left to I.
     shot("search", music, "FN2,Y" + ",RRIGHT" * 8 + ",RDOWN,RPRESS,RUP,RLEFT,RPRESS,LDOWN", frames=8)
     shot("add-to-queue", amiga, "DOWN,LRIGHT")
-    shot("keyboard", music, "Y,DOWN,A,X,B,L2", frames=8)
+    shot("add-to-playlist", amiga, "DOWN,LLEFT")
+    shot("keyboard", music, "Y,DOWN,A,X,B,DOWN,DOWN", frames=8)
+    shot("now-playing-tracker-view", amiga, "A,LPRESS", frames=240)
+    shot("now-playing-scrubber", amiga, "A,RPRESS,RRIGHT,RRIGHT", frames=200)
     shot("queue-folder", music, "R2" + ",R1" * 7 + ",FN1,RIGHT", sel=1)  # it changes the queue
     shot("queue-ticked", amiga, "A,FN1,RIGHT,DOWN,L2,DOWN,X,DOWN,X", frames=90)
     shot("settings", music, "Y,DOWN,DOWN,DOWN,DOWN,A")

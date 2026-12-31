@@ -86,16 +86,23 @@ subsongs, stays together as one row.
 
 ### Adding with the left stick
 
-Push the left stick **left** for **Add to playlist**: it lists your playlists
-(or offers a new one when you have none) and adds the ticked tunes, or the
+Push the left stick **left** for **Add to playlist**: it lists your playlists,
+with **New playlist** at the end, and adds the ticked tunes, or the
 highlighted row. Push it **right** for **Add to queue**:
 
+- **Play now** plays them straight away.
 - **Play next** puts them right after the tune you hear.
 - **Play last** puts them at the end of what is playing now: after the other
   subsongs of the file, or else at the end of its folder or playlist, before
   whatever was queued after that.
 
 ![Add to queue](screenshots/brick-pro/add-to-queue.png)
+
+![Add to playlist](screenshots/brick-pro/add-to-playlist.png)
+
+These two menus are the same everywhere: the left stick in the file manager,
+search, the queue, playlists, the Playlists screen and Now Playing, and the
+**Add to queue...** and **Add to playlist...** entries of the **Y** menus.
 
 With either menu open, pushing the stick the same way again closes it and jumps
 to the top (left) or bottom (right) of the list, or of the open file's subsongs.
@@ -133,6 +140,35 @@ fade out, because the files don't say how long they are.
   After 3 seconds of a song, going back first returns to its start.
 - **X** opens the artist's notes. Hold **X** for info about the tune, as in the file
   manager.
+- Push the left stick left or right to add the tune to a playlist or the queue.
+
+### Tracker view and scrubber
+
+Press the **left stick** for the tracker view, and press it again to leave. While
+it is on, the left stick changes the channel lanes instead:
+
+- **▵Ⓛ▽** makes each channel wider or narrower: just the notes, then the
+  instrument, the volume, and the full four columns.
+- **◁Ⓛ▷** shows the previous or next channels, when they don't all fit.
+
+With 8 channels or fewer on the screen, the top two rows of each lane name the
+channel's latest instrument (scrolling when the name is long, blank when it has
+none), and the bottom two show how loud the channel has been lately. The
+playing row stays in the middle. The engines report how loud each channel is,
+not its waveform, so that bottom trace is loudness over time.
+
+![The tracker view](screenshots/brick-pro/now-playing-tracker-view.png)
+
+Press the **right stick** for the scrubber, which works with tracker modules
+(MOD, XM, S3M, IT and the like); other formats say so. While it is on:
+
+- **▵Ⓡ▽** steps back or forward one row at a time.
+- **◁Ⓡ▷** slows the tune down or speeds it up in 5% steps, from 50% to 200%,
+  and shows the speed and BPM.
+
+Press the right stick again to leave. The speed stays until the next tune starts.
+
+![The scrubber](screenshots/brick-pro/now-playing-scrubber.png)
 
 A green bracket under the progress bar marks the part of a tune that repeats. When the
 tune plays it again, a bracket above the bar marks each of those times. How often it
@@ -155,10 +191,11 @@ Case doesn't matter in search, so instead of shift the keyboard has a **⍰** ke
 it stands for one character or none, so "b⍰t" finds bt, bat and bit. Hold **X**
 on a result for its info.
 
-The keyboard that asks for a playlist's name is a little different: **L1** and
-**R1** move the cursor, **R2** types a space and **L2** is shift for one key:
-capitals, and on the number row . , - _ ' " & + ( ). Holding **L2** turns on
-caps lock (⇪) until you press L2 again. **Y** saves the name.
+The keyboard that asks for a playlist's name is a little different. **L2** and
+**R2** move the cursor here too. The key left of Z is shift: press it for one
+capital, or on the number row one of . , - _ ' " & + ( ). Hold **A** on it for
+caps lock (⇪), and press it again to end caps lock. The ␣ key types a space.
+**Y** saves the name.
 
 ![The keyboard, shifted](screenshots/brick-pro/keyboard.png)
 
@@ -212,10 +249,10 @@ recently played, never played and played once. Only the last 10 plays of a tune
 are kept, so most played counts up to 10.
 
 Press **X** to make a new playlist; it asks for a name. Add tunes with the left
-stick in the file manager or search, or tick them, press **Y** and pick **New
-playlist** or **Add to playlist**. In Now Playing, the menu has **Add to
-playlist**. **Y** on a playlist plays it, adds it to the queue, renames it or
-deletes it. Deleting a playlist leaves the files alone.
+stick in the file manager or search, or tick them, press **Y** and pick **Add to
+playlist...**. In Now Playing, the menu has **Add to playlist...** and **Add to
+queue...** too. **Y** on a playlist plays it, adds it to the queue or to another
+playlist, renames it or deletes it. Deleting a playlist leaves the files alone.
 
 Inside a playlist, the buttons are the same as in the queue: tick, turn tunes
 off and on, remove them, and sort a folder with the right stick. A playlist

@@ -394,10 +394,16 @@ std::string App::button_sign(Gfx& g, const std::string& button) {
         // the sticks, moved and pressed
         {"L", {"\u24C1", "L stick"}}, {"R", {"\u24C7", "R stick"}},
         {"PressL", {"\U0001F15B", "Press L"}}, {"PressR", {"\U0001F161", "Press R"}},
+        // a stick moved one way or the other: up/down, left/right
+        {"UDL", {"\u25B5\u24C1\u25BD", "L stick up/down"}}, {"LRL", {"\u25C1\u24C1\u25B7", "L stick left/right"}},
+        {"UDR", {"\u25B5\u24C7\u25BD", "R stick up/down"}}, {"LRR", {"\u25C1\u24C7\u25B7", "R stick left/right"}},
     };
     auto it = kSigns.find(button);
     if (it == kSigns.end()) return button;
-    return g.has_character(it->second.first) ? it->second.first : it->second.second;
+    // A sign of several characters needs the middle one, the stick's letter.
+    std::string probe = it->second.first;
+    if (probe.size() > 4 && static_cast<unsigned char>(probe[0]) == 0xE2) probe = probe.substr(3, 3);
+    return g.has_character(probe) ? it->second.first : it->second.second;
 }
 
 void App::draw_hints(Gfx& g, const std::string& hints, int y) {
@@ -517,7 +523,7 @@ void App::button_down(Btn b, bool repeat) {
             default: break;
         }
     }
-    if ((b == Btn::X || b == Btn::Y || b == Btn::L2) && !repeat && screen_on_ && stack_.back()->wants_hold(b)) {  // wait and see
+    if ((b == Btn::X || b == Btn::Y || b == Btn::L2 || b == Btn::A) && !repeat && screen_on_ && stack_.back()->wants_hold(b)) {  // wait and see
         held_ = b;
         held_since_ = monotonic_seconds();
     } else {
@@ -657,7 +663,7 @@ void App::run() {
         std::string k;
         const char* names[] = {"UP", "DOWN", "LEFT", "RIGHT", "A", "B", "X", "Y", "L1", "R1", "L2", "R2", "SELECT", "START", "MENU",
                                "POWER", "HOLDX", "HOLDY", "FN1", "FN2", "LUP", "LDOWN", "LLEFT", "LRIGHT", "LPRESS",
-                               "RUP", "RDOWN", "RLEFT", "RRIGHT", "RPRESS", "SCREENSHOT", "HOLDL2"};
+                               "RUP", "RDOWN", "RLEFT", "RRIGHT", "RPRESS", "SCREENSHOT", "HOLDL2", "HOLDA"};
         while (std::getline(ss, k, ',')) {
             // Y pressed and let go, for the buttons used while it is held.
             if (k == "YDOWN") script.push_back(kYDown);
@@ -676,7 +682,7 @@ void App::run() {
             if (e.type == SDL_QUIT) quit_ = true;
             if (e.type == SDL_KEYDOWN) {
                 Btn b = map_key(e.key.keysym.sym);
-                if (b != Btn::None && !((b == Btn::X || b == Btn::Y || b == Btn::L2) && e.key.repeat)) button_down(b, e.key.repeat);
+                if (b != Btn::None && !((b == Btn::X || b == Btn::Y || b == Btn::L2 || b == Btn::A) && e.key.repeat)) button_down(b, e.key.repeat);
             }
             if (e.type == SDL_KEYUP) button_up(map_key(e.key.keysym.sym));
         }
@@ -685,7 +691,7 @@ void App::run() {
         if (g_terminated) quit_ = true;
 #endif
         if (held_ != Btn::None && monotonic_seconds() - held_since_ > kHoldSeconds) {
-            Btn b = held_ == Btn::X ? Btn::HoldX : held_ == Btn::Y ? Btn::HoldY : Btn::HoldL2;
+            Btn b = held_ == Btn::X ? Btn::HoldX : held_ == Btn::Y ? Btn::HoldY : held_ == Btn::A ? Btn::HoldA : Btn::HoldL2;
             held_ = Btn::None;
             handle(b);
         }

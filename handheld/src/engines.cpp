@@ -280,6 +280,36 @@ public:
             out[i] = std::min(1.0f, openmpt_module_get_current_channel_vu_mono(mod_, static_cast<int32_t>(i)));
     }
 
+    bool can_scrub() const override { return true; }
+
+    bool step_rows(int delta) override {
+        int order = openmpt_module_get_current_order(mod_), row = openmpt_module_get_current_row(mod_) + delta;
+        int orders = openmpt_module_get_num_orders(mod_);
+        auto rows_of = [&](int o) { return openmpt_module_get_pattern_num_rows(mod_, openmpt_module_get_order_pattern(mod_, o)); };
+        while (row < 0 && order > 0) row += rows_of(--order);
+        while (order < orders && row >= rows_of(order)) row -= rows_of(order++);
+        if (order >= orders || row < 0) return false;
+        openmpt_module_set_position_order_row(mod_, order, row);
+        return true;
+    }
+
+    void set_tempo_factor(double factor) override { openmpt_module_ctl_set_floatingpoint(mod_, "play.tempo_factor", factor); }
+    double tempo_bpm() override { return openmpt_module_get_current_tempo2(mod_); }
+
+    // libopenmpt writes instrument numbers in decimal, from 1.
+    std::string instrument_name(const std::string& cell) const override {
+        size_t sp = cell.find(' ');
+        if (sp == std::string::npos) return "";
+        int n = 0;
+        size_t i = sp + 1;
+        for (; i < cell.size() && cell[i] >= '0' && cell[i] <= '9'; ++i) n = n * 10 + (cell[i] - '0');
+        if (i == sp + 1 || n <= 0) return "";
+        bool instruments = openmpt_module_get_num_instruments(mod_) > 0;
+        int count = instruments ? openmpt_module_get_num_instruments(mod_) : openmpt_module_get_num_samples(mod_);
+        if (n > count) return "";
+        return trim(take(instruments ? openmpt_module_get_instrument_name(mod_, n - 1) : openmpt_module_get_sample_name(mod_, n - 1)));
+    }
+
     bool pattern_window(int before, int after, PatternWindow& out) override {
         int pattern = openmpt_module_get_current_pattern(mod_);
         int row = openmpt_module_get_current_row(mod_);
@@ -811,6 +841,15 @@ public:
     void channel_levels(std::vector<float>& out) override {
         out.resize(channel_names.size());
         for (size_t i = 0; i < out.size(); ++i) out[i] = std::min(1.0f, ht_->ht_Voices[i].vc_VoiceVolume / 64.0f);
+    }
+
+    // AHX/HVL instrument numbers are hex, from 1.
+    std::string instrument_name(const std::string& cell) const override {
+        size_t sp = cell.find(' ');
+        if (sp == std::string::npos || sp + 2 >= cell.size()) return "";
+        int n = static_cast<int>(std::strtol(cell.substr(sp + 1, 2).c_str(), nullptr, 16));
+        if (n <= 0 || n > ht_->ht_InstrumentNr) return "";
+        return trim(ht_->ht_Instruments[n].ins_Name);
     }
 
     bool pattern_window(int before, int after, PatternWindow& out) override {

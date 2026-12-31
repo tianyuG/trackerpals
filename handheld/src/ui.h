@@ -24,6 +24,7 @@ enum class Btn {
     LUp, LDown, LLeft, LRight, LPress, RUp, RDown, RLeft, RRight, RPress,
     Screenshot,  // Select and Start together
     HoldL2,
+    HoldA,  // A held: so far only on the name keyboard's shift key
     None
 };
 Btn map_key(SDL_Keycode k);
@@ -46,7 +47,7 @@ public:
     virtual void draw(Gfx& g, double t) = 0;
     virtual std::string hints() { return ""; }
     virtual bool overlay() const { return false; }  // drawn over the screen below
-    // X, Y or L2 held down is a button of its own: HoldX, HoldY, HoldL2.
+    // X, Y, L2 or A held down is a button of its own: HoldX, HoldY, HoldL2, HoldA.
     virtual bool wants_hold(Btn b) const { (void)b; return false; }
     virtual bool wants_sticks() const { return false; }
     virtual bool is_search() const { return false; }
