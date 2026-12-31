@@ -168,13 +168,13 @@ void main() {
         if (part + 1.0 > 1.0 && d < 1.0 && TIME > seconds) color = mix(vec3(0.6, 0.6, 0.7), vec3(1.0), pow(1.0 - d * d, 4.0)) * (1.0 - d * d);
     } else {
         // Letters filled with a copper gradient that rolls down them.
-        float middle = 0.165 + 0.030 * sin(uv.x * 6.0 + TIME * 2.6) * (0.6 + bass);
+        float middle = 0.165 + 0.030 * sin(uv.x * 6.8);
         const float height = 0.13;
         float at = (middle - uv.y) / height + 0.5;
         float across = (uv.x - 1.0) * aspect / height + TIME * speed;
         color = vec3(0.0, 0.0, 0.16) * (uv.y / edge);
         color *= 1.0 - 0.9 * letter(vec2(across - 0.05, at - 0.06));
-        float ink = smoothstep(0.35, 0.65, letter(vec2(across, at)));
+        float ink = smoothstep(0.08, 0.92, letter(vec2(across, at)));
         float stripe = floor((uv.y - TIME * 0.08) * 96.0) / 96.0;
         color = mix(color, rainbow(stripe * 5.0) * 0.6 + 0.4, ink);
     }

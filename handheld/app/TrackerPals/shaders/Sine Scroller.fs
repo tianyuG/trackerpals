@@ -72,8 +72,8 @@ void main() {
         if (d < 1.0) color = rainbow(n * 0.09 + TIME * 0.04) * (1.0 - d * d) * (0.35 + 0.5 * level);
     }
 
-    // The letters: each column of the picture slides up and down on its own.
-    float middle = 0.66 + (0.12 + 0.05 * bass) * sin(x * 5.5 + TIME * 2.3) + 0.03 * sin(x * 11.0 - TIME * 1.7);
+    // The letters ride along a wave that stays where it is.
+    float middle = 0.66 + 0.15 * sin(x * 6.8);
     float at = (middle - y) / height + 0.5;                  // 0 at the top of the letters, 1 at the bottom
     float across = x * aspect / height + TIME * speed - aspect / height;
     float shadow = letter(vec2(across - 0.045, at - 0.05));
@@ -83,9 +83,9 @@ void main() {
     vec3 metal = at < 0.52 ? mix(vec3(0.15, 0.25, 0.95), vec3(0.95, 1.0, 1.0), smoothstep(0.12, 0.52, at))
                            : mix(vec3(0.45, 0.10, 0.02), vec3(1.0, 0.92, 0.25), smoothstep(0.50, 0.88, at));
     metal = mix(metal, rainbow(at * 0.6 - TIME * 0.35), 0.10 + 0.20 * bass);
-    color = mix(color, metal, smoothstep(0.35, 0.65, ink));
+    color = mix(amiga(color), amiga(metal), smoothstep(0.12, 0.88, ink));   // soft edges move smoothly
 
     if (water > 0.5) color = color * vec3(0.35, 0.45, 0.70) + vec3(0.0, 0.02, 0.10);
     color += vec3(0.5, 0.6, 1.0) * (0.25 + bass) * smoothstep(0.006, 0.0, abs(uv.y - horizon));
-    gl_FragColor = vec4(amiga(color), 1.0);
+    gl_FragColor = vec4(color, 1.0);
 }

@@ -1,12 +1,10 @@
 /*{
   "ISFVSN": "2",
-  "DESCRIPTION": "Sine waves, raster splits, plasma bars and a twister side by side, with the greetings on a sine wave over all of them.",
+  "DESCRIPTION": "A sine wave, raster splits, plasma bars and a twister side by side, with the greetings on another sine wave over all of them.",
   "CREDIT": "TrackerPals",
   "CATEGORIES": ["Generator", "Audio Visualizer", "Demoscene"],
   "INPUTS": [
     { "NAME": "spectrum", "TYPE": "audioFFT" },
-    { "NAME": "wave", "TYPE": "audio" },
-    { "NAME": "channels", "TYPE": "image" },
     { "NAME": "message", "TYPE": "image" },
     { "NAME": "height", "TYPE": "float", "DEFAULT": 0.21, "MIN": 0.05, "MAX": 0.4 },
     { "NAME": "speed", "TYPE": "float", "DEFAULT": 2.6, "MIN": 0.5, "MAX": 8.0 }
@@ -73,43 +71,44 @@ void column(float x, float y, float turn, float width, float bass, inout vec3 co
 
 // In each quarter, uv goes from 0 to 1 with y up.
 
-// Top left: glowing sine waves, one for each part of the spectrum.
-vec3 sine_waves(vec2 uv, float bass) {
-    vec3 color = vec3(0.0, 0.01, 0.09) + vec3(0.05, 0.0, 0.10) * uv.y;
-    for (int i = 0; i < 6; i++) {
-        float n = float(i);
-        float level = loud(0.005 + 0.02 * n * n * 0.4);
-        float y = 0.5 + (0.10 + 0.26 * level) * sin(uv.x * (5.0 + n * 0.9) + TIME * (1.5 + 0.35 * n) + n) * cos(uv.x * 2.0 - TIME * 0.6 + n * 0.4);
-        float d = abs(uv.y - y);
-        color += rainbow(n * 0.13 + TIME * 0.05) * (0.007 + 0.010 * level) / (d + 0.008);
-    }
-    return color * 0.8;
+// Colors that go from dark to light and back, with a white line at the top, and
+// change between two hues every time.
+vec3 ramp(float t, float hue, float other) {
+    float light = 1.0 - abs(fract(t) * 2.0 - 1.0);
+    vec3 paint = rainbow(mix(hue, other, mod(floor(t), 2.0)) + 0.03 * sin(TIME * 0.2));
+    vec3 color = mix(paint * 0.32, paint * 0.55 + 0.38, light);
+    return mix(color, vec3(0.93), smoothstep(0.86, 0.92, light));
 }
 
-// Top right: the background color changes many times along every line.
+// Every other line of the old screen is a little darker.
+float scanline(float y) {
+    return 0.90 + 0.10 * step(0.5, fract(y * 48.0));
+}
+
+// Top left: one dark sine wave from top to bottom, on red. The bass swells it.
+vec3 sine_wave(vec2 uv, float aspect, float bass) {
+    float turn = uv.y * 8.5 + TIME * 1.8;
+    float x = (uv.x - 0.5 - 0.30 * sin(turn)) * aspect;
+    float steep = 0.30 * 8.5 * aspect * cos(turn);
+    float away = abs(x) / sqrt(1.0 + steep * steep);          // to the nearest point of the wave, about
+    vec3 red = vec3(0.80, 0.05, 0.07) * (0.85 + 0.35 * bass);
+    float half_ = 0.050 + 0.045 * bass;
+    return mix(vec3(0.07, 0.01, 0.03), red, smoothstep(half_ - 0.006, half_ + 0.006, away));
+}
+
+// Top right: the color changes four times along every line.
 vec3 raster_splits(vec2 uv, float bass) {
-    float lines = floor(uv.y * 64.0) / 64.0;                 // each color lasts a few lines
-    float x = uv.x + 0.05 * sin(lines * 7.0 + TIME * 1.8);
-    float split = floor(x * 9.0);
-    float at = fract(x * 9.0);
-    float count = max(1.0, IMG_SIZE(channels).x);
-    float level = IMG_NORM_PIXEL(channels, vec2((mod(split + count, count) + 0.5) / count, 0.5)).r;
-    float roll = lines * 1.4 + (mod(split, 2.0) * 2.0 - 1.0) * TIME * 0.35 + split * 0.11;
-    float shine = 0.5 - 0.5 * cos(roll * TAU * 3.0);
-    vec3 color = rainbow(floor(roll * 3.0) * 0.17 + split * 0.05) * shine * (0.55 + 0.7 * level);
-    color += pow(shine, 8.0) * (0.15 + 0.5 * level);
-    return color * (0.75 + 0.25 * smoothstep(0.0, 0.12, at) * smoothstep(1.0, 0.88, at));
+    float split = min(3.0, floor(uv.x * 4.0));
+    float y = floor(uv.y * 96.0) / 96.0;
+    float roll = y * 1.45 + TIME * 0.45 + split * 0.62 + 0.45 * sin(TIME * 0.7 + split * 1.3);
+    return ramp(roll, 0.77, 0.91) * scanline(uv.y) * (0.82 + 0.35 * bass);
 }
 
-// Bottom left: upright round bars with a plasma running through them.
+// Bottom left: a plasma that only knows up and down.
 vec3 plasma_bars(vec2 uv, float bass) {
-    float x = uv.x + 0.03 * sin(uv.y * 6.0 + TIME * 1.4);
-    float bar = floor(x * 14.0), at = fract(x * 14.0) * 2.0 - 1.0;
-    float v = sin(bar * 0.55 + TIME * 1.3) + sin(uv.y * 7.0 - TIME * 1.9 + bar * 0.3)
-            + sin((uv.y * 5.0 + bar * 0.35) * (1.0 + 0.3 * bass) + TIME * 0.8);
-    float round_ = sqrt(max(0.0, 1.0 - at * at));
-    vec3 color = rainbow(v * 0.18 + TIME * 0.07) * (0.15 + 0.85 * round_);
-    return color + pow(max(0.0, 1.0 - abs(at + 0.35)), 6.0) * (0.35 + 0.5 * bass);
+    float y = floor(uv.y * 96.0) / 96.0;
+    float v = 1.1 * sin(y * 5.0 + TIME * 0.9) + 0.8 * sin(y * 9.0 - TIME * 1.3) + 0.45 * sin(y * 17.0 + TIME * 0.7);
+    return ramp(v + 8.0 + TIME * 0.15, 0.37, 0.17) * scanline(uv.y) * (0.82 + 0.35 * bass);
 }
 
 // Bottom right.
@@ -130,15 +129,15 @@ void main() {
     float aspect = RENDERSIZE.x / RENDERSIZE.y;
     vec2 quarter = fract(uv * 2.0);
     vec3 color;
-    if (uv.y >= 0.5) color = uv.x < 0.5 ? sine_waves(quarter, bass) : raster_splits(quarter, bass);
+    if (uv.y >= 0.5) color = uv.x < 0.5 ? sine_wave(quarter, aspect, bass) : raster_splits(quarter, bass);
     else color = uv.x < 0.5 ? plasma_bars(quarter, bass) : twister(quarter, aspect, bass);
 
     // Metal bars between the four.
     float d = min(abs(uv.x - 0.5) * aspect, abs(uv.y - 0.5)) / 0.008;
     if (d < 1.0) color = mix(vec3(0.3, 0.35, 0.6), vec3(1.0), 1.0 - d) * (0.6 + 0.6 * bass);
 
-    // The greetings.
-    float middle = 0.52 + (0.20 + 0.06 * bass) * sin(uv.x * 4.6 + TIME * 1.9) + 0.03 * sin(uv.x * 10.0 - TIME * 1.6);
+    // The greetings ride along a wave that stays where it is.
+    float middle = 0.52 + 0.20 * sin(uv.x * 6.2832);
     float at = (middle - uv.y) / height + 0.5;               // 0 at the top of the letters, 1 at the bottom
     float across = (uv.x - 1.0) * aspect / height + TIME * speed;
     float shadow = max(letter(vec2(across - 0.05, at - 0.06)), letter(vec2(across - 0.025, at - 0.03)));
@@ -148,6 +147,6 @@ void main() {
     vec3 metal = at < 0.50 ? mix(vec3(0.20, 0.35, 1.0), vec3(1.0), smoothstep(0.15, 0.50, at))
                            : mix(vec3(0.85, 0.25, 0.05), vec3(1.0, 0.95, 0.35), smoothstep(0.50, 0.85, at));
     metal += 0.6 * pow(max(0.0, 1.0 - abs(fract(uv.x * 0.8 + uv.y * 0.3 - TIME * 0.35) - 0.5) * 10.0), 2.0);   // a glint runs over them
-    color = mix(color, metal, smoothstep(0.35, 0.65, ink));
-    gl_FragColor = vec4(amiga(color), 1.0);
+    color = mix(amiga(color), amiga(metal), smoothstep(0.12, 0.88, ink));   // soft edges move smoothly
+    gl_FragColor = vec4(color, 1.0);
 }

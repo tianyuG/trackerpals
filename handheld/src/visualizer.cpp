@@ -717,6 +717,7 @@ public:
         }
         last_ = now;
         measure(now);
+        const double step = even_step(now);
 
         app.player().audio_view(audio_, kFftSize);
         left_.update(audio_.left, dt, left_bins_);
@@ -730,7 +731,7 @@ public:
         double pace = now - heard_ < 0.4 ? 1 : 0;
         pace_ += (pace - pace_) * std::min(1.0, dt * (pace > 0 ? 12 : 5));
         if (pace == 0 && pace_ < 0.01) pace_ = 0;
-        dt *= pace_;
+        dt = step * pace_;
         time_ += dt;
         lap(Sound);
 
@@ -850,6 +851,23 @@ private:
         time_ = 0;
     }
 
+    // How far the animation moves on for this picture. The display shows pictures
+    // at even times, but this code runs a little early or late each time, and
+    // moving by that would make steady motion shake. So count whole display
+    // periods, and follow the real clock slowly.
+    double even_step(double now) {
+        if (std::fabs(now - clock_) > 0.3) {  // the start, or back from a pause
+            clock_ = now;
+            return period_;
+        }
+        double periods = std::max(1.0, std::round((now - clock_) / period_));
+        double late = now - clock_ - periods * period_;
+        double step = std::max(0.0, periods * period_ + late * 0.05);
+        period_ = std::max(1.0 / 125, std::min(1.0 / 25, period_ + late / periods * 0.01));
+        clock_ += step;
+        return step;
+    }
+
     // Frames per second over the last half second, and since the effect started.
     void measure(double now) {
         if (count_ == 0) {
@@ -947,6 +965,7 @@ private:
 
     static const int kGap = 13 * Gfx::kTextStripH;  // before the text comes round again: about a screenful
     std::string font_;                              // for the scrollers; empty: the app's own
+    double clock_ = -1, period_ = 1.0 / 60;         // for even_step()
     double heard_ = -1, pace_ = 0;                  // when there was last sound; how fast effects move, 0 to 1
     std::thread reader_;
     std::atomic<bool> reading_{false};
