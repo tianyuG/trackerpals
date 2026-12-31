@@ -81,8 +81,12 @@ void Player::fill(int16_t* out, int frames) {
         // In short pieces, so that pattern rows change on time and not only
         // once per block, which is 43 ms on the Brick Pro.
         Song& song = *current_->song;
-        for (int done = 0; done < frames && !ended_;) {
-            int want = std::min(kPiece, frames - done);
+        // No step for a while: the stick was let go, or the tune changed.
+        if (scrub_budget_.load() >= 0 && monotonic_seconds() - scrub_step_at_ > 0.45) scrub_budget_ = -1;
+        int budget = scrub_budget_.load(), limit = budget < 0 ? frames : std::min(frames, budget);
+        if (budget >= 0) scrub_budget_ = budget - limit;
+        for (int done = 0; done < limit && !ended_;) {
+            int want = std::min(kPiece, limit - done);
             int got = song.render(out + 2 * done, want);
             if (got < want) ended_ = true;
             Snapshot s;
@@ -602,6 +606,8 @@ bool Player::step_rows(int delta) {
     std::lock_guard<std::mutex> lock(mu_);
     if (!current_ || !current_->song->step_rows(delta)) return false;
     clear_snapshots();
+    scrub_budget_ = rate_ * 9 / 100;  // 90 ms of the row stepped to
+    scrub_step_at_ = monotonic_seconds();
     ended_ = false;
     return true;
 }

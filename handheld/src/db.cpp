@@ -369,6 +369,46 @@ std::vector<std::string> Database::locations_under(const std::string& folder) {
     return out;
 }
 
+FolderSummary Database::folder_summary(const std::string& folder) {
+    std::lock_guard<std::recursive_mutex> lock(mu_);
+    std::string f = folder;
+    while (f.size() > 1 && f.back() == '/') f.pop_back();
+    FolderSummary out;
+    Stmt s(db_,
+           "SELECT l.dir, l.path, COALESCE(t.format, ''), "
+           "(SELECT COUNT(*) FROM subsongs s WHERE s.track_id = t.id), "
+           "(SELECT COUNT(*) FROM subsongs s WHERE s.track_id = t.id AND s.duration_ms > 0), "
+           "(SELECT COALESCE(SUM(s.duration_ms), 0) FROM subsongs s WHERE s.track_id = t.id AND s.duration_ms > 0), "
+           "COALESCE(t.hidden, 0) FROM locations l JOIN tracks t ON t.id = l.track_id WHERE l.dir = ? OR l.dir LIKE ? ESCAPE '\\'");
+    s.bind(1, f).bind(2, like_prefix(f + "/"));
+    std::set<std::string> dirs, direct;
+    std::map<std::string, long> formats;
+    while (s.step()) {
+        std::string dir = s.text(0);
+        ++out.files;
+        out.hidden += s.i64(6) != 0;
+        std::string format = s.text(2);
+        ++formats[format.empty() ? "Other" : format];
+        out.tunes += std::max<long>(1, s.i64(3));
+        out.timed += s.i64(4);
+        out.seconds += s.i64(5) / 1000.0;
+        if (dir != f) {
+            dirs.insert(dir);
+            std::string rest = dir.substr(f.size() + 1);
+            direct.insert(rest.substr(0, rest.find('/')));
+            // Folders on the way down count too, even with no tunes of their own.
+            for (size_t p = rest.find('/'); p != std::string::npos; p = rest.find('/', p + 1)) dirs.insert(f + "/" + rest.substr(0, p));
+        }
+    }
+    out.subfolders = static_cast<long>(dirs.size());
+    out.direct_subfolders = static_cast<long>(direct.size());
+    out.formats.assign(formats.begin(), formats.end());
+    std::sort(out.formats.begin(), out.formats.end(), [](const auto& a, const auto& b) {
+        return a.second != b.second ? a.second > b.second : a.first < b.first;
+    });
+    return out;
+}
+
 std::vector<SubsongRow> Database::subsong_rows(const std::string& where, const std::vector<std::string>& args) {
     std::lock_guard<std::recursive_mutex> lock(mu_);
     std::string sql =

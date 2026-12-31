@@ -112,6 +112,9 @@ public:
     void seek(double seconds);
     // The scrubber: rows forward or back, and the speed (1 = as written).
     bool step_rows(int delta);
+    // After a scrubber step only a moment of the new row is heard, then the
+    // tune holds there until the next step; let go, it plays on.
+    void end_scrub_step() { scrub_budget_ = -1; }
     void set_tempo_factor(double factor);
     double tempo_bpm();
     bool select_subsong(int index);
@@ -157,6 +160,8 @@ private:
     int rate_, block_;
     double latency_;
     std::atomic<class Recorder*> recorder_{nullptr};
+    std::atomic<int> scrub_budget_{-1};  // frames still to play after a step; -1: play on
+    double scrub_step_at_ = 0;           // when the last step came, under mu_
     long last_group_ = 0;
 
     std::mutex mu_;

@@ -534,7 +534,29 @@ bool App::pair_down(Btn b) {
 
 bool App::repeating_now_ = false;
 
+void App::note_key(Btn b, bool down) {
+    if (!down) {
+        for (auto& k : keys_shown_)
+            if (k.b == b && !k.released) {
+                k.released = true;
+                k.last_at = monotonic_seconds();
+            }
+        return;
+    }
+    if (!recorder_.active() || b == Btn::None) return;
+    double now = monotonic_seconds();
+    auto it = std::find_if(keys_shown_.begin(), keys_shown_.end(), [b](const KeyShown& k) { return k.b == b; });
+    if (it == keys_shown_.end()) {
+        keys_shown_.push_back({b, now, now, false});
+    } else {
+        if (it->released) it->down_at = now;
+        it->last_at = now;
+        it->released = false;
+    }
+}
+
 void App::button_down(Btn b, bool repeat) {
+    note_key(b, true);
     repeating_ = repeat;
     repeating_now_ = repeat;
     if (b == Btn::Y && !repeat) y_down_ = true;
@@ -563,6 +585,7 @@ void App::button_down(Btn b, bool repeat) {
 }
 
 void App::button_up(Btn b) {
+    note_key(b, false);
     if (b == Btn::Select || b == Btn::Start) {
         (b == Btn::Select ? select_down_ : start_down_) = false;
         if (waiting_ == b) {
@@ -656,6 +679,7 @@ void App::toggle_recording() {
         return;
     }
     player_->set_recorder(&recorder_);
+    keys_shown_.clear();  // not the Select and Start that started it
     fprintf(stderr, "video: recording %s\n", path.c_str());
 }
 
@@ -666,6 +690,73 @@ void App::stop_recording(const std::string& why) {
     if (problem.empty()) problem = why;
     fprintf(stderr, "video: saved %s %s\n", recorder_.path().c_str(), problem.c_str());
     toast(problem.empty() ? "Video saved" : problem + ": video saved", 2.5);
+}
+
+// While recording, a see-through box in the bottom right corner shows the
+// buttons being pressed, as signs like those in the info bar. It is drawn
+// before the frame goes to the video, so the video has it too.
+void App::draw_keys_pressed(Gfx& g) {
+    double now = monotonic_seconds();
+    auto stick = [](Btn b) { return b >= Btn::LUp && b <= Btn::RRight && b != Btn::LPress; };
+    // Gone 0.6 s after it was let go; stick pushes, which may never say so, 0.6 s after the last.
+    keys_shown_.erase(std::remove_if(keys_shown_.begin(), keys_shown_.end(),
+                                     [&](const KeyShown& k) {
+                                         return (k.released || stick(k.b)) && now - k.last_at > 0.6;
+                                     }),
+                      keys_shown_.end());
+    if (keys_shown_.empty()) return;
+    std::vector<std::string> labels;
+    std::vector<bool> down;  // still held: keys held together get a + between them
+    while (keys_shown_.size() > 6) keys_shown_.erase(keys_shown_.begin());
+    for (const auto& k : keys_shown_) {
+        bool held = !k.released && now - k.down_at > 0.5;
+        std::string name;
+        switch (k.b) {
+            case Btn::A: name = held ? "HoldA" : "A"; break;
+            case Btn::B: name = held ? "HoldB" : "B"; break;
+            case Btn::X: name = held ? "HoldX" : "X"; break;
+            case Btn::Y: name = held ? "HoldY" : "Y"; break;
+            case Btn::Up: name = "\u2191"; break;
+            case Btn::Down: name = "\u2193"; break;
+            case Btn::Left: name = "\u2190"; break;
+            case Btn::Right: name = "\u2192"; break;
+            case Btn::L1: name = "L1"; break;
+            case Btn::R1: name = "R1"; break;
+            case Btn::L2: name = "L2"; break;
+            case Btn::R2: name = "R2"; break;
+            case Btn::Select: name = kSelectSign; break;
+            case Btn::Start: name = kStartSign; break;
+            case Btn::Menu: name = "MENU"; break;
+            case Btn::Fn1: name = "FN1"; break;
+            case Btn::Fn2: name = "FN2"; break;
+            case Btn::LUp: name = "\u25B5\u24C1"; break;
+            case Btn::LDown: name = "\u24C1\u25BD"; break;
+            case Btn::LLeft: name = "\u25C1\u24C1"; break;
+            case Btn::LRight: name = "\u24C1\u25B7"; break;
+            case Btn::RUp: name = "\u25B5\u24C7"; break;
+            case Btn::RDown: name = "\u24C7\u25BD"; break;
+            case Btn::RLeft: name = "\u25C1\u24C7"; break;
+            case Btn::RRight: name = "\u24C7\u25B7"; break;
+            case Btn::LPress: name = "PressL"; break;
+            case Btn::RPress: name = "PressR"; break;
+            default: continue;
+        }
+        labels.push_back(button_sign(g, name));
+        down.push_back(!k.released && !stick(k.b));
+    }
+    if (labels.empty()) return;
+    const int size = 18;
+    auto sep = [&](size_t i) { return down[i - 1] && down[i] ? std::string(" + ") : std::string("  "); };
+    int w = 0;
+    for (size_t i = 0; i < labels.size(); ++i)
+        w += (i ? g.text_width(sep(i), size) : 0) + (is_sign(labels[i]) ? g.sign_width(labels[i], size) : g.text_width(labels[i], size));
+    int bw = w + 24, bh = 32, x = g.w() - 12 - bw, y = g.h() - kHintsH - bh - 48;  // clear of Now Playing's bar
+    g.blend(x, y, bw, bh, theme::BG, 190);
+    int tx = x + 12, ty = y + (bh - g.line_height(size)) / 2;
+    for (size_t i = 0; i < labels.size(); ++i) {
+        if (i) tx += g.text(tx, ty, sep(i), size, theme::TEXT_DIM);
+        tx += is_sign(labels[i]) ? g.sign(tx, ty, labels[i], size, theme::TEXT) : g.text(tx, ty, labels[i], size, theme::TEXT);
+    }
 }
 
 // A red mark and the time so far, drawn after the frame went to the video.
@@ -787,15 +878,20 @@ void App::run() {
             int b = script[script_pos++];
             if (b == kYDown) y_down_ = true;
             else if (b == kYUp) y_down_ = false;
-            else handle(static_cast<Btn>(b));
+            else {
+                note_key(static_cast<Btn>(b), true);  // pressed and let go at once
+                note_key(static_cast<Btn>(b), false);
+                handle(static_cast<Btn>(b));
+            }
         }
         graveyard_.clear();
         player_->update();
 
         double now = monotonic_seconds();
-        int off_min = setting_int("screen_off_min", 2);
-        if (screen_on_ && off_min > 0 && player_->playing() && !stack_.back()->uses_gpu() && !recorder_.active() &&
-            now - last_input_ > off_min * 60.0)
+        // Idle for the set time: screen off, wherever you are and whether or not
+        // music plays. Not in the visualizer, nor while recording.
+        int off_s = setting_int("screen_off_s", setting_int("screen_off_min", 2) * 60);  // the old setting was in minutes
+        if (screen_on_ && off_s > 0 && !stack_.back()->uses_gpu() && !recorder_.active() && now - last_input_ > off_s)
             screen_off();
 
         bool gpu = stack_.back()->uses_gpu();
@@ -812,6 +908,7 @@ void App::run() {
         } else if (screen_on_) {
             draw(now - start);
             if (recorder_.active()) {
+                draw_keys_pressed(gfx_);
                 SDL_Surface* s = gfx_.surface();
                 recorder_.frame_xrgb(s->pixels, s->pitch, s->w, s->h);
                 draw_recording(gfx_);

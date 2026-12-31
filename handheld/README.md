@@ -115,10 +115,10 @@ A menu entry that has a button of its own shows the same sign.
 | B | Go up a folder |
 | Right / Left | Expand or collapse a file's subsongs. On a folder, open it or go up |
 | X | Tick tunes for the queue or a playlist; Y then opens the actions. Once ticking, A ticks too, and holding Y with Up / Down ticks every row on the way |
-| Y | Menu: locate Now Playing (jumps to the file that is playing), random play, playlists, hide or unhide the file, screen off, library and database, settings, quit |
+| Y | Menu: locate Now Playing (jumps to the file that is playing), random play, playlists, hide or unhide the file, screen off, library and database, settings, quit. With the menu open, X opens Settings |
 | R2 | Change the sort: A-Z, Z-A, by file type and then name ([A-Z], [Z-A]), recently played, least recently played |
 | L2 | Filter: trackers and chip only (the default), MP3 only, or all |
-| Hold X | The highlighted tune's info and the artist's notes |
+| Hold X | The highlighted tune's info and the artist's notes. On a folder: what it holds, subfolders included (files and tunes, total length of the tunes that give one, subfolders, hidden files, formats) |
 | Left stick left | Add to playlist: the ticked tunes, or the highlighted row, to one of your playlists or a new one. In the menu, left again adds to the highlighted playlist and right closes it |
 | Left stick right | Add to queue: Play now, Play next (right after the tune playing) or Play last (at the end of what is playing: the other subsongs of its file, or else the rest of its folder or playlist). In the menu, right again runs the highlighted entry and left closes it |
 
@@ -137,11 +137,10 @@ row that folds open.
 | L2 / R2 | Previous or next subsong. For a song without subsongs, the same as L1 / R1 |
 | X | Artist notes |
 | Hold X | Info |
-| Y | Menu: visualizer, next channels, add to a playlist or the queue, clear the rating, hide and play next, screen off, stop random play, stop |
-| Left stick press | Tracker view on or off (the top bar shows the lanes, such as "8-Ch"). While on, ▵Ⓛ▽ zooms between 2 and 16 lanes, two at a time, and ◁Ⓛ▷ moves one channel left or right; zoomed to 8 lanes or fewer, each lane also names its instrument and traces its loudness |
+| Y | Menu: visualizer, add to a playlist or the queue, clear the rating, section loops for this tune, hide and play next, screen off, stop random play, stop. With the menu open, Y again opens the visualizer |
+| Left stick press | Tracker view on or off (the top bar shows the lanes, such as "8-Ch"). While on, ▵Ⓛ▽ zooms between 2 and 36 lanes, two at a time, and ◁Ⓛ▷ moves one channel left or right; zoomed to 8 lanes or fewer, each lane also names its instrument and traces its loudness; past 16 lanes the notes get smaller, and past 24 the lanes show only how loud each channel is |
 | Hold left stick | Back to the view that fits the most channels (up to 16) |
-| Right stick press | Scrubber on or off, for tracker modules. While on, ▵Ⓡ▽ steps one row back or forward and ◁Ⓡ▷ changes the tempo one BPM at a time. The top bar always shows a module's BPM, and "127/125 bpm" (playing/own) once the scrubber has been used on the tune. While the scrubber is on, the tracker view leaves out the loudness bars behind the channels and keeps the last rows on screen between steps, so it doesn't flash |
-| Hold Y | Next channels, for modules with more than fit on the screen |
+| Right stick press | Scrubber on or off, for tracker modules. While on, ▵Ⓡ▽ steps one row back or forward and ◁Ⓡ▷ changes the tempo one BPM at a time. The top bar always shows a module's BPM, and "127/125 bpm" (playing/own) once the scrubber has been used on the tune. Holding the stick steps on through the rows: each step plays a moment of its row and then holds there, so holding up goes back through the tune; let go and it plays on. While the scrubber is on, the tracker view leaves out the loudness bars behind the channels and keeps the last rows on screen between steps, so it doesn't flash |
 | B | Back |
 
 **Search** (FN2)
@@ -195,10 +194,10 @@ The screen stays on while the visualizer is open. See
 | X | Tick the row (for a folded row, all its tunes). Once ticking, A ticks too |
 | Hold Y with Up / Down | Once something is ticked: tick every row on the way, as shift and an arrow key do on a computer |
 | L2 / R2 | Turn the ticked tunes off or on, and stop ticking. A tune that is off stays in the list, grey, with the name in italics, but is not played. Not ticking, R2 inside an open folder or file changes its order: Custom (the order it came in), A-Z, Z-A, [A-Z], [Z-A] |
-| Y | The highlighted row: remove it. With tunes ticked: the actions (turn off, turn on, remove, add to a playlist or the queue, and in a playlist hide or unhide) |
-| Hold X | The tune's info and the artist's notes |
+| Y | In the queue, a menu: locate in the file manager, hide, clear the queue (it asks first). In a playlist, removes the highlighted row. With tunes ticked: the actions (turn off, turn on, remove, add to a playlist or the queue, and in a playlist hide or unhide) |
+| Hold X | The tune's info and the artist's notes; on a folder's group, the folder's info |
 | Left stick left / right | Add the ticked tunes, or the row, to a playlist or the queue. In the menu, the same way again runs the highlighted entry, the other way closes it |
-| Hold Y | Clear the queue, or empty the playlist. It asks first |
+| Hold Y | In the queue, remove the highlighted row (from the queue only; the file stays on the card). In a playlist, empty it; it asks first |
 | Right stick up / down | Move |
 | B | Clear the ticks, or go back |
 
@@ -251,27 +250,28 @@ switch between them, and B or X goes back:
 | UADE formats | None | No |
 
 **Looped section plays** (in Settings) is how often a tune's marked loop plays
-in all: 1, 2 (the default) or 3 times. It wins over the time limit for tunes
+in all, shown as how often it comes round again: no loop, 1x (the default,
+which plays it twice) up to 5x. It wins over the time limit for tunes
 that never end, and over the count in an `.m3u`. Modules, AHX/HVL and YM files
 that go back to their very start play once, because that is what those formats
 say when no loop was set. A change applies from the next tune.
 
-**Loops for** in Now Playing's menu (Y) changes it for the tune that is playing,
+**Section loops for** in Now Playing's menu (Y) changes it for the tune that is playing,
 and only while it plays: the next tune, or going back to this one, goes by the
 setting again. It shows `◀ 1x ▶` in place of a button sign. ◁ ▷ on the D-pad
-step it from none (the loop plays once and the tune ends) to 5x (it comes round
+step it from no loop (the loop plays once and the tune ends) to 5x (it comes round
 5 more times), stopping at either end; A moves on to the next value and wraps
-from 5x to none. The setting's 2 times shows as 1x. It's in the menu only when
+from 5x to no loop. It's in the menu only when
 the tune has a loop that can change.
 
-**Settings** (Y in the file manager):
+**Settings** (Y then X in the file manager). The list scrolls, with a scroll bar, and the audio load stays at the bottom:
 
 | Setting | Default |
 |---|---|
 | SID engine, see [SID quality](#sid-quality) | reSID fast, the lightest |
 | Tracker interpolation | 8-tap sinc, the best |
-| Screen off while playing | After 2 minutes |
-| Looped section plays | 2 times |
+| Screen off after idling for (visualizer bypasses this setting) | 2 minutes, on any screen, music or not; also 30 seconds, 1, 5 or 10 minutes, or never |
+| Looped section plays | 1x (no loop, 1x to 5x) |
 | Tunes that never end play for | 3 minutes |
 | Screenshot or video capture with ━ + ▶ | Screenshot |
 | Skip with L1/R1 and L2/R2 while the screen is off | Off: they turn the screen on, like any other button |
@@ -287,7 +287,7 @@ instead of when you press them.
 ### Video capture
 
 Set "Screenshot or video capture" to Video capture, then press Select and Start
-together to start recording and again to stop. A red REC mark and the time show
+together to start recording and again to stop. A see-through box in the bottom right corner shows the buttons as you press them, in the video too (keys held together get a + between them); it isn't drawn over the visualizer, whose frames come straight from the graphics chip. A red REC mark and the time show
 at the top of the screen while it records; the mark is not in the video. The
 video goes to `Apps/TrackerPals/data/videos/` as an AVI file named by date and
 time: the screen at up to 30 frames a second as JPEG pictures, with the music as

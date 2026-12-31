@@ -32,9 +32,10 @@ for half a second. **Y** opens a menu with everything else you can do there.
 
 To turn the screen off while the music keeps playing, choose **Screen off** in the
 menu of the file manager or Now Playing. The screen also goes off by itself
-after two minutes of music. Any button turns it back on. [Settings](#settings) can
-change the two minutes, and let the shoulder buttons skip songs while the screen
-is off.
+after two minutes with no button pressed, on any screen and whether or not music
+plays, except in the visualizer. Any button turns it back on. [Settings](#settings) can
+change the two minutes (from 30 seconds to 10 minutes, or never), and let the shoulder
+buttons skip songs while the screen is off.
 
 Press Select and Start together to save a screenshot to
 `Apps/TrackerPals/data/screenshots/` on the card. With the setting "Screenshot or
@@ -119,7 +120,11 @@ Up and down on the stick move through the entries.
 
 **Y** opens the menu. When something is playing, **Locate Now Playing** jumps to
 its file. **Random play** picks tunes from the highlighted folder, or from the folder
-you are in, and repeats nothing until every tune has played once.
+you are in, and repeats nothing until every tune has played once. With the menu open,
+**X** goes straight to [Settings](#settings).
+
+Hold **X** on a folder to see what it holds, its subfolders included: files and tunes,
+the total length of the tunes that give one, subfolders, hidden files and formats.
 
 ## Now Playing
 
@@ -153,13 +158,14 @@ ends after three seconds of quiet.
 
 Modules show every channel up to 16 at once, in pairs: 7 channels get 8 lanes,
 with the empty one on the right. When there are more, "(Ch 1-16 / 24)" by the
-title says which ones show, and holding **Y** shows the next ones.
+title says which ones show; the tracker view zooms out to show the rest.
 
 Press the **left stick** for the tracker view, and press it again to leave.
 While it is on, the left stick changes the lanes:
 
 - **▵Ⓛ▽** zooms in or out two channels at a time, from 2 lanes up to as many
-  as the tune fills (16 at most).
+  as the tune fills (36 at most). Past 16 lanes the notes get smaller, and past
+  24 the lanes show only how loud each channel is.
 - **◁Ⓛ▷** moves one channel left or right, so 4 lanes go from 1-4 to 2-5.
 
 The top bar shows the number of lanes, such as **8-Ch** (also for 7 channels in
@@ -194,7 +200,7 @@ tempo stays until the next tune starts.
 A green bracket under the progress bar marks the part of a tune that repeats. When the
 tune plays it again, a bracket above the bar marks each of those times. How often it
 repeats is a [setting](#settings). To change it for the tune that is playing, open the
-menu with Y and use ◁ ▷ on **Loops for**: none (the loop plays once) up to 5x. A steps to
+menu with Y and use ◁ ▷ on **Section loops for**: no loop (the loop plays once) up to 5x. A steps to
 the next value. The next tune goes by the setting again.
 
 ![The menu in Now Playing](screenshots/brick-pro/menu-now-playing.png)
@@ -241,8 +247,10 @@ A folder or a playlist is one row, with [+] in front while folded and [-] while
 open: **Right** expands it and **Left** collapses it. Expanding the one that is playing goes straight to the tune
 you hear.
 
-**A** plays from the highlighted row, **Y** removes it, and holding **Y** clears
-the whole queue after asking; the current tune plays on.
+**A** plays from the highlighted row. Holding **Y** takes it out of the queue (the file
+stays on the card). **Y** opens the queue's menu: **Locate in file manager**, **Hide**,
+and **Clear queue**, which asks first; the current tune plays on. In a playlist, **Y**
+removes the row and holding **Y** empties the playlist after asking.
 
 Hold **X** on a tune for its info. Push the left stick left or right to add the
 row to a playlist or the queue, as in the file manager.
@@ -317,7 +325,7 @@ second page shows them in their original layout.
 
 ![Neon Bloom](screenshots/brick-pro/visualizer-bloom.png)
 
-Open it from the menu in Now Playing. **Left** and **Right** change the effect.
+Open it from the menu in Now Playing (**Y**, then **Y** again). **Left** and **Right** change the effect.
 **Up** and **Down** make it sharper or softer; softer runs faster. **X** changes how
 much text stays on the screen, and **B** goes back.
 
@@ -330,14 +338,17 @@ You can [add your own effects](../handheld/README.md#visualizer-effects).
 ![Settings](screenshots/brick-pro/settings.png)
 
 Open **Settings** from the file manager's menu. **Left** and **Right** change the
-highlighted setting. Changes to the sound apply from the next tune.
+highlighted setting. Changes to the sound apply from the next tune. The list scrolls;
+the audio load stays at the bottom.
 
 - **SID engine:** the default is the lightest. For a more accurate one, watch the
   audio load at the bottom, as described under
   [SID quality](../handheld/README.md#sid-quality).
-- **Looped section plays:** how often the repeating part of a tune plays.
+- **Looped section plays:** how often the repeating part of a tune comes round again:
+  no loop, or 1x to 5x, as in Now Playing's **Section loops for**.
+- **Screen off after idling for:** everywhere but the visualizer.
 - **Tunes that never end play for:** the time limit for tunes that give no length.
-- **Take a screenshot with ━ + ▶:** turns the screenshot buttons on or off.
+- **Screenshot or video capture with ━ + ▶:** Off, Screenshot or Video capture.
 - **Skip with L1/R1 and L2/R2 while the screen is off:** when on, these buttons
   change the song or subsong and the screen stays off. When off, they turn the
   screen on.

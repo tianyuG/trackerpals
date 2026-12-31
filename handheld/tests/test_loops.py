@@ -1,4 +1,4 @@
-"""The "Loops for" entry in Now Playing's menu changes this tune's loops only.
+"""The "Section loops for" entry in Now Playing's menu changes this tune's loops only.
 Run: python3 handheld/tests/test_loops.py (TP_BIN picks another build)."""
 import struct
 
@@ -6,7 +6,7 @@ from PIL import Image
 
 from test_search import Player
 
-# Now Playing's menu: Visualizer, Add to playlist, Add to queue, Clear rating, Loops for.
+# Now Playing's menu: Visualizer, Add to playlist, Add to queue, Clear rating, Section loops for.
 LOOPS = "Y,DOWN,DOWN,DOWN,DOWN"
 
 

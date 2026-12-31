@@ -95,9 +95,10 @@ def main() -> None:
     assert not any(column("off")), "R2 turns them on again; L2 ended the ticking"
     play("A,FN1,RIGHT,DOWN,L2,X,DOWN,A,L2", amiga)
     assert column("off")[1:4] == [1, 1, 0], "A ticks too once ticking; L2 needs ticks"
-    # Y removes the row; with tunes ticked it opens the actions: Turn off, Turn on, Remove.
-    play("A,FN1,RIGHT,DOWN,DOWN,DOWN,Y", amiga)
+    # Hold Y removes the row; Y opens the queue's menu, which B closes again.
+    play("A,FN1,RIGHT,DOWN,DOWN,DOWN,Y,B,HOLDY", amiga)
     assert queue() == tunes[:3] + tunes[4:], queue()
+    # With tunes ticked, Y opens the actions: Turn off, Turn on, Remove.
     play("A,FN1,RIGHT,DOWN,X,DOWN,X,Y,DOWN,DOWN,A", amiga)
     assert queue() == [tunes[0]] + tunes[3:], queue()
     # Hold Y with Up/Down ticks a range in the file manager too.

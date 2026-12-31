@@ -74,6 +74,7 @@ struct MenuItem {
     // and A moves on to the next value; the menu stays open.
     std::function<std::string()> value = nullptr;
     std::function<void(int)> change = nullptr;
+    Btn key = Btn::None;  // pressed while the menu is open, runs this entry
 };
 
 // A menu that the stick opened can tell what pushing it that way again does.
@@ -182,6 +183,15 @@ private:
     void toggle_recording();
     void stop_recording(const std::string& why);
     void draw_recording(Gfx& g);
+    void draw_keys_pressed(Gfx& g);
+    void note_key(Btn b, bool down);
+    // While recording: the buttons pressed lately, for the overlay.
+    struct KeyShown {
+        Btn b;
+        double down_at, last_at;
+        bool released;
+    };
+    std::vector<KeyShown> keys_shown_;
     void draw(double t);
 
     AppConfig cfg_;

@@ -77,10 +77,11 @@ def main() -> None:
     assert play(at_third + ",FN1,RIGHT,DOWN,A", p.music) == order[4]
     assert len(queue()) == 4, "a hidden file is not queued"
     # Removing the row above keeps the place.
-    assert play(at_third + ",FN1,RIGHT,UP,Y,DOWN,A", p.music) == order[4]
+    assert play(at_third + ",FN1,RIGHT,UP,HOLDY,DOWN,A", p.music) == order[4]
     assert [r[0] for r in queue()] == [ids[n] for n in order if n not in (order[1], order[3])]
 
-    assert play(at_third + ",FN1,HOLDY,A", p.music) == "" and not queue()
+    # Clear queue is the last entry of its menu, and asks first.
+    assert play(at_third + ",FN1,Y,UP,A,A", p.music) == "" and not queue()
     print("ok")
 
 

@@ -23,7 +23,7 @@ struct EngineOptions {
     int sid_engine = 3;      // 0 reSIDfp, 1 reSIDfp fast, 2 reSID, 3 reSID fast (default)
     std::string rom_dir;     // C64 kernal/basic/chargen for RSID tunes; optional
     std::string songlengths; // HVSC Songlengths.md5; optional
-    int loop_passes = 2;     // how often a marked loop plays in all, 1 to 3
+    int loop_passes = 2;     // how often a marked loop plays in all, 1 to 6
     double default_seconds = 180;  // play time for tunes that never end on their own
     std::string uade_dir;    // UADE's players and its uadecore helper; empty: no UADE
 };

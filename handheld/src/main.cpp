@@ -94,7 +94,7 @@ int main(int argc, char** argv) {
         dir = dir.substr(0, dir.find_last_of('/') + 1) + "uade";
         if (access((dir + "/uadecore").c_str(), X_OK) == 0) opts.uade_dir = dir;
     }
-    if (const char* n = getenv("TP_LOOPS")) opts.loop_passes = std::max(1, std::min(3, atoi(n)));  // for --info and --peak
+    if (const char* n = getenv("TP_LOOPS")) opts.loop_passes = std::max(1, std::min(6, atoi(n)));  // for --info and --peak
     tp::engines_init(opts);
 
     // trackerpals --info FILE [SUBSONG]: print what the Info screen reads from a file.
