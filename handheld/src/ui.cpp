@@ -434,6 +434,7 @@ void App::draw_hints(Gfx& g, const std::string& hints, int y) {
     struct Entry {
         std::vector<std::string> buttons;  // more than one: any of them does it
         std::string text;
+        std::string key;  // a key written out (L2, FN2, arrows), bright like the signs
     };
     const int size = 13, gap = 5;
     std::vector<Entry> entries;
@@ -445,6 +446,8 @@ void App::draw_hints(Gfx& g, const std::string& hints, int y) {
         if (part.empty()) continue;
         Entry entry{{}, part};
         size_t space = part.find(' ');
+        // "Hold Ⓛ" is one key written as two words.
+        if (part.compare(0, 5, "Hold ") == 0) space = part.find(' ', 5);
         if (space != std::string::npos) {
             std::stringstream names(part.substr(0, space));
             std::vector<std::string> signs;
@@ -455,9 +458,10 @@ void App::draw_hints(Gfx& g, const std::string& hints, int y) {
                 joined += (joined.empty() ? "" : "/") + signs.back();
                 drawn = drawn && is_sign(signs.back()) && signs.back() != name;
             }
-            if (drawn) entry = {signs, part.substr(space + 1)};
-            else entry.text = joined + part.substr(space);
+            if (drawn) entry = {signs, part.substr(space + 1), ""};
+            else entry = {{}, part.substr(space), joined};
         }
+        width += g.text_width(entry.key, size);
         for (auto& b : entry.buttons) width += g.sign_width(b, size);
         if (!entry.buttons.empty()) width += gap + static_cast<int>(entry.buttons.size() - 1) * g.text_width("/", size);
         width += g.text_width(entry.text, size);
@@ -472,6 +476,7 @@ void App::draw_hints(Gfx& g, const std::string& hints, int y) {
             x += g.sign(x, y + 4, e.buttons[i], size, theme::TEXT);
         }
         if (!e.buttons.empty()) x += gap;
+        if (!e.key.empty()) x += g.text(x, y + 4, e.key, size, theme::TEXT);
         g.text_fit(x, y + 4, std::max(0, g.w() - 10 - x), e.text, size, theme::TEXT_DIM);
         x += g.text_width(e.text, size) + space;
     }
