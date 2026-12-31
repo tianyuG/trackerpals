@@ -191,7 +191,9 @@ tempo stays until the next tune starts.
 
 A green bracket under the progress bar marks the part of a tune that repeats. When the
 tune plays it again, a bracket above the bar marks each of those times. How often it
-repeats is a [setting](#settings).
+repeats is a [setting](#settings). To change it for the tune that is playing, open the
+menu with Y and use ◁ ▷ on **Loops for**: none (the loop plays once) up to 5x. A steps to
+the next value. The next tune goes by the setting again.
 
 ![The menu in Now Playing](screenshots/brick-pro/menu-now-playing.png)
 

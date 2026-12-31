@@ -251,6 +251,15 @@ public:
     }
     ~OpenmptSong() override { openmpt_module_destroy(mod_); }
 
+    bool loop_adjustable() const override { return loop_start > kMarkedLoop && loop_end > loop_start; }
+    bool set_loop_plays(int passes) override {
+        if (!loop_adjustable()) return false;
+        change_passes(passes);
+        passes_ = passes;
+        openmpt_module_set_repeat_count(mod_, passes - 1);
+        return true;
+    }
+
     int render(int16_t* out, int frames) override {
         int done = 0;
         while (done < frames) {
@@ -463,6 +472,13 @@ public:
     }
 
     void channel_levels(std::vector<float>& out) override { out = levels_; }
+
+    bool loop_adjustable() const override { return loop_start >= 0 && loop_end > loop_start; }
+    bool set_loop_plays(int passes) override {
+        if (!loop_adjustable()) return false;
+        change_passes(passes);
+        return true;
+    }
 
     int render(int16_t* out, int frames) override {
         if (gme_track_ended(emu_)) return 0;
@@ -856,6 +872,14 @@ public:
     }
     ~HvlSong() override { hvl_FreeTune(ht_); }
 
+    bool loop_adjustable() const override { return loop_start > kMarkedLoop && loop_end > loop_start; }
+    bool set_loop_plays(int passes) override {
+        if (!loop_adjustable()) return false;
+        change_passes(passes);
+        repeats_ = true;
+        return true;
+    }
+
     int render(int16_t* out, int frames) override {
         int done = 0;
         while (done < frames) {
@@ -988,6 +1012,16 @@ public:
         channel_names = {"A", "B", "C"};
     }
     ~YmSong() override { ymMusicDestroy(m_); }
+
+    bool loop_adjustable() const override { return loop_start > kMarkedLoop && loop_end > loop_start; }
+    bool set_loop_plays(int passes) override {
+        if (!loop_adjustable()) return false;
+        change_passes(passes);
+        passes_ = passes;
+        repeats_ = true;
+        ymMusicSetLoopMode(m_, 1);
+        return true;
+    }
 
     int render(int16_t* out, int frames) override {
         if (repeats_) frames = static_cast<int>(std::max(0L, std::min<long>(frames, static_cast<long>(duration * rate_) - frames_out_)));

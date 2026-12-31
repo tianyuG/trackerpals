@@ -108,6 +108,10 @@ public:
             else if (b == Btn::LLeft || b == Btn::LRight) b = Btn::B;  // the other way closes it
             else if (b == Btn::LPress || b == Btn::RPress) b = Btn::A;
         }
+        if (n && items_[list_.sel].change && (b == Btn::Left || b == Btn::Right || b == Btn::A)) {
+            items_[list_.sel].change(b == Btn::Left ? -1 : b == Btn::Right ? 1 : 0);
+            return;
+        }
         if (list_.key(b, n, n)) return;
         if (b == Btn::B || b == Btn::Y || b == Btn::Menu) {
             app.pop();
@@ -133,7 +137,10 @@ public:
             int ry = y + 48 + i * row;
             if (i == list_.sel) g.fill(x + 6, ry, w - 12, row - 2, theme::SELECTED);
             int room = w - 36;
-            if (!items_[i].button.empty()) {
+            if (items_[i].value) {
+                std::string v = "\xe2\x97\x80 " + items_[i].value() + " \xe2\x96\xb6";
+                room -= 12 + g.text(x + w - 18, ry + (row - 22) / 2, v, 18, i == list_.sel ? theme::ACCENT : theme::TEXT_DIM, Align::Right);
+            } else if (!items_[i].button.empty()) {
                 std::string sign = App::button_sign(g, items_[i].button);
                 int sx = x + w - 18, sy = ry + (row - 22) / 2;
                 room -= 12 + (App::is_sign(sign) ? g.sign(sx, sy, sign, 18, theme::TEXT_DIM, Align::Right)
@@ -148,7 +155,10 @@ public:
         }
     }
 
-    std::string hints() override { return "A Choose   B Close"; }
+    std::string hints() override {
+        if (!items_.empty() && items_[list_.sel].change) return "\xe2\x86\x94 Change   A Next   B Close";
+        return "A Choose   B Close";
+    }
 
 private:
     std::string title_;
@@ -983,6 +993,19 @@ public:
             items.push_back({"Add to playlist...", [this, tunes] { add_to_playlist_menu(app, tunes, nullptr, MenuExtra()); }});
             items.push_back({"Add to queue...", [this, tunes] { add_to_queue_menu(app, tunes, nullptr, MenuExtra()); }});
             items.push_back({"Clear rating", [this] { app.player().set_rating(0); }});
+        }
+        if (p.loop_plays() > 0) {
+            // None = the looped part plays once; 1x to 5x = it comes round again that often.
+            auto value = [this] {
+                int loops = app.player().loop_plays() - 1;
+                return loops <= 0 ? std::string("none") : std::to_string(loops) + "x";
+            };
+            auto change = [this](int step) {
+                int loops = app.player().loop_plays() - 1;
+                loops = step ? std::max(0, std::min(5, loops + step)) : (loops + 1) % 6;  // A wraps around
+                app.player().set_loop_plays(loops + 1);
+            };
+            items.push_back({"Loops for", nullptr, "", value, change});
         }
         if (p.current()) {
             bool hidden = app.db().is_hidden(p.current()->path);

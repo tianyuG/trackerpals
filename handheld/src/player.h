@@ -116,6 +116,10 @@ public:
     double tempo_bpm();
     bool select_subsong(int index);
     void set_rating(int rating);
+    // This tune's looped part: how often it plays in all (0 = it has none that
+    // can change), and a change that lasts until another tune starts.
+    int loop_plays();
+    void set_loop_plays(int passes);
     int rating();
 
     // once per UI frame: counts plays and moves on when a track ends

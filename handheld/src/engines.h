@@ -68,6 +68,9 @@ public:
     virtual bool step_rows(int delta) { (void)delta; return false; }
     virtual void set_tempo_factor(double factor) { (void)factor; }
     virtual double tempo_bpm() { return 0; }  // 0 = unknown
+    // Plays the looped part this often in all from now on, for this tune only.
+    virtual bool set_loop_plays(int passes) { (void)passes; return false; }
+    virtual bool loop_adjustable() const { return false; }
     // The instrument named by a pattern cell's instrument field ("01"), or "".
     virtual std::string instrument_name(const std::string& cell) const { (void)cell; return ""; }
 
@@ -81,6 +84,12 @@ public:
     // whole tune repeats.
     double loop_start = -1, loop_end = -1;
     int loop_plays = 1;  // how often that part plays in all
+protected:
+    void change_passes(int passes) {
+        duration += (passes - loop_plays) * (loop_end - loop_start);
+        loop_plays = passes;
+    }
+public:
     std::vector<std::string> channel_names;
 };
 

@@ -639,6 +639,17 @@ bool Player::select_subsong(int index) {
     return ok;
 }
 
+int Player::loop_plays() {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (!current_ || !current_->song->loop_adjustable()) return 0;
+    return current_->song->loop_plays;
+}
+
+void Player::set_loop_plays(int passes) {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (current_) current_->song->set_loop_plays(passes);
+}
+
 void Player::set_rating(int rating) {
     if (current_ && current_->subsong_id) db_.set_rating(current_->subsong_id, rating);
 }

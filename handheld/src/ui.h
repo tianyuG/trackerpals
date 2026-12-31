@@ -70,6 +70,10 @@ struct MenuItem {
     std::string label;
     std::function<void()> action;
     std::string button = "";  // the button that does the same, as in the hints: "HoldX"
+    // A setting: shown as "◀ value ▶" where the button goes. Left/Right step it
+    // and A moves on to the next value; the menu stays open.
+    std::function<std::string()> value = nullptr;
+    std::function<void(int)> change = nullptr;
 };
 
 // A menu that the stick opened can tell what pushing it that way again does.

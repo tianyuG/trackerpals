@@ -249,6 +249,14 @@ that never end, and over the count in an `.m3u`. Modules, AHX/HVL and YM files
 that go back to their very start play once, because that is what those formats
 say when no loop was set. A change applies from the next tune.
 
+**Loops for** in Now Playing's menu (Y) changes it for the tune that is playing,
+and only while it plays: the next tune, or going back to this one, goes by the
+setting again. It shows `◀ 1x ▶` in place of a button sign. ◁ ▷ on the D-pad
+step it from none (the loop plays once and the tune ends) to 5x (it comes round
+5 more times), stopping at either end; A moves on to the next value and wraps
+from 5x to none. The setting's 2 times shows as 1x. It's in the menu only when
+the tune has a loop that can change.
+
 **Settings** (Y in the file manager):
 
 | Setting | Default |
