@@ -41,11 +41,12 @@ struct ListView {
         top = std::max(0, std::min(top, std::max(0, n - rows)));
     }
 
-    // Up/Down move (wrapping), L1/R1 page. Returns true if it used the button.
+    // Up/Down move, L1/R1 page. Returns true if it used the button. A held
+    // Up/Down stops at the end; pressing it again there wraps around.
     bool key(Btn b, int n, int rows) {
         if (n <= 0) return false;
-        if (b == Btn::Up) sel = (sel + n - 1) % n;
-        else if (b == Btn::Down) sel = (sel + 1) % n;
+        if (b == Btn::Up) sel = sel > 0 ? sel - 1 : App::key_repeating() ? 0 : n - 1;
+        else if (b == Btn::Down) sel = sel < n - 1 ? sel + 1 : App::key_repeating() ? n - 1 : 0;
         else if (b == Btn::L1) sel = std::max(0, sel - rows);
         else if (b == Btn::R1) sel = std::min(n - 1, sel + rows);
         else return false;
@@ -526,7 +527,7 @@ public:
         MenuExtra extra;
         if (jumps) {
         extra.again = left ? Btn::LLeft : Btn::LRight;
-        extra.notice = std::string(left ? "Push left again: top of " : "Push right again: bottom of ") + (in_song ? "the subsongs" : "the list");
+        extra.notice = std::string(left ? "\u25C1\u24C1 Scroll to the top of " : "\u24C1\u25B7 Scroll to the end of ") + (in_song ? "the subsongs" : "the list");
         extra.on_again = [this, left] {
             auto b = block();
             list_.sel = left ? b.first : b.second;
@@ -679,9 +680,6 @@ public:
                 break;
             case Btn::R2: cycle_sort(); break;
             case Btn::L2: cycle_show(); break;
-            case Btn::Select:
-                if (it && is_folder(*it)) app.play_folder(it->path);
-                break;
             case Btn::HoldX: show_info(); break;
             default: break;
         }
@@ -818,14 +816,15 @@ public:
     }
 
     std::string hints() override {
-        if (selecting_) return "X Tick   Y Actions   LRL Add   L2 Filter";
+        // The top line shows the filter once it is not the usual one.
+        std::string filter = current_show() == Show::Chip ? "L2 Filter   " : "";
+        if (selecting_) return "X Tick   Y Actions   LRL Add   " + filter;
         Item* it = current();
         std::string extra;
         if (it && (it->kind == ItemKind::Subsong || it->expanded)) extra = "\xe2\x86\x90 Collapse   ";
         else if (it && it->kind == ItemKind::File && it->subsong_count > 1) extra = "\xe2\x86\x92 Expand   ";
         std::string info = it && !is_folder(*it) ? "HoldX Info   " : "";
-        std::string play = it && is_folder(*it) ? std::string(kSelectSign) + " Play folder   " : "";
-        return extra + "X Tick   " + info + "Y Menu   LRL Add   " + play + "L2 Filter   FN1 Queue   FN2 Search";
+        return extra + "X Tick   " + info + "Y Menu   LRL Add   " + filter + "FN1 Queue (hold for Playlist)   FN2 Search";
     }
 
 private:
@@ -1533,7 +1532,7 @@ public:
         MenuExtra extra;
         if (stick) {
             extra.again = left ? Btn::LLeft : Btn::LRight;
-            extra.notice = std::string(left ? "Push left again: top of " : "Push right again: bottom of ") + (in_group ? "the group" : "the list");
+            extra.notice = std::string(left ? "\u25C1\u24C1 Scroll to the top of " : "\u24C1\u25B7 Scroll to the end of ") + (in_group ? "the group" : "the list");
             extra.on_again = [this, left] {
                 auto b = block_rows();
                 list_.sel = left ? b.first : b.second;
@@ -1977,6 +1976,7 @@ private:
 class PlaylistsScreen : public Screen {
 public:
     explicit PlaylistsScreen(App& app) : Screen(app) {}
+    bool is_playlists() const override { return true; }
 
     int rows() const { return (kScreenH - kHeaderH - kHintsH) / kRowH; }
     void on_show() override { load(); }

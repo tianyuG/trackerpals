@@ -86,10 +86,10 @@ These work on every screen:
 | Select (━) | File manager |
 | Start (▶) | Now Playing |
 | Select + Start | [Screenshot](#screenshots) |
-| FN1 | Queue |
+| FN1 | Queue; hold it for Playlists |
 | FN2 | Search |
 | Menu | Ask to quit |
-| Up / Down, L1 / R1 | Move and page through lists (hold L1 or R1 to keep paging) |
+| Up / Down, L1 / R1 | Move and page through lists (hold L1 or R1 to keep paging). A held Up or Down stops at the top or bottom; pressing it again there wraps around. Paging never wraps |
 | Left stick | Up and down move as the D-pad does (and rate in Now Playing). Left and right open the Add to playlist and Add to queue menus in the file manager, search, the queue and playlists; the D-pad does the moving left and right. Now Playing uses the left stick for the tracker view |
 
 FN1 and FN2 also close what they open. Power belongs to the firmware and
@@ -110,7 +110,6 @@ A menu entry that has a button of its own shows the same sign.
 | Y | Menu: locate Now Playing (jumps to the file that is playing), random play, playlists, hide or unhide the file, screen off, library and database, settings, quit |
 | R2 | Change the sort: A-Z, Z-A, by file type and then name ([A-Z], [Z-A]), recently played, least recently played |
 | L2 | Filter: trackers and chip only (the default), MP3 only, or all |
-| Select (━) | Play everything in the highlighted folder or zip |
 | Hold X | The highlighted tune's info and the artist's notes |
 | Left stick left | Add to playlist: the ticked tunes, or the highlighted row, to one of your playlists or a new one. Pushing left again jumps to the top of the list, or of the open file's subsongs |
 | Left stick right | Add to queue: Play now, Play next (right after the tune playing) or Play last (at the end of what is playing: the other subsongs of its file, or else the rest of its folder or playlist). Pushing right again jumps to the bottom |

@@ -205,6 +205,7 @@ void App::show_browser() {
 
 void App::show_search() { show_or_leave(&Screen::is_search, make_search); }
 void App::show_queue() { show_or_leave(&Screen::is_queue, make_queue); }
+void App::show_playlists() { show_or_leave(&Screen::is_playlists, make_playlists); }
 
 void App::show_or_leave(bool (Screen::*is_it)() const, std::unique_ptr<Screen> (*make)(App&)) {
     while (stack_.size() > 1 && (stack_.back()->overlay() || stack_.back()->uses_gpu())) pop();
@@ -509,8 +510,11 @@ bool App::pair_down(Btn b) {
     return true;
 }
 
+bool App::repeating_now_ = false;
+
 void App::button_down(Btn b, bool repeat) {
     repeating_ = repeat;
+    repeating_now_ = repeat;
     if (b == Btn::Y && !repeat) y_down_ = true;
     held_ = Btn::None;
     if ((b == Btn::Select || b == Btn::Start) && pair_down(b)) return;
@@ -525,7 +529,10 @@ void App::button_down(Btn b, bool repeat) {
             default: break;
         }
     }
-    if ((b == Btn::X || b == Btn::Y || b == Btn::L2 || b == Btn::A || b == Btn::LPress) && !repeat && screen_on_ && stack_.back()->wants_hold(b)) {  // wait and see
+    if (b == Btn::Fn1 && !repeat && screen_on_) {  // FN1 is the queue, held it is Playlists
+        held_ = b;
+        held_since_ = monotonic_seconds();
+    } else if ((b == Btn::X || b == Btn::Y || b == Btn::L2 || b == Btn::A || b == Btn::LPress) && !repeat && screen_on_ && stack_.back()->wants_hold(b)) {  // wait and see
         held_ = b;
         held_since_ = monotonic_seconds();
     } else {
@@ -586,6 +593,10 @@ void App::handle(Btn b) {
     }
     if (b == Btn::Fn1) {
         show_queue();
+        return;
+    }
+    if (b == Btn::HoldFn1) {
+        show_playlists();
         return;
     }
     if (b == Btn::Fn2) {
@@ -666,7 +677,7 @@ void App::run() {
         std::string k;
         const char* names[] = {"UP", "DOWN", "LEFT", "RIGHT", "A", "B", "X", "Y", "L1", "R1", "L2", "R2", "SELECT", "START", "MENU",
                                "POWER", "HOLDX", "HOLDY", "FN1", "FN2", "LUP", "LDOWN", "LLEFT", "LRIGHT", "LPRESS",
-                               "RUP", "RDOWN", "RLEFT", "RRIGHT", "RPRESS", "SCREENSHOT", "HOLDL2", "HOLDA", "HOLDLPRESS"};
+                               "RUP", "RDOWN", "RLEFT", "RRIGHT", "RPRESS", "SCREENSHOT", "HOLDL2", "HOLDA", "HOLDLPRESS", "HOLDFN1"};
         while (std::getline(ss, k, ',')) {
             // Y pressed and let go, for the buttons used while it is held.
             if (k == "YDOWN") script.push_back(kYDown);
@@ -685,7 +696,7 @@ void App::run() {
             if (e.type == SDL_QUIT) quit_ = true;
             if (e.type == SDL_KEYDOWN) {
                 Btn b = map_key(e.key.keysym.sym);
-                if (b != Btn::None && !((b == Btn::X || b == Btn::Y || b == Btn::L2 || b == Btn::A || b == Btn::LPress) && e.key.repeat)) button_down(b, e.key.repeat);
+                if (b != Btn::None && !((b == Btn::X || b == Btn::Y || b == Btn::L2 || b == Btn::A || b == Btn::LPress || b == Btn::Fn1) && e.key.repeat)) button_down(b, e.key.repeat);
             }
             if (e.type == SDL_KEYUP) button_up(map_key(e.key.keysym.sym));
         }
@@ -695,7 +706,7 @@ void App::run() {
 #endif
         if (held_ != Btn::None && monotonic_seconds() - held_since_ > kHoldSeconds) {
             Btn b = held_ == Btn::X ? Btn::HoldX : held_ == Btn::Y ? Btn::HoldY : held_ == Btn::A ? Btn::HoldA
-                  : held_ == Btn::LPress ? Btn::HoldPressL : Btn::HoldL2;
+                  : held_ == Btn::LPress ? Btn::HoldPressL : held_ == Btn::Fn1 ? Btn::HoldFn1 : Btn::HoldL2;
             held_ = Btn::None;
             handle(b);
         }

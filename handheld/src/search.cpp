@@ -33,8 +33,8 @@ public:
         int n = static_cast<int>(hits_.size());
         bool changed = false;
         switch (b) {
-            case Btn::LUp: if (n) pick((sel_ + n - 1) % n); return;
-            case Btn::LDown: if (n) pick((sel_ + 1) % n); return;
+            case Btn::LUp: if (n) pick(sel_ > 0 ? sel_ - 1 : app.repeating() ? 0 : n - 1); return;
+            case Btn::LDown: if (n) pick(sel_ < n - 1 ? sel_ + 1 : app.repeating() ? n - 1 : 0); return;
             case Btn::LLeft: case Btn::LRight:
                 if (n && !app.repeating()) {
                     SearchHit hit = hits_[static_cast<size_t>(sel_)];

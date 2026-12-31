@@ -26,6 +26,7 @@ enum class Btn {
     HoldL2,
     HoldA,  // A held: so far only on the name keyboard's shift key
     HoldPressL,  // the left stick held in
+    HoldFn1,     // FN1 held: Playlists
     None
 };
 Btn map_key(SDL_Keycode k);
@@ -56,6 +57,7 @@ public:
     virtual bool animated() const { return false; } // wants a redraw every frame
     virtual bool is_now_playing() const { return false; }
     virtual bool is_queue() const { return false; }
+    virtual bool is_playlists() const { return false; }
     // Full-screen graphics: called instead of draw() while nothing is above it.
     virtual bool uses_gpu() const { return false; }
     virtual void render(double t) { (void)t; }
@@ -101,6 +103,7 @@ public:
     void show_browser();  // the file manager, at the bottom of the stack
     // These two leave the screen when it is already the one open.
     void show_search();
+    void show_playlists();
     void show_queue();
     void locate(const std::string& path);  // in the file manager
     // Plays a file (subsong -1) or one subsong, and queues the rest of its
@@ -122,6 +125,8 @@ public:
     bool y_down() const { return y_down_; }  // Y is pressed at this moment
     // The button held is used with another one, so it does nothing of its own.
     void cancel_hold() { held_ = Btn::None; }
+    // The button now is a repeat of one held down.
+    static bool key_repeating() { return repeating_now_; }
 
     // shared drawing
     // `badges` go left of the battery, the first one nearest to it.
@@ -191,6 +196,7 @@ private:
     double drawn_at_ = 0;  // the time given to the last draw()
     double held_since_ = 0;  // since when X or Y is held, while it may still become HoldX or HoldY
     Btn held_ = Btn::None;
+    static bool repeating_now_;
     bool repeating_ = false;
     bool y_down_ = false;
     // Select and Start act when released, so that pressing both does neither's job.

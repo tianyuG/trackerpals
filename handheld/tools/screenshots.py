@@ -196,7 +196,7 @@ def main() -> None:
     shot("keyboard", music, "Y,DOWN,A,X,B,DOWN,DOWN", frames=8)
     shot("now-playing-tracker-view", amiga, "A,LPRESS,LDOWN", frames=240)
     shot("now-playing-scrubber", amiga, "A,RPRESS,RRIGHT,RRIGHT", frames=200)
-    shot("queue-folder", music, "SELECT" + ",R1" * 7 + ",FN1,RIGHT", sel=1)  # it changes the queue
+    shot("queue-folder", amiga, "A" + ",R1" * 7 + ",FN1,RIGHT")  # it changes the queue
     shot("queue-ticked", amiga, "A,FN1,RIGHT,DOWN,L2,DOWN,X,DOWN,X", frames=90)
     shot("settings", music, "Y,DOWN,DOWN,DOWN,DOWN,A")
     db.execute("UPDATE tracks SET hidden = 1 WHERE id IN (SELECT track_id FROM locations WHERE path LIKE '%binary_sunrise%' OR path LIKE '%glass_rain%')")

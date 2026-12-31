@@ -22,7 +22,7 @@ Five buttons work on every screen:
 
 - **Select (━)** opens the file manager.
 - **Start (▶)** opens Now Playing.
-- **FN1** opens the queue, and closes it.
+- **FN1** opens the queue, and closes it. Hold **FN1** for Playlists.
 - **FN2** opens search, and closes it.
 - **Menu** asks to quit.
 
@@ -50,7 +50,7 @@ appears on the screen: the folders on the card keep their names.
 
 **A** on a tune or subsong plays it and queues the other tunes of its folder. What
 was playing before, such as a playlist, goes on where it was once the folder has
-ended. To play a whole folder with its subfolders, highlight it and press **Select (━)**.
+ended.
 
 ### Files with several tunes
 
@@ -257,7 +257,7 @@ moves up and down.
 
 ![Playlists](screenshots/brick-pro/playlists.png)
 
-Open **Playlists** from the file manager's menu. The first seven fill themselves:
+Hold **FN1** for **Playlists** from anywhere, or open it from the file manager's menu. The first seven fill themselves:
 all tunes with 5 stars, with 4 stars, and with either, then most played,
 recently played, never played and played once. Only the last 10 plays of a tune
 are kept, so most played counts up to 10.

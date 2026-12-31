@@ -111,7 +111,7 @@ def main() -> None:
         for k in range(times):
             db.execute("INSERT INTO plays(subsong_id, played_at) VALUES (?, ?)", (sid[n], 1000 + k + 10 * tunes.index(n)))
     db.commit()
-    lists = "Y,DOWN,A" + ",DOWN" * 3  # past the star lists
+    lists = "HOLDFN1" + ",DOWN" * 3  # held FN1 opens Playlists; past the star lists
     for down, want in ((0, tunes[0]), (1, tunes[2]), (3, tunes[1])):  # most played, recently played, played once
         assert play(lists + ",DOWN" * down + ",A,A", music) == want, down
     assert play(lists + ",DOWN,DOWN,A,A", music) not in tunes[:3], "never played"
