@@ -86,7 +86,7 @@ These work on every screen:
 |---|---|
 | Select (━) | File manager |
 | Start (▶) | Now Playing |
-| Select + Start | [Screenshot](#screenshots) |
+| Select + Start | [Screenshot or video capture](#screenshots) |
 | FN1 | Queue; hold it for Playlists |
 | FN2 | Search |
 | Menu | Ask to quit |
@@ -258,7 +258,7 @@ say when no loop was set. A change applies from the next tune.
 | Screen off while playing | After 2 minutes |
 | Looped section plays | 2 times |
 | Tunes that never end play for | 3 minutes |
-| Take a screenshot with ━ + ▶ | On |
+| Screenshot or video capture with ━ + ▶ | Screenshot |
 | Skip with L1/R1 and L2/R2 while the screen is off | Off: they turn the screen on, like any other button |
 | Tracker view for the next tune | Back to the default: each tune starts with the view that fits the most channels |
 
@@ -266,8 +266,29 @@ say when no loop was set. A change applies from the next tune.
 
 Press Select and Start together on any screen. The picture goes to
 `Apps/TrackerPals/data/screenshots/` as a PNG named by date and time. While the
-setting is on, Select and Start do their own job when you let go of them instead
-of when you press them.
+setting is not Off, Select and Start do their own job when you let go of them
+instead of when you press them.
+
+### Video capture
+
+Set "Screenshot or video capture" to Video capture, then press Select and Start
+together to start recording and again to stop. A red REC mark and the time show
+at the top of the screen while it records; the mark is not in the video. The
+video goes to `Apps/TrackerPals/data/videos/` as an AVI file named by date and
+time: the screen at up to 30 frames a second as JPEG pictures, with the music as
+it is heard (48 kHz stereo, uncompressed). Most video players open it, and video
+editors take it as it is.
+
+- A busy screen like Now Playing takes about 2 to 3 MB a second, quieter screens
+  less. One file holds up to 1.9 GB, roughly 12 minutes of Now Playing; the
+  recording stops there, and also when the card has less than 64 MB left. It
+  won't start with less than 256 MB free.
+- The pictures are made on a spare processor core. When it can't keep up, the
+  video repeats a frame instead, so the sound never drifts from the picture.
+- The screen doesn't turn itself off while recording, and the processor runs at
+  full speed. Turning the screen off with the power button ends the video.
+- In the visualizer, each frame is also read back from the graphics chip, which
+  can cost the effect some smoothness while recording.
 
 ## Visualizer effects
 

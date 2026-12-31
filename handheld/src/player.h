@@ -124,6 +124,11 @@ public:
     double play_count_seconds = 30;
     double visual_delay = 0;
 
+    // Video capture: gets a copy of every block of sound made.
+    void set_recorder(class Recorder* r) { recorder_ = r; }
+    int sample_rate() const { return rate_; }
+    double audio_delay() const { return latency_ + visual_delay; }
+
 private:
     bool open_audio();
     bool audio_open_ = false;
@@ -147,6 +152,7 @@ private:
     std::unique_ptr<AudioOut> out_;
     int rate_, block_;
     double latency_;
+    std::atomic<class Recorder*> recorder_{nullptr};
     long last_group_ = 0;
 
     std::mutex mu_;

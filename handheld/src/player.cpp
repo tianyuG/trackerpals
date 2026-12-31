@@ -1,4 +1,5 @@
 #include "player.h"
+#include "recorder.h"
 #include "vfs.h"
 
 #include <time.h>
@@ -106,6 +107,7 @@ void Player::fill(int16_t* out, int frames) {
         }
     }
 
+    if (Recorder* r = recorder_.load()) r->audio(out, frames);
     std::lock_guard<std::mutex> view(view_mu_);
     if (viewing_) {
         record(out, frames, audible_at);

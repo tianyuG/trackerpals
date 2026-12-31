@@ -14,6 +14,7 @@
 #include "library.h"
 #include "player.h"
 #include "power.h"
+#include "recorder.h"
 
 namespace tp {
 
@@ -158,6 +159,7 @@ public:
     Scanner& scanner() { return *scanner_; }
     BackgroundScanner& bg() { return *bg_; }
     Player& player() { return *player_; }
+    Recorder& recorder() { return recorder_; }
     Gfx& gfx() { return gfx_; }
     PowerControl& power() { return power_; }
 
@@ -173,11 +175,15 @@ private:
     void button_up(Btn b);
     bool pair_down(Btn b);
     void take_screenshot();
+    void toggle_recording();
+    void stop_recording(const std::string& why);
+    void draw_recording(Gfx& g);
     void draw(double t);
 
     AppConfig cfg_;
     Gfx gfx_;
     PowerControl power_;
+    Recorder recorder_;  // before the player, so it outlives the sound it is given
     std::unique_ptr<Database> db_;
     std::unique_ptr<Scanner> scanner_;
     std::unique_ptr<BackgroundScanner> bg_;

@@ -2,6 +2,7 @@
 
 #include <strings.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -349,6 +350,7 @@ void App::toast(const std::string& msg, double seconds) {
 
 void App::screen_off() {
     if (!screen_on_) return;
+    stop_recording("");
     screen_on_ = false;
     gfx_.fill(0, 0, gfx_.w(), gfx_.h(), theme::BG);
     gfx_.present();
@@ -518,7 +520,7 @@ bool App::pair_down(Btn b) {
     bool& down = b == Btn::Select ? select_down_ : start_down_;
     bool other = b == Btn::Select ? start_down_ : select_down_;
     if (down) return true;  // a keyboard repeating the key
-    if (!screen_on_ || !setting_int("screenshots", 1)) return false;
+    if (!screen_on_ || (!setting_int("screenshots", 1) && !recorder_.active())) return false;
     down = true;
     waiting_ = other ? Btn::None : b;
     if (other) handle(Btn::Screenshot);
@@ -593,7 +595,8 @@ void App::handle(Btn b) {
         return;
     }
     if (b == Btn::Screenshot) {
-        take_screenshot();
+        if (recorder_.active() || setting_int("screenshots", 1) == 2) toggle_recording();
+        else take_screenshot();
         return;
     }
     // Select and Start go to the file manager and Now Playing from anywhere.
@@ -619,6 +622,56 @@ void App::handle(Btn b) {
         return;
     }
     stack_.back()->key(b);
+}
+
+// Starts or stops video capture into data/videos/<date>-<time>.avi: the
+// screen as it is drawn, and the music as it is heard.
+void App::toggle_recording() {
+    if (recorder_.active()) {
+        stop_recording("");
+        return;
+    }
+    std::string dir = cfg_.data_dir + "/videos";
+    mkdir(dir.c_str(), 0755);
+    struct statvfs st;
+    if (statvfs(dir.c_str(), &st) == 0 && static_cast<uint64_t>(st.f_bavail) * st.f_frsize < 256ull * 1024 * 1024) {
+        toast("Not enough room on the card for a video", 2);
+        return;
+    }
+    char stamp[32];
+    time_t now = time(nullptr);
+    strftime(stamp, sizeof stamp, "%Y-%m-%d-%H%M%S", localtime(&now));
+    std::string path = dir + "/" + stamp + ".avi";
+    for (int n = 2; access(path.c_str(), F_OK) == 0; ++n) path = dir + "/" + stamp + "-" + std::to_string(n) + ".avi";
+    std::string err;
+    if (toast_.compare(0, 5, "Video") == 0) toast_.clear();  // about the one before
+    if (!recorder_.start(path, gfx_.surface()->w, gfx_.surface()->h, 30, player_->sample_rate(), player_->audio_delay(), err)) {
+        fprintf(stderr, "video: %s %s\n", path.c_str(), err.c_str());
+        toast("Video capture could not start", 2);
+        return;
+    }
+    player_->set_recorder(&recorder_);
+    fprintf(stderr, "video: recording %s\n", path.c_str());
+}
+
+void App::stop_recording(const std::string& why) {
+    if (!recorder_.active()) return;
+    player_->set_recorder(nullptr);
+    std::string problem = recorder_.stop();
+    if (problem.empty()) problem = why;
+    fprintf(stderr, "video: saved %s %s\n", recorder_.path().c_str(), problem.c_str());
+    toast(problem.empty() ? "Video saved" : problem + ": video saved", 2.5);
+}
+
+// A red mark and the time so far, drawn after the frame went to the video.
+void App::draw_recording(Gfx& g) {
+    int secs = static_cast<int>(recorder_.seconds());
+    char label[32];
+    snprintf(label, sizeof label, "REC %d:%02d", secs / 60, secs % 60);
+    int w = g.text_width(label, 14) + 36, x = (g.w() - w) / 2, y = 6;
+    g.fill(x, y, w, 26, theme::PANEL_HI);
+    if (secs % 2 == 0 || recorder_.seconds() - secs < 0.5) g.fill(x + 10, y + 8, 10, 10, theme::DANGER);
+    g.text(x + 28, y + 4, label, 14, theme::TEXT);
 }
 
 // Saves what is on the screen as data/screenshots/<date>-<time>.png.
@@ -736,7 +789,7 @@ void App::run() {
 
         double now = monotonic_seconds();
         int off_min = setting_int("screen_off_min", 2);
-        if (screen_on_ && off_min > 0 && player_->playing() && !stack_.back()->uses_gpu() &&
+        if (screen_on_ && off_min > 0 && player_->playing() && !stack_.back()->uses_gpu() && !recorder_.active() &&
             now - last_input_ > off_min * 60.0)
             screen_off();
 
@@ -744,11 +797,20 @@ void App::run() {
         // Full speed only for the visualizer, some for a moving picture or a
         // button press, and the firmware's own choice for music alone.
         bool moving = (stack_.back()->is_now_playing() && player_->playing()) || now - last_input_ < 3;
-        power_.set(!screen_on_ ? Power::Low : gpu ? Power::Full : moving ? Power::Screen : Power::Low);
+        power_.set(!screen_on_ ? Power::Low : gpu || recorder_.active() ? Power::Full : moving ? Power::Screen : Power::Low);
+        if (recorder_.active()) {
+            std::string problem = recorder_.take_problem();
+            if (!problem.empty()) stop_recording(problem);
+        }
         if (screen_on_ && gpu) {
             stack_.back()->render(now - start);
         } else if (screen_on_) {
             draw(now - start);
+            if (recorder_.active()) {
+                SDL_Surface* s = gfx_.surface();
+                recorder_.frame_xrgb(s->pixels, s->pitch, s->w, s->h);
+                draw_recording(gfx_);
+            }
             gfx_.present();
         }
         ++frame;

@@ -2097,7 +2097,7 @@ public:
             {"Screen off while playing", "screen_off_min", {"Never", "After 1 minute", "After 2 minutes", "After 5 minutes", "After 10 minutes"}, {0, 1, 2, 5, 10}, 2},
             {"Looped section plays", "loop_passes", {"1 time", "2 times", "3 times"}, {1, 2, 3}, 2},
             {"Tunes that never end play for", "default_seconds", {"2 minutes", "3 minutes", "5 minutes", "10 minutes"}, {120, 180, 300, 600}, 180},
-            {std::string("Take a screenshot with ") + kSelectSign + " + " + kStartSign, "screenshots", {"Off", "On"}, {0, 1}, 1},
+            {std::string("Screenshot or video capture with ") + kSelectSign + " + " + kStartSign, "screenshots", {"Off", "Screenshot", "Video capture"}, {0, 1, 2}, 1},
             {"Skip with L1/R1 and L2/R2 while the screen is off", "dark_skip", {"Off", "On"}, {0, 1}, 0},
             {"Tracker view for the next tune", "keep_view", {"Back to the default", "Keep the custom view"}, {0, 1}, 0},
         };

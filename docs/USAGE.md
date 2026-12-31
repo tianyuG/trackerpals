@@ -37,7 +37,10 @@ change the two minutes, and let the shoulder buttons skip songs while the screen
 is off.
 
 Press Select and Start together to save a screenshot to
-`Apps/TrackerPals/data/screenshots/` on the card.
+`Apps/TrackerPals/data/screenshots/` on the card. With the setting "Screenshot or
+video capture" on Video capture, the same buttons start and stop a video with the
+music, saved to `Apps/TrackerPals/data/videos/` (see
+[Video capture](../handheld/README.md#video-capture)).
 
 ## File manager
 
