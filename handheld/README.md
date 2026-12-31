@@ -103,6 +103,8 @@ probably puts the whole device to sleep, which stops the music.
 
 The bottom line lists the main buttons of the current screen. A circled letter
 means press that button, and a filled circle means hold it for half a second.
+Every key is in bright white, including written-out ones like L2, FN2 and the
+arrows, and what it does is in grey.
 A menu entry that has a button of its own shows the same sign.
 
 **File manager**
