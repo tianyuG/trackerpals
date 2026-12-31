@@ -954,6 +954,7 @@ public:
         tune_id_ = id;
         tempo_ = 1.0;
         scrubbed_ = false;
+        held_ = Snapshot();
         first_ = 0;
         if (!app.setting_int("keep_view", 0)) {  // the default view, and the stick back to normal
             view_ = false;
@@ -1064,6 +1065,10 @@ public:
         }
         Snapshot snap;
         bool has = p.snapshot(snap);
+        // A scrubber step throws away what was about to be heard: until the new
+        // rows come, keep showing the last ones instead of an empty view.
+        if (has) held_ = snap;
+        else if (scrub_ && held_.has_pattern) snap = held_, has = true;
         const Song& song = *now->song;
 
         // title block
@@ -1223,6 +1228,9 @@ public:
                 else if (snap->levels.empty()) level = snap->master;
             }
             // The loudness bar stays between the instrument names and the scopes.
+            // Not while scrubbing: each step starts the sound afresh, and the bars
+            // would flash.
+            if (scrub_) level = 0;
             int bar_h = static_cast<int>(rows_h * std::max(0.0f, std::min(1.0f, level)));
             if (bar_h > 0) g.blend(lx + 3, rows_y + rows_h - bar_h, lane_w - 6, bar_h, level > 0.9f ? theme::METER_HOT : theme::METER, 55);
             if (col) g.vline(lx, y0, h, theme::PANEL_HI);
@@ -1302,6 +1310,7 @@ private:
     int extras_slots_ = 0;
     double tempo_ = 1.0;
     bool scrubbed_ = false;  // the scrubber has been on for this tune
+    Snapshot held_;          // the last picture of the tune, for scrubber steps
     std::string tune_path_;
     long tune_id_ = -1;
     std::vector<Named> names_;                  // per channel: the last instrument named

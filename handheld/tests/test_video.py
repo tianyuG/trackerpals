@@ -52,7 +52,30 @@ def main() -> None:
     px = strip.tobytes()
     reds = sum(1 for i in range(0, len(px), 3) if px[i] > 200 and px[i + 1] < 120 and px[i + 2] < 120)
     assert reds < 20, reds
+    scrubbing(p, amiga)
     print("ok")
+
+
+def scrubbing(p: Player, folder) -> None:
+    """Rows stepped with the scrubber don't make the tracker view flash: no
+    empty frames, no loudness bars coming and going."""
+    for v in (p.data / "videos").iterdir():
+        v.unlink()
+    p.play("A,DOWN,UP,RPRESS,SCREENSHOT," + ",".join(["RDOWN"] * 15 + ["RUP"] * 15) + ",SCREENSHOT", folder)
+    data = next((p.data / "videos").iterdir()).read_bytes()
+    pictures, at = [], data.index(b"movi") + 4
+    for cid, start, size in chunks(data, at, data.index(b"idx1")):
+        if cid == b"00dc" and size:
+            pictures.append(data[start:start + size])
+    assert len(pictures) > 40, len(pictures)
+    blank, last, jumps = 0, None, 0
+    for pic in pictures:
+        lanes = Image.open(io.BytesIO(pic)).convert("L").crop((0, 240, 1024, 670)).tobytes()[::7]
+        blank += sum(1 for b in lanes if b > 100) < 50
+        mean = sum(lanes) / len(lanes)
+        jumps += last is not None and abs(mean - last) > 3
+        last = mean
+    assert blank == 0 and jumps == 0, (blank, jumps)
 
 
 if __name__ == "__main__":
