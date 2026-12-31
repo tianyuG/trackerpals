@@ -63,7 +63,12 @@ VTX and AdLib formats (through AdPlug) are planned. MSX-native formats are not.
 3. Put music in a `Music` folder at the top of the card. Subfolders and zips
    are fine. `Media/Music` is read too.
 4. Optional: copy `Songlengths.md5` from the HVSC `DOCUMENTS` folder into
-   `Apps/TrackerPals`, so SID tunes stop at their real length. Copy the C64
+   `Apps/TrackerPals`, so SID tunes stop at their real length. A copy of HVSC on
+   the card works too: the player finds `DOCUMENTS/Songlengths.md5` up to two
+   folders inside `Music` (such as `Music/C64Music/DOCUMENTS`). Without it, a SID
+   tune ends after three seconds of quiet (sound effects and jingles stop after a
+   second or two), or at the time limit in Settings, since SID files don't say
+   how long they last. Copy the C64
    ROMs into `Apps/TrackerPals/roms/` for the few RSID tunes that need them.
 5. Put the card back, turn the Brick Pro on and open **Apps → TrackerPals**.
 

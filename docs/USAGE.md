@@ -134,7 +134,9 @@ the note each voice plays. The coloured bar behind each lane is how loud that
 channel is. If a tune has more channels than fit, hold **Y** for the next ones.
 Amiga custom formats such as SoundMon or Fred show a level for each side
 instead, and most of them play for the time limit in [Settings](#settings) and
-fade out, because the files don't say how long they are.
+fade out, because the files don't say how long they are. SID tunes are the same unless
+HVSC's song length list is on the card ([setup](SETUP.md)); without it, a SID tune also
+ends after three seconds of quiet.
 
 - **A** or **Start** pauses and resumes.
 - **Up** and **Down** change the stars, and wrap around: **Down** on an unrated tune

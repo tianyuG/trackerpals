@@ -29,7 +29,12 @@ are fine; TrackerPals opens zips like folders. It reads `Media/Music` too.
 Optional extras for SID tunes:
 
 - Copy `Songlengths.md5` from the HVSC `DOCUMENTS` folder into
-  `Apps/TrackerPals`, so SID tunes stop at their real length.
+  `Apps/TrackerPals`, so SID tunes stop at their real length. A copy of HVSC on
+  the card works too: the player finds `DOCUMENTS/Songlengths.md5` up to two
+  folders inside `Music` (such as `Music/C64Music/DOCUMENTS`). Without it, a SID
+  tune ends after three seconds of quiet (sound effects and jingles stop after a
+  second or two), or at the time limit in Settings, since SID files don't say
+  how long they last.
 - Copy the C64 ROMs into `Apps/TrackerPals/roms/` for the few RSID tunes that need them.
 
 ## 4. Start it

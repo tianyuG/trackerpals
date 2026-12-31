@@ -12,6 +12,7 @@
 //   TP_KEYS        buttons to press at start, e.g. "DOWN,A,START"
 //   TP_FRAMES      frames to wait after TP_KEYS before the screenshot
 
+#include <dirent.h>
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -23,6 +24,40 @@
 
 #include "engines.h"
 #include "ui.h"
+
+// HVSC's song length list: next to the program, in the data folder, or where
+// a copy of HVSC on the card keeps it (Music/C64Music/DOCUMENTS and the like).
+static std::string find_songlengths(const tp::AppConfig& cfg) {
+    auto exists = [](const std::string& p) { return access(p.c_str(), R_OK) == 0; };
+    std::vector<std::string> places = {"Songlengths.md5", cfg.data_dir + "/Songlengths.md5"};
+    for (const auto& root : cfg.roots) {
+        places.push_back(root + "/Songlengths.md5");
+        places.push_back(root + "/DOCUMENTS/Songlengths.md5");
+        // One and two folders down: Music/C64Music/DOCUMENTS, Music/HVSC/C64Music/DOCUMENTS.
+        std::vector<std::string> level = {root};
+        for (int depth = 0; depth < 2; ++depth) {
+            std::vector<std::string> next;
+            for (const auto& dir : level) {
+                DIR* d = opendir(dir.c_str());
+                if (!d) continue;
+                while (dirent* e = readdir(d)) {
+                    if (e->d_name[0] == '.' || (e->d_type != DT_DIR && e->d_type != DT_UNKNOWN)) continue;
+                    std::string sub = dir + "/" + e->d_name;
+                    if (exists(sub + "/DOCUMENTS/Songlengths.md5")) places.push_back(sub + "/DOCUMENTS/Songlengths.md5");
+                    if (depth == 0) next.push_back(sub);
+                }
+                closedir(d);
+            }
+            level = std::move(next);
+        }
+    }
+    for (const auto& p : places)
+        if (exists(p)) {
+            fprintf(stderr, "sid: song lengths from %s\n", p.c_str());
+            return p;
+        }
+    return "";
+}
 
 int main(int argc, char** argv) {
 #ifdef TP_TRIMUI
@@ -48,7 +83,7 @@ int main(int argc, char** argv) {
 
     tp::EngineOptions opts;
     opts.rom_dir = "roms";
-    opts.songlengths = "Songlengths.md5";
+    opts.songlengths = find_songlengths(cfg);
     // UADE's players and helper sit in a folder next to the program.
     if (const char* u = getenv("TP_UADE")) {
         opts.uade_dir = u;

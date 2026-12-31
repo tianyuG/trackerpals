@@ -659,6 +659,7 @@ public:
         int got = static_cast<int>(engine.play(out, static_cast<uint_least32_t>(frames * 2)) / 2);
         double start = seconds();
         frames_out += got;
+        if (listen) watch_silence(out, got);
         if (fade > 0 && seconds() > duration - fade) {
             for (int i = 0; i < got; ++i) {
                 double t = start + static_cast<double>(i) / rate;
@@ -670,6 +671,35 @@ public:
         return got;
     }
 
+    // Without a known length (no Songlengths.md5 entry), a tune ends once it
+    // has been quiet for kQuietSeconds: sound effects and jingles stop after a
+    // second or two instead of playing the time limit. The SID's output sits on
+    // a slowly moving offset, so quiet means hardly any change between samples.
+    bool listen = false;
+    static constexpr double kQuietSeconds = 3.0;
+    long quiet_from = 0;
+    bool heard = false;
+
+    void watch_silence(const int16_t* out, int got) {
+        int lo = 32767, hi = -32768;
+        for (int i = 0; i < got; ++i) {
+            int v = (out[2 * i] + out[2 * i + 1]) / 2;
+            lo = std::min(lo, v);
+            hi = std::max(hi, v);
+        }
+        if (got > 0 && hi - lo > 48) {
+            heard = true;
+            quiet_from = frames_out;
+            return;
+        }
+        // Quiet from the start counts too, but only after three times as long.
+        double quiet = static_cast<double>(frames_out - quiet_from) / rate;
+        if (quiet >= (heard ? kQuietSeconds : 3 * kQuietSeconds)) {
+            duration = seconds();  // the end is now; the time shown follows
+            fade = 0;
+        }
+    }
+
     double position() override { return seconds(); }
 
     // Emulating forward is slow on a handheld, so seeking only goes back to the
@@ -679,6 +709,8 @@ public:
             tune->selectSong(static_cast<unsigned>(subsong + 1));
             engine.load(tune.get());
             frames_out = 0;
+            quiet_from = 0;
+            heard = false;
         }
     }
 
@@ -776,6 +808,7 @@ std::unique_ptr<Song> open_sid(const std::string& path, int sub, const EngineOpt
     } else {
         s->duration = opts.default_seconds + kFadeSeconds;
         s->fade = kFadeSeconds;
+        s->listen = true;
     }
     s->chips = std::max(1, static_cast<int>(info->sidChips()));
     for (int c = 0; c < s->chips; ++c)
