@@ -49,9 +49,18 @@ def main() -> None:
     play("DOWN,DOWN,LLEFT,DOWN,DOWN,A,Y", amiga)
     assert playlists()["Playlist 2"] == [tunes[2]], playlists()
 
-    # Pushing the stick again jumps to the top or bottom of the list.
-    assert play("DOWN,DOWN,LRIGHT,LRIGHT,A", amiga) == tunes[-1]
-    assert play("DOWN,DOWN,LLEFT,LLEFT,A", amiga) == tunes[0]
+    # In the menu, the way that opened it runs the highlighted entry (Play now
+    # here) and the other way closes it.
+    assert play("DOWN,DOWN,DOWN,LRIGHT,LRIGHT", amiga) == tunes[3]
+    assert play("DOWN,DOWN,LRIGHT,LLEFT,A", amiga) == tunes[2]
+    before = len(playlists()["Playlist 1"])
+    play("DOWN,DOWN,DOWN,DOWN,LLEFT,LLEFT", amiga)
+    assert len(playlists()["Playlist 1"]) == before + 1, "left again adds to the highlighted playlist"
+    # Now Playing: the left stick doesn't change the stars.
+    db.execute("UPDATE subsongs SET rating = NULL")
+    db.commit()
+    play("A,START,LUP,LDOWN,LUP", amiga)
+    assert db.execute("SELECT COUNT(*) FROM subsongs WHERE rating IS NOT NULL").fetchone()[0] == 0
 
     # Play last goes at the end of the block playing: the other subsongs of
     # the file, not the end of the folder. Play next goes right after.

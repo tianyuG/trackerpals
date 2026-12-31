@@ -74,8 +74,7 @@ struct MenuItem {
 // A menu that the stick opened can tell what pushing it that way again does.
 struct MenuExtra {
     std::string notice;            // a line under the items
-    Btn again = Btn::None;         // the stick direction that opened it
-    std::function<void()> on_again;
+    Btn again = Btn::None;         // this stick direction runs the highlighted entry; the other closes
 };
 
 struct AppConfig {

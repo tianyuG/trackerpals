@@ -99,12 +99,9 @@ public:
     void key(Btn b) override {
         int n = static_cast<int>(items_.size());
         if (wants_sticks()) {
-            if (b == extra_.again) {
+            if (b == extra_.again) {  // the way that opened it runs the highlighted entry
                 if (app.repeating()) return;  // still the push that opened it
-                auto again = extra_.on_again;
-                app.pop();
-                if (again) again();
-                return;
+                b = Btn::A;
             }
             if (b == Btn::LUp || b == Btn::RUp) b = Btn::Up;
             else if (b == Btn::LDown || b == Btn::RDown) b = Btn::Down;
@@ -240,6 +237,9 @@ void add_to_playlist_menu(App& app, TuneMaker tunes, std::function<void()> done,
             add(app.db().create_playlist(name), name);
         }));
     }});
+    // Left (the way that opens it from a list) adds, right closes.
+    extra.again = Btn::LLeft;
+    extra.notice = "\u25C1\u24C1 Add   \u24C1\u25B7 Close";
     app.menu("Add to playlist", items, std::move(extra));
 }
 
@@ -267,6 +267,9 @@ void add_to_queue_menu(App& app, TuneMaker tunes, std::function<void()> done, Me
         app.toast(how == How::Next ? n + " up next" : "Added " + n + " to the queue");
         if (done) done();
     };
+    // Right (the way that opens it from a list) adds, left closes.
+    extra.again = Btn::LRight;
+    extra.notice = "\u25C1\u24C1 Close   \u24C1\u25B7 Add";
     app.menu("Add to queue",
              {{"Play now", [add] { add(How::Now); }}, {"Play next", [add] { add(How::Next); }}, {"Play last", [add] { add(How::Last); }}},
              std::move(extra));
@@ -507,35 +510,10 @@ public:
         return [this, keys](int& left_out) { return tunes_for(keys, left_out); };
     }
 
-    // The first and last row of the block the highlight is in: the open
-    // file's subsongs, or else the whole list.
-    std::pair<int, int> block() {
-        int n = static_cast<int>(items_.size()), first = 0, last = n - 1;
-        Item* it = current();
-        if (it && it->kind == ItemKind::Subsong) {
-            first = last = list_.sel;
-            while (first > 0 && items_[first - 1].kind == ItemKind::Subsong && items_[first - 1].path == it->path) --first;
-            while (last + 1 < n && items_[last + 1].kind == ItemKind::Subsong && items_[last + 1].path == it->path) ++last;
-        }
-        return {first, last};
-    }
-
-    void stick_menu(bool left, bool jumps = true) {
+    void stick_menu(bool left) {
         TuneMaker tunes = stick_tunes();
         if (!tunes) return;
-        bool in_song = current() && current()->kind == ItemKind::Subsong;
         MenuExtra extra;
-        if (jumps) {
-        extra.again = left ? Btn::LLeft : Btn::LRight;
-        extra.notice = std::string(left ? "\u25C1\u24C1 Scroll to the top of " : "\u24C1\u25B7 Scroll to the end of ") + (in_song ? "the subsongs" : "the list");
-        extra.on_again = [this, left] {
-            auto b = block();
-            list_.sel = left ? b.first : b.second;
-            list_.clamp(static_cast<int>(items_.size()), rows());
-            scroll_start_ = -1;
-            remember();
-        };
-        }
         auto done = [this] {
             ticked_.clear();
             selecting_ = false;
@@ -547,8 +525,8 @@ public:
     void selection_menu() {
         std::string n = std::to_string(ticked_.size()) + " ticked";
         app.menu(n, {
-            {"Add to queue...", [this] { stick_menu(false, false); }},
-            {"Add to playlist...", [this] { stick_menu(true, false); }},
+            {"Add to queue...", [this] { stick_menu(false); }},
+            {"Add to playlist...", [this] { stick_menu(true); }},
             {"Clear ticks", [this] { ticked_.clear(); selecting_ = false; }},
         });
     }
@@ -904,8 +882,7 @@ public:
                     first_ = std::max(0, std::min(first_, channels_ - n));
                     return;
                 }
-                b = b == Btn::LUp ? Btn::Up : Btn::Down;
-                break;
+                return;  // the stars change with the D-pad only
             case Btn::LLeft: case Btn::LRight:
                 if (view_) {  // one channel at a time
                     int n = slots_ < 0 ? default_slots() : slots_;
@@ -1513,32 +1490,11 @@ public:
         return out;
     }
 
-    // The first and last row of the open group the highlight is in, or of the list.
-    std::pair<int, int> block_rows() {
-        int n = static_cast<int>(rows_.size()), first = 0, last = n - 1;
-        if (list_.sel < n && rows_[list_.sel].inside) {
-            first = last = list_.sel;
-            while (first > 0 && rows_[first - 1].inside) --first;
-            while (last + 1 < n && rows_[last + 1].inside) ++last;
-        }
-        return {first, last};
-    }
-
-    void stick_menu(bool left, bool stick = true) {
+    void stick_menu(bool left) {
         if (rows_.empty()) return;
         auto items = chosen();
         TuneMaker tunes = [items](int& left_out) { left_out = 0; return items; };
-        bool in_group = list_.sel < static_cast<int>(rows_.size()) && rows_[list_.sel].inside;
         MenuExtra extra;
-        if (stick) {
-            extra.again = left ? Btn::LLeft : Btn::LRight;
-            extra.notice = std::string(left ? "\u25C1\u24C1 Scroll to the top of " : "\u24C1\u25B7 Scroll to the end of ") + (in_group ? "the group" : "the list");
-            extra.on_again = [this, left] {
-                auto b = block_rows();
-                list_.sel = left ? b.first : b.second;
-                list_.clamp(static_cast<int>(rows_.size()), rows());
-            };
-        }
         auto done = [this] { ticked_.clear(); };
         if (left) add_to_playlist_menu(app, tunes, done, extra);
         else add_to_queue_menu(app, tunes, done, extra);
@@ -1551,7 +1507,7 @@ public:
         std::set<int> t = ticked_;
         auto items_for = [this, t](bool left) {
             ticked_ = t;
-            stick_menu(left, false);
+            stick_menu(left);
         };
         std::vector<MenuItem> items = {
             {"Turn off", [this, t] { set_off(t, 1); ticked_.clear(); }, "L2"},

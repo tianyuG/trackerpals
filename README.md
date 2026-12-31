@@ -32,13 +32,15 @@ as an app on the stock firmware, so nothing needs flashing.
 
 ## Install
 
-1. Build `TrackerPals-BrickPro.zip` (below) and unzip it.
+1. Download `TrackerPals-BrickPro.zip` from the newest
+   [release](https://github.com/tianyuG/trackerpals/releases) and unzip it.
 2. Copy `Apps/TrackerPals` into the `Apps` folder of the SD card.
 3. Put music in a `Music` folder at the top of the card. Subfolders and zips are
    fine.
 4. Open **Apps → TrackerPals** on the Brick Pro.
 
-The [usage guide](docs/USAGE.md) shows every screen in pictures. The
+[SETUP.md](docs/SETUP.md) walks through it, with updating and Bluetooth. The
+[usage guide](docs/USAGE.md) shows every screen in pictures. The
 [handheld README](handheld/README.md) has the details: every button and setting,
 updating, adding visualizer effects, and Bluetooth.
 

@@ -91,7 +91,7 @@ These work on every screen:
 | FN2 | Search |
 | Menu | Ask to quit |
 | Up / Down, L1 / R1 | Move and page through lists (hold L1 or R1 to keep paging). A held Up or Down stops at the top or bottom; pressing it again there wraps around. Paging never wraps |
-| Left stick | Up and down move as the D-pad does (and rate in Now Playing). Left and right open the Add to playlist and Add to queue menus in the file manager, search, the queue and playlists; the D-pad does the moving left and right. Now Playing uses the left stick for the tracker view |
+| Left stick | Up and down move as the D-pad does (not in Now Playing, where only the D-pad rates). Left and right open the Add to playlist and Add to queue menus in the file manager, search, the queue and playlists; the D-pad does the moving left and right. Now Playing uses the left stick for the tracker view |
 
 FN1 and FN2 also close what they open. Power belongs to the firmware and
 probably puts the whole device to sleep, which stops the music.
@@ -112,8 +112,8 @@ A menu entry that has a button of its own shows the same sign.
 | R2 | Change the sort: A-Z, Z-A, by file type and then name ([A-Z], [Z-A]), recently played, least recently played |
 | L2 | Filter: trackers and chip only (the default), MP3 only, or all |
 | Hold X | The highlighted tune's info and the artist's notes |
-| Left stick left | Add to playlist: the ticked tunes, or the highlighted row, to one of your playlists or a new one. Pushing left again jumps to the top of the list, or of the open file's subsongs |
-| Left stick right | Add to queue: Play now, Play next (right after the tune playing) or Play last (at the end of what is playing: the other subsongs of its file, or else the rest of its folder or playlist). Pushing right again jumps to the bottom |
+| Left stick left | Add to playlist: the ticked tunes, or the highlighted row, to one of your playlists or a new one. In the menu, left again adds to the highlighted playlist and right closes it |
+| Left stick right | Add to queue: Play now, Play next (right after the tune playing) or Play last (at the end of what is playing: the other subsongs of its file, or else the rest of its folder or playlist). In the menu, right again runs the highlighted entry and left closes it |
 
 Ticked tunes go into the queue or a playlist in the order the file manager
 shows them. A ticked folder, or a file with several subsongs, comes in as one
@@ -188,7 +188,7 @@ The screen stays on while the visualizer is open. See
 | L2 / R2 | Turn the ticked tunes off or on, and stop ticking. A tune that is off stays in the list, grey, with the name in italics, but is not played. Not ticking, R2 inside an open folder or file changes its order: Custom (the order it came in), A-Z, Z-A, [A-Z], [Z-A] |
 | Y | The highlighted row: remove it. With tunes ticked: the actions (turn off, turn on, remove, add to a playlist or the queue, and in a playlist hide or unhide) |
 | Hold X | The tune's info and the artist's notes |
-| Left stick left / right | Add the ticked tunes, or the row, to a playlist or the queue. Pushing again jumps to the top or bottom |
+| Left stick left / right | Add the ticked tunes, or the row, to a playlist or the queue. In the menu, the same way again runs the highlighted entry, the other way closes it |
 | Hold Y | Clear the queue, or empty the playlist. It asks first |
 | Right stick up / down | Move |
 | B | Clear the ticks, or go back |

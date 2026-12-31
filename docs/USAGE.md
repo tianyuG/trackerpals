@@ -105,8 +105,10 @@ search, the queue, playlists and the Playlists screen, and the **Add to
 queue...** and **Add to playlist...** entries of the **Y** menus (Now Playing
 has them in its menu).
 
-With either menu open, pushing the stick the same way again closes it and jumps
-to the top (left) or bottom (right) of the list, or of the open file's subsongs.
+With either menu open, pushing the stick the same way again picks the
+highlighted entry, and pushing it the other way closes the menu: in **Add to
+playlist** ◁Ⓛ adds and Ⓛ▷ closes, in **Add to queue** Ⓛ▷ adds and ◁Ⓛ closes.
+Up and down on the stick move through the entries.
 
 ### The menu
 
