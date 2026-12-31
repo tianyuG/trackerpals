@@ -674,11 +674,12 @@ public:
     // Without a known length (no Songlengths.md5 entry), a tune ends once it
     // has been quiet for kQuietSeconds: sound effects and jingles stop after a
     // second or two instead of playing the time limit. The SID's output sits on
-    // a slowly moving offset, so quiet means hardly any change between samples.
+    // a slowly moving offset, so quiet means hardly any swing within a block.
     bool listen = false;
     static constexpr double kQuietSeconds = 3.0;
     long quiet_from = 0;
     bool heard = false;
+    int loudest = 0;
 
     void watch_silence(const int16_t* out, int got) {
         int lo = 32767, hi = -32768;
@@ -687,7 +688,10 @@ public:
             lo = std::min(lo, v);
             hi = std::max(hi, v);
         }
-        if (got > 0 && hi - lo > 48) {
+        // Some chip models let a silent voice's waveform leak through faintly:
+        // under 1% of the loudest so far counts as quiet.
+        loudest = std::max(loudest, hi - lo);
+        if (got > 0 && hi - lo > std::max(96, loudest / 100)) {
             heard = true;
             quiet_from = frames_out;
             return;
@@ -711,6 +715,7 @@ public:
             frames_out = 0;
             quiet_from = 0;
             heard = false;
+            loudest = 0;
         }
     }
 
