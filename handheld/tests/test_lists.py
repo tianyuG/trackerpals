@@ -120,7 +120,7 @@ def main() -> None:
     g_maybe_l = "RDOWN" + ",RRIGHT" * 4 + ",RPRESS,RDOWN" + ",RLEFT" * 4 + ",RPRESS,RUP" + ",RIGHT" * 8 + ",A"
     assert play(f"FN2,{g_maybe_l},LPRESS", amiga) == "glass_rain.mod", "g?l"
     # Now Playing: the scrubber and the tracker view, engaged and left again.
-    assert play("A,START,RPRESS,RDOWN,RDOWN,RUP,RRIGHT,RLEFT,RPRESS,LPRESS,LUP,LDOWN,LDOWN,LRIGHT,LLEFT,LPRESS", amiga) == tunes[0]
+    assert play("A,START,RPRESS,RDOWN,RDOWN,RUP,RRIGHT,RLEFT,RPRESS,LPRESS,LUP,LDOWN,LDOWN,LRIGHT,LLEFT,LPRESS,HOLDLPRESS", amiga) == tunes[0]
     print("ok")
 
 

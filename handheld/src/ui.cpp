@@ -365,12 +365,14 @@ std::string App::tunes_text(size_t tunes, int left_out) {
 
 // ---- shared drawing ----------------------------------------------------
 
-void App::draw_header(Gfx& g, const std::string& title, const std::string& right, bool keep_end) {
+void App::draw_header(Gfx& g, const std::string& title, const std::string& right, bool keep_end,
+                      const std::vector<std::pair<std::string, Color>>& badges) {
     g.fill(0, 0, g.w(), kHeaderH, theme::PANEL);
     std::string status = clock_text();
     std::string bat = battery_text();
     if (!bat.empty()) status = bat + "   " + status;
     int sw = g.text(g.w() - 10, 8, status, 16, theme::TEXT_DIM, Align::Right);
+    for (auto& b : badges) sw += 16 + g.text(g.w() - 26 - sw, 8, b.first, 16, b.second, Align::Right);
     int rw = 0;
     if (!right.empty()) {
         std::string r = g.ellipsize(right, 15, 330);
@@ -523,7 +525,7 @@ void App::button_down(Btn b, bool repeat) {
             default: break;
         }
     }
-    if ((b == Btn::X || b == Btn::Y || b == Btn::L2 || b == Btn::A) && !repeat && screen_on_ && stack_.back()->wants_hold(b)) {  // wait and see
+    if ((b == Btn::X || b == Btn::Y || b == Btn::L2 || b == Btn::A || b == Btn::LPress) && !repeat && screen_on_ && stack_.back()->wants_hold(b)) {  // wait and see
         held_ = b;
         held_since_ = monotonic_seconds();
     } else {
@@ -663,7 +665,7 @@ void App::run() {
         std::string k;
         const char* names[] = {"UP", "DOWN", "LEFT", "RIGHT", "A", "B", "X", "Y", "L1", "R1", "L2", "R2", "SELECT", "START", "MENU",
                                "POWER", "HOLDX", "HOLDY", "FN1", "FN2", "LUP", "LDOWN", "LLEFT", "LRIGHT", "LPRESS",
-                               "RUP", "RDOWN", "RLEFT", "RRIGHT", "RPRESS", "SCREENSHOT", "HOLDL2", "HOLDA"};
+                               "RUP", "RDOWN", "RLEFT", "RRIGHT", "RPRESS", "SCREENSHOT", "HOLDL2", "HOLDA", "HOLDLPRESS"};
         while (std::getline(ss, k, ',')) {
             // Y pressed and let go, for the buttons used while it is held.
             if (k == "YDOWN") script.push_back(kYDown);
@@ -682,7 +684,7 @@ void App::run() {
             if (e.type == SDL_QUIT) quit_ = true;
             if (e.type == SDL_KEYDOWN) {
                 Btn b = map_key(e.key.keysym.sym);
-                if (b != Btn::None && !((b == Btn::X || b == Btn::Y || b == Btn::L2 || b == Btn::A) && e.key.repeat)) button_down(b, e.key.repeat);
+                if (b != Btn::None && !((b == Btn::X || b == Btn::Y || b == Btn::L2 || b == Btn::A || b == Btn::LPress) && e.key.repeat)) button_down(b, e.key.repeat);
             }
             if (e.type == SDL_KEYUP) button_up(map_key(e.key.keysym.sym));
         }
@@ -691,7 +693,8 @@ void App::run() {
         if (g_terminated) quit_ = true;
 #endif
         if (held_ != Btn::None && monotonic_seconds() - held_since_ > kHoldSeconds) {
-            Btn b = held_ == Btn::X ? Btn::HoldX : held_ == Btn::Y ? Btn::HoldY : held_ == Btn::A ? Btn::HoldA : Btn::HoldL2;
+            Btn b = held_ == Btn::X ? Btn::HoldX : held_ == Btn::Y ? Btn::HoldY : held_ == Btn::A ? Btn::HoldA
+                  : held_ == Btn::LPress ? Btn::HoldPressL : Btn::HoldL2;
             held_ = Btn::None;
             handle(b);
         }

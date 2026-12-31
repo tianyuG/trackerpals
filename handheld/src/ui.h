@@ -25,6 +25,7 @@ enum class Btn {
     Screenshot,  // Select and Start together
     HoldL2,
     HoldA,  // A held: so far only on the name keyboard's shift key
+    HoldPressL,  // the left stick held in
     None
 };
 Btn map_key(SDL_Keycode k);
@@ -123,8 +124,10 @@ public:
     void cancel_hold() { held_ = Btn::None; }
 
     // shared drawing
+    // `badges` go left of the battery, the first one nearest to it.
     void draw_header(Gfx& g, const std::string& title, const std::string& right = "",
-                     bool keep_end = false);  // a long title loses its start, not its end
+                     bool keep_end = false,  // a long title loses its start, not its end
+                     const std::vector<std::pair<std::string, Color>>& badges = {});
     // `hints` is "A Open   Y Menu   HoldY Next": three spaces between entries.
     // A, B, X and Y are drawn as the round buttons, filled when held.
     void draw_hints(Gfx& g, const std::string& hints, int y = -1);

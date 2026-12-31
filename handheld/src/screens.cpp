@@ -862,8 +862,16 @@ public:
         follow_tune();
         switch (b) {
             case Btn::LPress:
+                if (!view_ && !has_pattern_) {
+                    app.toast("The tracker view works with tracker modules only");
+                    return;
+                }
                 view_ = !view_;
-                app.toast(view_ ? "Tracker view: the left stick changes the channels" : "Tracker view off", 1.5);
+                return;
+            case Btn::HoldPressL:  // back to the view that fits the most channels
+                view_ = false;
+                slots_ = -1;
+                first_ = 0;
                 return;
             case Btn::RPress:
                 if (!p.current()) return;
@@ -872,35 +880,37 @@ public:
                     return;
                 }
                 scrub_ = !scrub_;
-                app.toast(scrub_ ? "Scrubber: the right stick steps through rows and changes the speed" : "Scrubber off", 1.5);
                 return;
             case Btn::RUp: case Btn::RDown:
                 if (scrub_) p.step_rows(b == Btn::RUp ? -1 : 1);
                 return;
             case Btn::RLeft: case Btn::RRight:
                 if (scrub_) {
-                    tempo_ = std::max(0.5, std::min(2.0, tempo_ + (b == Btn::RLeft ? -0.05 : 0.05)));
+                    // One BPM at a time, as a share of the tempo the tune sets now,
+                    // so the tune's own tempo changes still come through.
+                    double base = p.tempo_bpm();
+                    if (base <= 0) return;
+                    double bpm = std::lround(base * tempo_) + (b == Btn::RLeft ? -1 : 1);
+                    tempo_ = std::max(0.25, std::min(4.0, bpm / base));
                     p.set_tempo_factor(tempo_);
-                    double bpm = p.tempo_bpm();
-                    char text[64];
-                    std::snprintf(text, sizeof text, "Speed %d%%", static_cast<int>(std::lround(tempo_ * 100)));
-                    std::string msg = text;
-                    if (bpm > 0) msg += ", " + std::to_string(static_cast<int>(std::lround(bpm * tempo_))) + " BPM";
-                    app.toast(msg, 1.2);
                 }
                 return;
             case Btn::LUp: case Btn::LDown:
                 if (view_) {
-                    // Wider (up) or narrower (down): notes, + instrument, + volume, + effect.
-                    int w = width_ < 0 ? auto_width_ : width_;
-                    width_ = std::max(0, std::min(3, w + (b == Btn::LUp ? 1 : -1)));
+                    // Up zooms in (2 channels fewer, wider), down zooms out, from 2
+                    // to the most the tune fills.
+                    int most = default_slots(), n = slots_ < 0 ? most : slots_;
+                    n = std::max(2, std::min(most, n + (b == Btn::LUp ? -2 : 2)));
+                    slots_ = n;
+                    first_ = std::max(0, std::min(first_, channels_ - n));
                     return;
                 }
                 b = b == Btn::LUp ? Btn::Up : Btn::Down;
                 break;
             case Btn::LLeft: case Btn::LRight:
-                if (view_) {
-                    page_ += b == Btn::LRight ? 1 : pages_ - 1;
+                if (view_) {  // one channel at a time
+                    int n = slots_ < 0 ? default_slots() : slots_;
+                    first_ = std::max(0, std::min(channels_ - n, first_ + (b == Btn::LRight ? 1 : -1)));
                     return;
                 }
                 if (!app.repeating() && p.current() && p.current()->subsong_id) {
@@ -932,17 +942,28 @@ public:
                 break;
             case Btn::L1: case Btn::R1: case Btn::L2: case Btn::R2:
                 if (!app.skip(b)) app.toast("End of the queue");
-                page_ = 0;
                 break;
             case Btn::X: show_info(true); break;
             case Btn::Y: menu(); break;
             case Btn::HoldX: show_info(false); break;
-            case Btn::HoldY: ++page_; break;
+            case Btn::HoldY: next_channels(); break;
             default: break;
         }
     }
     bool wants_hold(Btn b) const override {
-        return app.player().has_current() && (b == Btn::X || (b == Btn::Y && pages_ > 1));
+        return app.player().has_current() && (b == Btn::X || b == Btn::LPress || (b == Btn::Y && more_channels()));
+    }
+
+    // Lanes on the screen by default: every channel up to 16, in pairs, so 7
+    // channels get 8 lanes with the last one empty.
+    int default_slots() const { return std::max(2, std::min(16, (channels_ + 1) / 2 * 2)); }
+    int lanes() const { return has_pattern_ ? (slots_ < 0 ? default_slots() : slots_) : std::min(channels_, 8); }
+    bool more_channels() const { return channels_ > lanes(); }
+    // The next screenful, and back to the start after the last.
+    void next_channels() {
+        int n = lanes();
+        if (channels_ <= n) return;
+        first_ = first_ + n >= channels_ ? 0 : std::min(first_ + n, channels_ - n);
     }
 
     // A new tune starts at its own speed, with its instruments unknown.
@@ -954,7 +975,8 @@ public:
         tune_path_ = path;
         tune_id_ = id;
         tempo_ = 1.0;
-        instruments_.clear();
+        first_ = 0;
+        names_.clear();
         scopes_.clear();
         if (scrub_ && (!now || !now->song->can_scrub())) scrub_ = false;
     }
@@ -974,8 +996,8 @@ public:
         Player& p = app.player();
         std::vector<MenuItem> items;
         items.push_back({"Visualizer", [this] { app.push(make_visualizer(app)); }});
-        if (p.current() && pages_ > 1)
-            items.push_back({"Next channels  (" + std::to_string(page_ + 1) + "/" + std::to_string(pages_) + ")", [this] { ++page_; }, "HoldY"});
+        if (p.current() && more_channels())
+            items.push_back({"Next channels", [this] { next_channels(); }, "HoldY"});
         if (p.shuffling()) items.push_back({"Stop random play", [this] { app.player().stop_shuffle(); }});
         if (p.current() && p.current()->subsong_id) {
             long id = p.current()->subsong_id;
@@ -1025,14 +1047,15 @@ public:
         const NowPlaying* now = p.current();
         follow_tune();
         std::string right = p.shuffling() ? "Random: " + basename_of(p.shuffle_folder()) : "";
-        if (scrub_) {
-            char text[32];
-            std::snprintf(text, sizeof text, "Scrubber, speed %d%%", static_cast<int>(std::lround(tempo_ * 100)));
-            right = text;
-        } else if (view_) {
-            right = "Tracker view";
-        }
-        app.draw_header(g, "Now Playing", right);
+        // Orange while the stick changes it, the clock's colour while it is
+        // changed but the stick is back to normal.
+        std::vector<std::pair<std::string, Color>> badges;
+        double base = now ? p.tempo_bpm() : 0;
+        if ((scrub_ || tempo_ != 1.0) && base > 0)
+            badges.push_back({std::to_string(std::lround(base * tempo_)) + "/" + std::to_string(std::lround(base)) + " bpm",
+                              scrub_ ? theme::ACCENT : theme::TEXT_DIM});
+        if (view_ || slots_ >= 0 || first_ > 0) badges.push_back({"Custom View", view_ ? theme::ACCENT : theme::TEXT_DIM});
+        app.draw_header(g, "Now Playing", right, false, badges);
         if (!now) {
             draw_empty(g, kHeaderH + 80, "Nothing playing");
             return;
@@ -1048,6 +1071,15 @@ public:
             std::string s = "\xe2\x97\x80 " + std::to_string(now->subsong + 1) + "/" + std::to_string(song.subsong_count) + " \xe2\x96\xb6";
             sub_w = g.text_width(s, 16) + 12;
             g.text(g.w() - 10, y + 4, s, 16, theme::TEXT_DIM, Align::Right);
+        }
+        channels_ = std::max(1, static_cast<int>(song.channel_names.size()));
+        has_pattern_ = has && snap.has_pattern;
+        if (more_channels()) {  // which channels show, left of the subsong
+            first_ = std::max(0, std::min(first_, channels_ - lanes()));
+            std::string s = "(Ch " + std::to_string(first_ + 1) + "-" + std::to_string(std::min(channels_, first_ + lanes())) + " / " +
+                            std::to_string(channels_) + ")";
+            sub_w += g.text_width(s, 16) + 12;
+            g.text(g.w() - sub_w + 2, y + 4, s, 16, theme::TEXT_DIM);
         }
         g.text_fit(10, y, g.w() - 20 - sub_w, song.title, 22, theme::TEXT, t, true);
         y += 32;
@@ -1127,36 +1159,30 @@ public:
         int cw = g.mono_width(mono);
         bool pattern = snap && snap->has_pattern;
         bool notes = snap && snap->has_notes;
-        // Wide cells when few channels fit, narrower ones (note + instrument) for
-        // more, unless the tracker view picked a width.
-        static const int kCellChars[] = {3, 6, 10, 14};
-        int per_page;
-        if (pattern) {
-            auto fit = [&](int level) { return std::max(1, w / (kCellChars[level] * cw + 8)); };
-            auto_width_ = 3;
-            while (auto_width_ > 0 && nch > fit(auto_width_)) --auto_width_;
-            per_page = fit(width_ < 0 ? auto_width_ : width_);
-        } else {
-            per_page = std::min(nch, 8);
-        }
-        int pages = std::max(1, (nch + per_page - 1) / per_page);
-        page_ %= pages;
-        pages_ = pages;
-        int first = page_ * per_page;
-        int shown = std::min(per_page, nch - first);
-        int lane_w = w / std::max(1, shown);
+        // The lanes: every channel up to 16 for modules (or what the tracker
+        // view zoomed to), empty lanes on the right; up to 8 otherwise.
+        channels_ = nch;
+        has_pattern_ = pattern;
+        int slots = lanes();
+        first_ = std::max(0, std::min(first_, nch - slots));
+        int first = first_;
+        int shown = std::min(slots, nch - first);
+        int lane_w = w / std::max(1, slots);
         int header_h = 18, row_h = 15;
         int body_y = y0 + header_h, body_h = h - header_h;
         int centre_y = body_y + body_h / 2 - row_h / 2;
-        // With 8 channels or fewer: two rows of instrument names on top and two
-        // of each channel's loudness at the bottom. The current row stays put.
-        bool extras = pattern && shown <= 8;
+        // A view zoomed to 8 lanes or fewer: two rows of instrument names on top
+        // and two of each channel's loudness at the bottom. The current row stays put.
+        bool extras = pattern && slots_ >= 0 && slots <= 8;
         int extra_h = extras ? 2 * row_h : 0;
         int rows_y = body_y + extra_h, rows_h = body_h - 2 * extra_h;
         g.fill(x0, centre_y, w, row_h, theme::CURRENT_ROW);
+        double clock = monotonic_seconds();
         if (extras) {
-            if (instruments_.size() != static_cast<size_t>(nch)) instruments_.assign(static_cast<size_t>(nch), "");
+            if (names_.size() != static_cast<size_t>(nch)) names_.assign(static_cast<size_t>(nch), Named());
             if (scopes_.size() != static_cast<size_t>(nch)) scopes_.assign(static_cast<size_t>(nch), {});
+            if (!extras_shown_ || slots != extras_slots_)  // names just got room: wait before scrolling them
+                for (auto& n : names_) n.since = clock;
             const NowPlaying* now = app.player().current();
             const PatternWindow& pw = snap->pattern;
             for (int ch = first; ch < first + shown; ++ch) {
@@ -1165,7 +1191,7 @@ public:
                     if (ch >= static_cast<int>(pw.rows[i].size())) break;
                     std::string name = now ? now->song->instrument_name(pw.rows[i][ch]) : "";
                     if (!name.empty()) {
-                        instruments_[ch] = name;
+                        if (name != names_[ch].name) names_[ch] = {name, clock};
                         break;
                     }
                 }
@@ -1175,6 +1201,8 @@ public:
                 while (sc.size() > 60) sc.pop_front();
             }
         }
+        extras_shown_ = extras;
+        extras_slots_ = slots;
 
         if (notes) {
             double now = monotonic_seconds();
@@ -1200,7 +1228,20 @@ public:
             g.text(lx + lane_w / 2, y0 + 1, label, 12, theme::TEXT_DIM, Align::Center);
             int chars = std::max(3, (lane_w - 6) / std::max(1, cw));
             if (extras) {
-                g.text_fit(lx + 4, body_y + 6, lane_w - 8, instruments_[ch], 12, theme::TEXT_DIM, monotonic_seconds());
+                // Left aligned; a name too long for the lane scrolls round and
+                // round, 3 spaces apart, after 2.5 seconds.
+                const Named& nm = names_[ch];
+                int room = lane_w - 8, tw = g.text_width(nm.name, 12);
+                g.clip(lx + 4, body_y, room, extra_h);
+                if (tw <= room || clock - nm.since < 2.5) {
+                    g.text(lx + 4, body_y + 6, nm.name, 12, theme::TEXT_DIM);
+                } else {
+                    int period = tw + g.text_width("   ", 12);
+                    int off = static_cast<int>((clock - nm.since - 2.5) * 40) % period;
+                    g.text(lx + 4 - off, body_y + 6, nm.name, 12, theme::TEXT_DIM);
+                    g.text(lx + 4 - off + period, body_y + 6, nm.name, 12, theme::TEXT_DIM);
+                }
+                g.unclip();
                 // Recent loudness, mirrored around a line, newest on the right.
                 const auto& sc = scopes_[ch];
                 int sy = body_y + body_h - extra_h, mid = sy + extra_h / 2, n = static_cast<int>(sc.size());
@@ -1234,33 +1275,33 @@ public:
             }
             g.unclip();
         }
-        if (pages > 1) {
-            std::string s = "Channels " + std::to_string(first + 1) + "-" + std::to_string(first + shown) + " of " +
-                            std::to_string(nch) + ", " + App::button_sign(g, view_ ? "LRL" : "HoldY") + " to scroll";
-            int tw = g.text_width(s, 12) + 10;
-            g.fill(x0 + w - tw - 4, y0 + h - 18, tw, 16, theme::BG);
-            g.text(x0 + w - 8, y0 + h - 17, s, 12, theme::TEXT_DIM, Align::Right);
-        }
     }
 
     std::string hints() override {
-        if (view_) return "UDL Channel width   LRL Channels   PressL Done";
-        if (scrub_) return "UDR Row   LRR Speed   PressR Done";
+        if (view_) return "UDL Zoom   LRL Channels   PressL Done   Hold \U0001F15B Reset";
+        if (scrub_) return "UDR Row   LRR BPM   PressR Done";
         return std::string("\xe2\x86\x91\xe2\x86\x93 Rate   \xe2\x86\x90\xe2\x86\x92 Seek   L1/R1 Track   ") +
                (app.player().has_subsongs() ? "L2/R2 Subsong   " : "") +
                (app.player().has_current() ? "X Notes   HoldX Info   LRL Add   " : "") + "Y Menu   PressL View   PressR Scrub";
     }
 
 private:
-    int page_ = 0, pages_ = 1;
+    struct Named {
+        std::string name;
+        double since = 0;  // shown from then
+    };
     bool view_ = false;     // the left stick changes the channel view
     bool scrub_ = false;    // the right stick steps rows and changes the speed
-    int width_ = -1;        // 0 notes .. 3 everything; -1 picks by the number of channels
-    int auto_width_ = 3;    // what that pick was
+    int slots_ = -1;        // lanes on the screen, 2 to 16; -1: as many as the tune fills
+    int first_ = 0;         // the first channel shown
+    int channels_ = 1;
+    bool has_pattern_ = false;
+    bool extras_shown_ = false;
+    int extras_slots_ = 0;
     double tempo_ = 1.0;
     std::string tune_path_;
     long tune_id_ = -1;
-    std::vector<std::string> instruments_;      // per channel: the last instrument named
+    std::vector<Named> names_;                  // per channel: the last instrument named
     std::vector<std::deque<float>> scopes_;     // per channel: recent loudness
     std::vector<std::vector<std::string>> note_history_;
     double last_note_push_ = 0;

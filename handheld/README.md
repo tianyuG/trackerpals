@@ -132,8 +132,9 @@ row that folds open.
 | Hold X | Info |
 | Y | Menu: visualizer, next channels, add to a playlist or the queue, clear the rating, hide and play next, screen off, stop random play, stop |
 | Left stick left / right | Add the tune to a playlist, or to the queue |
-| Left stick press | Tracker view on or off. While on, ▵Ⓛ▽ makes the channels wider or narrower and ◁Ⓛ▷ shows the previous or next channels; with 8 channels or fewer, each lane also names its instrument and traces its loudness |
-| Right stick press | Scrubber on or off, for tracker modules. While on, ▵Ⓡ▽ steps one row back or forward and ◁Ⓡ▷ changes the speed (50% to 200%) |
+| Left stick press | Tracker view on or off ("Custom View" in the top bar). While on, ▵Ⓛ▽ zooms between 2 and 16 lanes, two at a time, and ◁Ⓛ▷ moves one channel left or right; zoomed to 8 lanes or fewer, each lane also names its instrument and traces its loudness |
+| Hold left stick | Back to the view that fits the most channels (up to 16) |
+| Right stick press | Scrubber on or off, for tracker modules. While on, ▵Ⓡ▽ steps one row back or forward and ◁Ⓡ▷ changes the tempo one BPM at a time; the top bar shows it as "127/125 bpm" |
 | Hold Y | Next channels, for modules with more than fit on the screen |
 | B | Back |
 

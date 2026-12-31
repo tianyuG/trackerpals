@@ -144,18 +144,26 @@ fade out, because the files don't say how long they are.
 
 ### Tracker view and scrubber
 
-Press the **left stick** for the tracker view, and press it again to leave. While
-it is on, the left stick changes the channel lanes instead:
+Modules show every channel up to 16 at once, in pairs: 7 channels get 8 lanes,
+with the empty one on the right. When there are more, "(Ch 1-16 / 24)" by the
+title says which ones show, and holding **Y** shows the next ones.
 
-- **▵Ⓛ▽** makes each channel wider or narrower: just the notes, then the
-  instrument, the volume, and the full four columns.
-- **◁Ⓛ▷** shows the previous or next channels, when they don't all fit.
+Press the **left stick** for the tracker view, and press it again to leave.
+While it is on, the left stick changes the lanes:
 
-With 8 channels or fewer on the screen, the top two rows of each lane name the
-channel's latest instrument (scrolling when the name is long, blank when it has
-none), and the bottom two show how loud the channel has been lately. The
-playing row stays in the middle. The engines report how loud each channel is,
-not its waveform, so that bottom trace is loudness over time.
+- **▵Ⓛ▽** zooms in or out two channels at a time, from 2 lanes up to as many
+  as the tune fills (16 at most).
+- **◁Ⓛ▷** moves one channel left or right, so 4 lanes go from 1-4 to 2-5.
+
+**Custom View** in the top bar is orange while the tracker view is on, and grey
+when you have changed the view and left it. Hold the **left stick** to go back
+to the view that fits the most channels.
+
+Zoomed in to 8 lanes or fewer, the top two rows of each lane name the channel's
+latest instrument, and the bottom two trace how loud it has been lately. The
+playing row stays in the middle. A name too long for its lane waits 2.5 seconds,
+then scrolls round and round with three spaces between. The engines report how
+loud each channel is, not its waveform, so the trace is loudness over time.
 
 ![The tracker view](screenshots/brick-pro/now-playing-tracker-view.png)
 
@@ -163,10 +171,13 @@ Press the **right stick** for the scrubber, which works with tracker modules
 (MOD, XM, S3M, IT and the like); other formats say so. While it is on:
 
 - **▵Ⓡ▽** steps back or forward one row at a time.
-- **◁Ⓡ▷** slows the tune down or speeds it up in 5% steps, from 50% to 200%,
-  and shows the speed and BPM.
+- **◁Ⓡ▷** takes the tempo down or up one BPM at a time.
 
-Press the right stick again to leave. The speed stays until the next tune starts.
+The top bar shows the tempo playing and the tune's own, such as "127/125 bpm",
+in orange while the scrubber is on and grey once you leave it. Modules can
+change their own tempo as they play; your change keeps the same share of it, so
+a tune that goes from 125 to 150 BPM after you set 127 goes on at about 152. The
+tempo stays until the next tune starts.
 
 ![The scrubber](screenshots/brick-pro/now-playing-scrubber.png)
 
