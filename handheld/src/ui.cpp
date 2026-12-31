@@ -448,8 +448,6 @@ void App::draw_hints(Gfx& g, const std::string& hints, int y) {
         if (part.empty()) continue;
         Entry entry{{}, part};
         size_t space = part.find(' ');
-        // "Hold Ⓛ" is one key written as two words.
-        if (part.compare(0, 5, "Hold ") == 0) space = part.find(' ', 5);
         if (space != std::string::npos) {
             std::stringstream names(part.substr(0, space));
             std::vector<std::string> signs;
