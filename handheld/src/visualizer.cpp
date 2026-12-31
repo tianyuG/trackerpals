@@ -657,6 +657,7 @@ public:
         app.player().audio_view(audio_, kFftSize);
         left_.update(audio_.left, dt, left_bins_);
         right_.update(audio_.right, dt, right_bins_);
+        if (audio_.levels.empty()) split_spectrum();
         lap(Sound);
 
         runner_.begin();
@@ -680,6 +681,22 @@ public:
     }
 
 private:
+    // Some formats don't tell how loud each channel is. Effects that draw the
+    // channels then get eight slices of the spectrum, low to high.
+    void split_spectrum() {
+        const size_t slices = 8, n = std::min(left_bins_.size(), right_bins_.size());
+        audio_.levels.assign(slices, 0.0f);
+        audio_.pitches.resize(slices);
+        // Each slice covers the same number of octaves.
+        auto edge = [&](size_t s) { return static_cast<size_t>(std::lround(std::pow(n, static_cast<double>(s) / slices))); };
+        for (size_t s = 0; s < slices; ++s) {
+            size_t from = s ? edge(s) : 0, to = edge(s + 1);
+            for (size_t i = from; i < to; ++i)
+                audio_.levels[s] = std::max(audio_.levels[s], std::max(left_bins_[i], right_bins_[i]));
+            audio_.pitches[s] = (static_cast<float>(s) + 0.5f) / static_cast<float>(slices);
+        }
+    }
+
     // Where a frame's time goes, for the log. Swap is the wait for the GPU and
     // the display.
     enum Stage { Rest, Sound, Effect, Text, Swap, kStages };
@@ -746,7 +763,7 @@ private:
     void log_rate() {
         if (count_ > 60 && !effects_.empty()) {
             const NowPlaying* np = app.player().current();
-            std::string tune = !np ? "no tune" : np->song->format + " with " + std::to_string(audio_.levels.size()) + " channels";
+            std::string tune = !np ? "no tune" : np->song->format + " with " + std::to_string(np->song->channel_names.size()) + " channels";
             if (np && app.player().paused()) tune += ", paused";
             double ms = 1000.0 / count_;
             fprintf(stderr,

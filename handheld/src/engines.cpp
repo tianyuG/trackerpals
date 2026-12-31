@@ -401,13 +401,34 @@ std::string gme_format(Music_Emu* emu, const std::string& path) {
 class GmeSong : public Song {
 public:
     explicit GmeSong(Music_Emu* emu) : emu_(emu) {}
-    ~GmeSong() override { gme_delete(emu_); }
+    ~GmeSong() override {
+        gme_delete(emu_);
+        gme_delete(meter_);
+    }
+
+    // The library only gives the finished mix, so how loud each channel is comes
+    // from a second copy of the tune that keeps the channels apart and is never
+    // heard. SPC, GYM and VGM can't do that, and have no levels.
+    void start_meter(const std::string& path, int track) {
+        meter_ = gme_new_emu_multi_channel(gme_type(emu_), rate);
+        if (!meter_) return;
+        if (!gme_multi_channel(meter_) || gme_load_file(meter_, path.c_str()) || gme_start_track(meter_, track)) {
+            gme_delete(meter_);
+            meter_ = nullptr;
+            return;
+        }
+        gme_ignore_silence(meter_, 1);
+        levels_.assign(static_cast<size_t>(gme_voice_count(meter_)), 0.0f);
+    }
+
+    void channel_levels(std::vector<float>& out) override { out = levels_; }
 
     int render(int16_t* out, int frames) override {
         if (gme_track_ended(emu_)) return 0;
         double start = position();
         frames = static_cast<int>(std::max(0.0, std::min<double>(frames, (duration - start) * rate)));
         if (frames == 0 || gme_play(emu_, frames * 2, out)) return 0;
+        measure(frames);
         if (fade > 0 && start + static_cast<double>(frames) / rate > duration - fade) {
             for (int i = 0; i < frames; ++i) {
                 double left = duration - start - static_cast<double>(i) / rate;
@@ -419,13 +440,39 @@ public:
         return frames;
     }
     double position() override { return gme_tell(emu_) / 1000.0; }
-    void seek(double s) override { gme_seek(emu_, static_cast<int>(std::max(0.0, s) * 1000)); }
+    void seek(double s) override {
+        int ms = static_cast<int>(std::max(0.0, s) * 1000);
+        gme_seek(emu_, ms);
+        if (meter_) gme_seek(meter_, ms);
+    }
 
     int rate = 48000;
     double fade = 0;
 
 private:
+    static const int kPairs = 8;  // stereo pairs; a tune with more channels shares them
+
+    void measure(int frames) {
+        if (!meter_) return;
+        apart_.resize(static_cast<size_t>(frames) * kPairs * 2);
+        if (gme_play(meter_, static_cast<int>(apart_.size()), apart_.data())) return;
+        for (size_t v = 0; v < levels_.size(); ++v) {
+            int low = 32767, high = -32768;
+            for (size_t i = v % kPairs * 2; i < apart_.size(); i += kPairs * 2)
+                for (size_t side = 0; side < 2; ++side) {
+                    low = std::min<int>(low, apart_[i + side]);
+                    high = std::max<int>(high, apart_[i + side]);
+                }
+            // One channel at full volume swings by about 13000. Fall slowly, as a
+            // piece can be shorter than one wave of a low note.
+            levels_[v] = std::max(std::min(1.0f, (high - low) / 13000.0f), levels_[v] * 0.9f);
+        }
+    }
+
     Music_Emu* emu_;
+    Music_Emu* meter_ = nullptr;
+    std::vector<int16_t> apart_;
+    std::vector<float> levels_;
 };
 
 std::unique_ptr<Song> open_gme(const std::string& path, int sub, const EngineOptions& opts, const M3u& m3u, std::string& err) {
@@ -466,6 +513,7 @@ std::unique_ptr<Song> open_gme(const std::string& path, int sub, const EngineOpt
         err = std::string("could not start the track: ") + e;
         return nullptr;
     }
+    s->start_meter(path, track);
     s->duration = length.total();
     s->fade = length.fade;
     s->format = gme_format(emu, path);

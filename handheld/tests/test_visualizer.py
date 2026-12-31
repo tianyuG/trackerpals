@@ -3,7 +3,8 @@ unusual ones, in the desktop build. Needs a display (xvfb-run) with OpenGL ES.
 
     xvfb-run -s "-screen 0 1024x768x24" python3 handheld/tests/test_visualizer.py
 
-TP_SHOTS=folder keeps the pictures as BMP files.
+TP_SHOTS=folder keeps the pictures as BMP files. TP_NO_GME=1 leaves out the
+tunes that need Game_Music_Emu, for a machine without a working copy.
 """
 
 import os
@@ -16,6 +17,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "tools"), str(HERE.parent.parent / "tests")]
+from fixtures import make_nsf  # noqa: E402
 from screenshots import FONTS, demo_mod  # noqa: E402
 
 BIN = os.environ.get("TP_BIN", str(HERE.parent / "build" / "trackerpals-desktop"))
@@ -37,6 +39,32 @@ OWN = {
                 "changes a picture or video"),
     "header": ("void main() { gl_FragColor = vec4(1.0); }\n", "must start with"),
 }
+
+
+CHANNELS = ('/*{"INPUTS": [{"NAME": "channels", "TYPE": "image"}]}*/\nvoid main() {\n  bool ok = %s;\n'
+            "  gl_FragColor = ok ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);\n}\n")
+LOUD = "IMG_PIXEL(channels, vec2(%d.5, 0.5)).r"
+
+
+def make_vgm(path: Path):
+    """One steady square wave, for ten seconds."""
+    commands = bytes([0x50, 0x8E, 0x50, 0x0F, 0x50, 0x90, 0x50, 0xBF, 0x50, 0xDF, 0x50, 0xFF]) + bytes([0x61, 0x44, 0xAC]) * 10 + b"\x66"
+    header = bytearray(0x40)
+    header[0:4] = b"Vgm "
+    struct.pack_into("<IIIIIII", header, 4, 0x40 + len(commands) - 4, 0x150, 3579545, 0, 0, 441000, 0)
+    struct.pack_into("<I", header, 0x34, 0x0C)
+    path.write_bytes(bytes(header) + commands)
+
+
+# Tunes without levels of their own from the library that plays them.
+TUNES = {
+    # an NSF whose first channel plays and whose second doesn't
+    "nsf": (make_nsf, "IMG_SIZE(channels).x == 5.0 && " + LOUD % 0 + " > 0.3 && " + LOUD % 1 + " < 0.1"),
+    # no channels to be had: slices of the spectrum
+    "vgm": (make_vgm, "IMG_SIZE(channels).x == 8.0 && max(" + LOUD % 3 + ", " + LOUD % 4 + ") > 0.5"),
+}
+for kind, (_, test) in TUNES.items():
+    OWN[kind] = (CHANNELS % test, None)
 
 
 def run(tmp: Path, music: Path, name: str, es2: bool, scale: int = 1):
@@ -80,7 +108,7 @@ def check(job):
     else:
         assert log.count(".fs: ") == 0, f"{name}: {log}"
         mean = sum(px) / len(px)
-        if name == "sizes":
+        if name == "sizes" or name in TUNES:
             assert px[1] == 255 and px[2] == 0, f"{name}: not green: {px[:3]}"
         else:
             assert 1 < mean < 200, f"{name}: average brightness {mean:.1f}"
@@ -95,8 +123,13 @@ def main() -> None:
         demo_mod(music / "a.mod", "visualizer test", seed=3)
         names = sorted(p.stem for p in SHADERS.glob("*.fs"))
         assert names, SHADERS
-        jobs = [(tmp, music, n, es2, 1) for n in names + sorted(OWN) for es2 in (False, True)]
+        jobs = [(tmp, music, n, es2, 1) for n in names + sorted(set(OWN) - set(TUNES)) for es2 in (False, True)]
         jobs += [(tmp, music, names[0], False, 3), (tmp, music, names[1], False, 0)]
+        for kind, (make, _) in ({} if os.environ.get("TP_NO_GME") else TUNES).items():
+            folder = tmp / kind
+            folder.mkdir()
+            make(folder / f"a.{kind}")
+            jobs.append((tmp, folder, kind, False, 1))
         with ThreadPoolExecutor(4) as pool:
             for line in pool.map(check, jobs):
                 print(line)
