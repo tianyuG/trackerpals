@@ -1051,7 +1051,10 @@ public:
         if (base > 0)
             badges.push_back({(scrubbed_ ? std::to_string(std::lround(base * tempo_)) + "/" : "") + std::to_string(std::lround(base)) + " bpm",
                               scrub_ ? theme::ACCENT : theme::TEXT_DIM});
-        if (view_ || slots_ >= 0 || first_ > 0) badges.push_back({"Custom View", view_ ? theme::ACCENT : theme::TEXT_DIM});
+        // The lanes on the screen ("8-Ch" for 7 channels in 8 lanes): orange while
+        // the stick changes them, grey once the view differs from the default.
+        if (view_ || slots_ >= 0 || first_ > 0)
+            badges.push_back({std::to_string(lanes()) + "-Ch", view_ ? theme::ACCENT : theme::TEXT_DIM});
         app.draw_header(g, "Now Playing", right, false, badges);
         if (!now) {
             draw_empty(g, kHeaderH + 80, "Nothing playing");

@@ -155,8 +155,10 @@ While it is on, the left stick changes the lanes:
   as the tune fills (16 at most).
 - **◁Ⓛ▷** moves one channel left or right, so 4 lanes go from 1-4 to 2-5.
 
-**Custom View** in the top bar is orange while the tracker view is on, and grey
-when you have changed the view and left it. Hold the **left stick** to go back
+The top bar shows the number of lanes, such as **8-Ch** (also for 7 channels in
+8 lanes): orange while the tracker view is on, and grey once your view differs
+from the default, even if you zoomed back to the same number of lanes, since a
+zoomed view has the names and traces. Hold the **left stick** to go back
 to the view that fits the most channels.
 
 Zoomed in to 8 lanes or fewer, the top two rows of each lane name the channel's
