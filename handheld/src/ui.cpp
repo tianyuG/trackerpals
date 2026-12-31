@@ -31,12 +31,12 @@ const int kSampleRate = 48000;
 const double kHoldSeconds = 0.45;
 #ifdef TP_TRIMUI
 const int kBlock = 2048;  // Bluetooth headsets need the longer buffer
-const char* kBatteryFile = "/sys/class/power_supply/axp2202-battery/capacity";
+const char* kBatteryDir = "/sys/class/power_supply/axp2202-battery";
 volatile sig_atomic_t g_terminated = 0;
 void on_term(int) { g_terminated = 1; }
 #else
 const int kBlock = 1024;
-const char* kBatteryFile = "/dev/null";  // no battery on a desktop
+const char* kBatteryDir = "";  // no battery on a desktop
 #endif
 
 std::string clock_text() {
@@ -48,11 +48,27 @@ std::string clock_text() {
     return buf;
 }
 
-std::string battery_text() {
-    std::ifstream f(kBatteryFile);
+// The battery level, red when low and green while charging. TP_BATTERY names
+// another folder with `capacity` and `status`, for trying it on a desktop.
+struct Battery {
+    std::string text;
+    Color color = theme::TEXT_DIM;
+};
+Battery battery() {
+    const char* dir = getenv("TP_BATTERY");
+    std::string base = dir ? dir : kBatteryDir;
+    Battery b;
+    if (base.empty()) return b;
+    std::ifstream f(base + "/capacity");
     int pct;
-    if (f >> pct && pct >= 0 && pct <= 100) return std::to_string(pct) + "%";
-    return "";
+    if (!(f >> pct) || pct < 0 || pct > 100) return b;
+    b.text = std::to_string(pct) + "%";
+    std::ifstream s(base + "/status");
+    std::string status;
+    s >> status;
+    if (status == "Charging") b.color = theme::GOOD;
+    else if (pct < 15) b.color = theme::DANGER;
+    return b;
 }
 }  // namespace
 
@@ -369,10 +385,9 @@ std::string App::tunes_text(size_t tunes, int left_out) {
 void App::draw_header(Gfx& g, const std::string& title, const std::string& right, bool keep_end,
                       const std::vector<std::pair<std::string, Color>>& badges) {
     g.fill(0, 0, g.w(), kHeaderH, theme::PANEL);
-    std::string status = clock_text();
-    std::string bat = battery_text();
-    if (!bat.empty()) status = bat + "   " + status;
-    int sw = g.text(g.w() - 10, 8, status, 16, theme::TEXT_DIM, Align::Right);
+    int sw = g.text(g.w() - 10, 8, clock_text(), 16, theme::TEXT_DIM, Align::Right);
+    Battery bat = battery();
+    if (!bat.text.empty()) sw += g.text_width("   ", 16) + g.text(g.w() - 10 - sw - g.text_width("   ", 16), 8, bat.text, 16, bat.color, Align::Right);
     for (auto& b : badges) sw += 16 + g.text(g.w() - 26 - sw, 8, b.first, 16, b.second, Align::Right);
     int rw = 0;
     if (!right.empty()) {

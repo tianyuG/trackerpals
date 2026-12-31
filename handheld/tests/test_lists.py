@@ -45,6 +45,14 @@ def main() -> None:
             "DOWN,DOWN,DOWN" + ",RIGHT" * 8 + ",A,Y")
     play("Y,DOWN,A,X" + ",B" * 10 + "," + keys, music)
     assert "QqQQq ." in playlists(), playlists()
+    # Hold Y gives up on the name, after asking: No keeps the keyboard, Yes leaves.
+    count = len(playlists())
+    play("Y,DOWN,A,X,HOLDY,A", music)
+    assert len(playlists()) == count, "cancelled"
+    play("Y,DOWN,A,X,HOLDY,DOWN,A,Y", music)
+    assert len(playlists()) == count + 1, "No goes back to the keyboard"
+    db.execute("DELETE FROM playlists WHERE id = (SELECT MAX(id) FROM playlists)")
+    db.commit()
     # Every Add to playlist menu ends with New playlist.
     play("DOWN,DOWN,LLEFT,DOWN,DOWN,A,Y", amiga)
     assert playlists()["Playlist 2"] == [tunes[2]], playlists()

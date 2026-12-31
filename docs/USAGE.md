@@ -211,7 +211,7 @@ The keyboard that asks for a playlist's name is a little different. **L2** and
 **R2** move the cursor here too. The key left of Z is shift: press it for one
 capital, or on the number row one of . , - _ ' " & + ( ). Hold **A** on it for
 caps lock (⇪), and press it again to end caps lock. The ␣ key types a space.
-**Y** saves the name.
+**Y** saves the name; hold **Y** to give up, after it asks.
 
 ![The keyboard, shifted](screenshots/brick-pro/keyboard.png)
 

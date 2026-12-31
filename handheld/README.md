@@ -161,7 +161,9 @@ The keyboard that asks for a playlist's name has L2 / R2 for the cursor too. Its
 shift key (left of Z) gives one capital, or . , - _ ' " & + ( ) on the number row;
 holding A on it is caps lock, and pressing it again ends caps lock. The ␣ key
 types a space. The shift key shows ⇧ dim for lower case, ⇧ lit for one capital
-and ⇪ for caps lock. Y saves the name.
+and ⇪ for caps lock. Y saves the name; holding Y cancels, after asking.
+
+The battery level in the top bar turns red below 15% and green while charging.
 
 **Visualizer** (Y in Now Playing)
 

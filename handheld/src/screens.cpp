@@ -169,13 +169,16 @@ public:
 
     bool animated() const override { return true; }  // the cursor blinks
     bool wants_sticks() const override { return true; }
-    bool wants_hold(Btn b) const override { return b == Btn::A && keyboard_.on_shift(); }
+    bool wants_hold(Btn b) const override { return b == Btn::Y || (b == Btn::A && keyboard_.on_shift()); }
 
     void key(Btn b) override {
         bool changed = false;
         if (b == Btn::B) {
             if (keyboard_.text().empty()) app.pop();
             else keyboard_.erase();
+        } else if (b == Btn::HoldY) {  // give up, after asking
+            App* a = &app;
+            app.confirm("Cancel without saving?", [a] { a->pop(); });
         } else if (b == Btn::Y || b == Btn::LPress) {
             std::string text = keyboard_.text();
             while (!text.empty() && text.back() == ' ') text.pop_back();
@@ -200,7 +203,7 @@ public:
     }
 
     std::string hints() override {
-        return std::string(keyboard_.on_shift() ? "A Shift   HoldA Caps lock" : "A Type") + "   R Key   L2/R2 Cursor   Y Done   B " +
+        return std::string(keyboard_.on_shift() ? "A Shift   HoldA Caps lock" : "A Type") + "   R Key   L2/R2 Cursor   Y Done   HoldY Cancel   B " +
                std::string(keyboard_.text().empty() ? "Cancel" : "Delete");
     }
 
