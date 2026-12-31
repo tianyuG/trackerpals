@@ -18,8 +18,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libsdl2-dev libsdl2-ttf-dev \
-            libsqlite3-dev libopenmpt-dev libgme-dev libsidplayfp-dev pkg-config \
+            libsqlite3-dev libopenmpt-dev libsidplayfp-dev pkg-config \
             python3-pil xvfb xauth libegl1 libgles2 libgl1-mesa-dri
+          # The version in the Brick Pro build. Ubuntu's 0.6.3 mixes up the channels.
+          git clone -q --depth 1 -b "$(sed -n 's/^GME_TAG=//p' handheld/deps/build-deps.sh)" https://github.com/libgme/game-music-emu /tmp/gme
+          cmake -S /tmp/gme -B /tmp/gme-build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DENABLE_UBSAN=OFF \
+            -DGME_ZLIB=OFF -DGME_BUILD_EXAMPLES=OFF -DGME_BUILD_TESTING=OFF
+          sudo cmake --build /tmp/gme-build -j"$(nproc)" --target install
+          export PKG_CONFIG_PATH=/usr/local/lib/pkgconfig:/usr/local/lib/x86_64-linux-gnu/pkgconfig
           make -C handheld desktop
 
       - name: Search, playlists and locate

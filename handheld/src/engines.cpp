@@ -410,6 +410,11 @@ public:
     // from a second copy of the tune that keeps the channels apart and is never
     // heard. SPC, GYM and VGM can't do that, and have no levels.
     void start_meter(const std::string& path, int track) {
+#if GME_VERSION < 0x000604
+        // Up to 0.6.3 it mixes neighbouring channels up.
+        (void)path, (void)track;
+        return;
+#endif
         meter_ = gme_new_emu_multi_channel(gme_type(emu_), rate);
         if (!meter_) return;
         if (!gme_multi_channel(meter_) || gme_load_file(meter_, path.c_str()) || gme_start_track(meter_, track)) {

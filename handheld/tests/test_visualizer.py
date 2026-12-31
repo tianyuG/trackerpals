@@ -5,6 +5,7 @@ unusual ones, in the desktop build. Needs a display (xvfb-run) with OpenGL ES.
 
 TP_SHOTS=folder keeps the pictures as BMP files. TP_NO_GME=1 leaves out the
 tunes that need Game_Music_Emu, for a machine without a working copy.
+The NSF needs version 0.6.4 or later.
 """
 
 import os
