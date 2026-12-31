@@ -1304,8 +1304,8 @@ public:
     }
 
     std::string hints() override {
-        if (view_) return "UDL Zoom   LRL Channels   PressL Done   PressL Reset";
-        if (scrub_) return "UDR Row   LRR BPM   PressR Done   PressR Reset";
+        if (view_) return "UDL Zoom   LRL Channels   PressL Done   Hold \U0001F15B Reset";
+        if (scrub_) return "UDR Row   LRR BPM   PressR Done   Hold \U0001F161 Reset";
         return std::string("\xe2\x86\x91\xe2\x86\x93 Rate   \xe2\x86\x90\xe2\x86\x92 Seek   L1/R1 Track   ") +
                (app.player().has_subsongs() ? "L2/R2 Subsong   " : "") +
                (app.player().has_current() ? "X Notes   HoldX Info   " : "") + "Y Menu   PressL View   PressR Scrub";
