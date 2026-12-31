@@ -551,6 +551,7 @@ void App::button_up(Btn b) {
 void App::handle(Btn b) {
     last_input_ = monotonic_seconds();
     if (!screen_on_) {
+        if (repeating_) return;  // a held button wakes the screen or skips once
         bool shoulder = b == Btn::L1 || b == Btn::R1 || b == Btn::L2 || b == Btn::R2;
         if (shoulder && player_->has_current() && setting_int("dark_skip", 0)) {
             skip(b);

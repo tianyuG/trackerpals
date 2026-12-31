@@ -125,6 +125,8 @@ public:
     double visual_delay = 0;
 
 private:
+    bool open_audio();
+    bool audio_open_ = false;
     void fill(int16_t* out, int frames);
     bool start(const std::string& path, int subsong);
     std::vector<QueueItem> group_items(const std::vector<std::string>& files, const std::string& folder, double seconds,

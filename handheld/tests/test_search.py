@@ -94,9 +94,9 @@ def main() -> None:
             "SELECT (SELECT path FROM locations l JOIN subsongs s ON s.track_id = l.track_id WHERE s.id = q.subsong_id "
             "AND l.path LIKE '%/Mixed/%') FROM queue q ORDER BY q.position")]
         assert paths == order.split(), (number, paths)
-    for number, after in ((0, 1), (1, 4), (4, 5), (5, 2), (2, 3), (3, 0)):  # the order Select goes through
+    for number, after in ((0, 1), (1, 4), (4, 5), (5, 2), (2, 3), (3, 0)):  # the order R2 goes through
         db.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('sort', ?)", (number,))
-        play("SELECT", mixed)
+        play("R2", mixed)
         assert db.execute("SELECT value FROM settings WHERE key = 'sort'").fetchone()[0] == str(after), number
     db.execute("DELETE FROM settings WHERE key = 'sort'")
     db.commit()

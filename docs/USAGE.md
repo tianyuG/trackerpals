@@ -50,7 +50,7 @@ appears on the screen: the folders on the card keep their names.
 
 **A** on a tune or subsong plays it and queues the other tunes of its folder. What
 was playing before, such as a playlist, goes on where it was once the folder has
-ended. To play a whole folder with its subfolders, highlight it and press **R2**.
+ended. To play a whole folder with its subfolders, highlight it and press **Select (━)**.
 
 ### Files with several tunes
 
@@ -62,7 +62,7 @@ Each subsong has its own rating and history.
 
 ### Sorting and filtering
 
-**Select (━)** changes the sort: A-Z, Z-A, [A-Z], [Z-A], recently
+**R2** changes the sort: A-Z, Z-A, [A-Z], [Z-A], recently
 played, least recently played. The two in brackets group the files by type, then
 sort each type by name. The last two show when each file was last played.
 
@@ -101,8 +101,9 @@ highlighted row. Push it **right** for **Add to queue**:
 ![Add to playlist](screenshots/brick-pro/add-to-playlist.png)
 
 These two menus are the same everywhere: the left stick in the file manager,
-search, the queue, playlists, the Playlists screen and Now Playing, and the
-**Add to queue...** and **Add to playlist...** entries of the **Y** menus.
+search, the queue, playlists and the Playlists screen, and the **Add to
+queue...** and **Add to playlist...** entries of the **Y** menus (Now Playing
+has them in its menu).
 
 With either menu open, pushing the stick the same way again closes it and jumps
 to the top (left) or bottom (right) of the list, or of the open file's subsongs.
@@ -140,7 +141,6 @@ fade out, because the files don't say how long they are.
   After 3 seconds of a song, going back first returns to its start.
 - **X** opens the artist's notes. Hold **X** for info about the tune, as in the file
   manager.
-- Push the left stick left or right to add the tune to a playlist or the queue.
 
 ### Tracker view and scrubber
 
@@ -173,8 +173,9 @@ Press the **right stick** for the scrubber, which works with tracker modules
 - **▵Ⓡ▽** steps back or forward one row at a time.
 - **◁Ⓡ▷** takes the tempo down or up one BPM at a time.
 
-The top bar shows the tempo playing and the tune's own, such as "127/125 bpm",
-in orange while the scrubber is on and grey once you leave it. Modules can
+The top bar always shows a module's tempo, such as "125 bpm". Once you have
+used the scrubber on a tune, it shows the tempo playing and the tune's own, such
+as "127/125 bpm", in orange while the scrubber is on and grey once you leave it. Modules can
 change their own tempo as they play; your change keeps the same share of it, so
 a tune that goes from 125 to 150 BPM after you set 127 goes on at about 152. The
 tempo stays until the next tune starts.
@@ -246,7 +247,7 @@ ticks too. Hold **Y** and press Up or Down to tick every row on the way. Then:
 
 ![Two tunes ticked, one turned off](screenshots/brick-pro/queue-ticked.png)
 
-Inside an open folder or file, press the right stick to change its order:
+Inside an open folder or file, press **R2** to change its order:
 Custom (the order it came in), A-Z, Z-A, [A-Z] and [Z-A]. The right stick also
 moves up and down.
 
@@ -266,7 +267,7 @@ queue...** too. **Y** on a playlist plays it, adds it to the queue or to another
 playlist, renames it or deletes it. Deleting a playlist leaves the files alone.
 
 Inside a playlist, the buttons are the same as in the queue: tick, turn tunes
-off and on, remove them, and sort a folder with the right stick. A playlist
+off and on, remove them, and sort a folder with **R2**. A playlist
 shows hidden tunes with their ∅, and you can hide or unhide ticked tunes there
 through **Y**.
 
@@ -291,7 +292,7 @@ Press **A** on a hidden file to unhide it, or use the menu.
 ## Info and artist notes
 
 Hold **X** on a file in the file manager, a tune in the queue, a playlist or search, or while a tune plays in Now Playing.
-**Left** and **Right** switch between the two pages. **B** goes back, and so does **X**,
+**Left** and **Right**, or **L2** and **R2**, switch between the two pages. **B** goes back, and so does **X**,
 pressed or held.
 
 ![Info](screenshots/brick-pro/info.png)
@@ -329,6 +330,9 @@ highlighted setting. Changes to the sound apply from the next tune.
 - **Skip with L1/R1 and L2/R2 while the screen is off:** when on, these buttons
   change the song or subsong and the screen stays off. When off, they turn the
   screen on.
+- **Tracker view for the next tune:** "Back to the default" (to begin with)
+  starts each tune with the view that fits the most channels and the tracker
+  view off. "Keep the custom view" keeps your zoom from tune to tune.
 
 ## Library and database
 

@@ -94,6 +94,15 @@ void Pad::event(const input_event& e, double now, const std::function<void(Btn)>
                 const std::function<void(Btn)>& release) {
     if (e.type == EV_KEY && (e.value == 1 || e.value == 0)) {
         Btn b = key_button(e.code);
+        // L1 and R1 repeat while held, to page on through a list.
+        if (b == Btn::L1 || b == Btn::R1) {
+            if (e.value) {
+                held_ = b;
+                repeat_at_ = now + kRepeatDelay;
+            } else if (held_ == b) {
+                held_ = Btn::None;
+            }
+        }
         if (b != Btn::None) (e.value ? press : release)(b);
     } else if (e.type == EV_ABS) {
         switch (e.code) {

@@ -677,9 +677,9 @@ public:
                 if (selecting_ && !ticked_.empty()) selection_menu();
                 else main_menu();
                 break;
-            case Btn::Select: cycle_sort(); break;
+            case Btn::R2: cycle_sort(); break;
             case Btn::L2: cycle_show(); break;
-            case Btn::R2:
+            case Btn::Select:
                 if (it && is_folder(*it)) app.play_folder(it->path);
                 break;
             case Btn::HoldX: show_info(); break;
@@ -735,7 +735,7 @@ public:
         int right = g.w() - 12;
         // A column for [+] and [-], so every type label lines up.
         if (it.kind == ItemKind::File && it.subsong_count > 1)
-            g.text(x, y + 9, it.expanded ? "[-]" : "[+]", 16, sel ? theme::TEXT : theme::TEXT_DIM);
+            g.text(x, y + 10, it.expanded ? "[-]" : "[+]", 14, sel ? theme::TEXT : theme::TEXT_DIM);
         x += kFoldW;
         if (it.kind == ItemKind::Dir || it.kind == ItemKind::Root) {
             draw_folder_icon(g, x + 8, y + 6, theme::ACCENT_DIM);
@@ -796,7 +796,7 @@ public:
         std::string right = app.bg().status();
         if (right.empty()) {
             if (current_show() != Show::Chip) right = std::string("L2 Filter: ") + show_label(current_show()) + "   ";
-            right += std::string(kSelectSign) + " Sort: " + sort_label(sort_);
+            right += "R2 Sort: " + std::string(sort_label(sort_));
         }
         app.draw_header(g, title, right, !selecting_);
         int y0 = kHeaderH;
@@ -824,7 +824,7 @@ public:
         if (it && (it->kind == ItemKind::Subsong || it->expanded)) extra = "\xe2\x86\x90 Collapse   ";
         else if (it && it->kind == ItemKind::File && it->subsong_count > 1) extra = "\xe2\x86\x92 Expand   ";
         std::string info = it && !is_folder(*it) ? "HoldX Info   " : "";
-        std::string play = it && is_folder(*it) ? "R2 Play folder   " : "";
+        std::string play = it && is_folder(*it) ? std::string(kSelectSign) + " Play folder   " : "";
         return extra + "X Tick   " + info + "Y Menu   LRL Add   " + play + "L2 Filter   FN1 Queue   FN2 Search";
     }
 
@@ -911,18 +911,6 @@ public:
                 if (view_) {  // one channel at a time
                     int n = slots_ < 0 ? default_slots() : slots_;
                     first_ = std::max(0, std::min(channels_ - n, first_ + (b == Btn::LRight ? 1 : -1)));
-                    return;
-                }
-                if (!app.repeating() && p.current() && p.current()->subsong_id) {
-                    long id = p.current()->subsong_id;
-                    TuneMaker tunes = [id](int& left_out) {
-                        left_out = 0;
-                        QueueItem q;
-                        q.id = id;
-                        return std::vector<QueueItem>{q};
-                    };
-                    if (b == Btn::LLeft) add_to_playlist_menu(app, tunes, nullptr, MenuExtra());
-                    else add_to_queue_menu(app, tunes, nullptr, MenuExtra());
                 }
                 return;
             default: break;
@@ -941,6 +929,7 @@ public:
                 else p.seek(p.position() + 10);
                 break;
             case Btn::L1: case Btn::R1: case Btn::L2: case Btn::R2:
+                if (app.repeating()) break;  // a held L1 or R1 skips once
                 if (!app.skip(b)) app.toast("End of the queue");
                 break;
             case Btn::X: show_info(true); break;
@@ -975,7 +964,12 @@ public:
         tune_path_ = path;
         tune_id_ = id;
         tempo_ = 1.0;
+        scrubbed_ = false;
         first_ = 0;
+        if (!app.setting_int("keep_view", 0)) {  // the default view, and the stick back to normal
+            view_ = false;
+            slots_ = -1;
+        }
         names_.clear();
         scopes_.clear();
         if (scrub_ && (!now || !now->song->can_scrub())) scrub_ = false;
@@ -1051,8 +1045,11 @@ public:
         // changed but the stick is back to normal.
         std::vector<std::pair<std::string, Color>> badges;
         double base = now ? p.tempo_bpm() : 0;
-        if ((scrub_ || tempo_ != 1.0) && base > 0)
-            badges.push_back({std::to_string(std::lround(base * tempo_)) + "/" + std::to_string(std::lround(base)) + " bpm",
+        // The tune's tempo; once the scrubber has been on for this tune, the
+        // tempo playing and the tune's own.
+        if (scrub_) scrubbed_ = true;
+        if (base > 0)
+            badges.push_back({(scrubbed_ ? std::to_string(std::lround(base * tempo_)) + "/" : "") + std::to_string(std::lround(base)) + " bpm",
                               scrub_ ? theme::ACCENT : theme::TEXT_DIM});
         if (view_ || slots_ >= 0 || first_ > 0) badges.push_back({"Custom View", view_ ? theme::ACCENT : theme::TEXT_DIM});
         app.draw_header(g, "Now Playing", right, false, badges);
@@ -1282,7 +1279,7 @@ public:
         if (scrub_) return "UDR Row   LRR BPM   PressR Done";
         return std::string("\xe2\x86\x91\xe2\x86\x93 Rate   \xe2\x86\x90\xe2\x86\x92 Seek   L1/R1 Track   ") +
                (app.player().has_subsongs() ? "L2/R2 Subsong   " : "") +
-               (app.player().has_current() ? "X Notes   HoldX Info   LRL Add   " : "") + "Y Menu   PressL View   PressR Scrub";
+               (app.player().has_current() ? "X Notes   HoldX Info   " : "") + "Y Menu   PressL View   PressR Scrub";
     }
 
 private:
@@ -1299,6 +1296,7 @@ private:
     bool extras_shown_ = false;
     int extras_slots_ = 0;
     double tempo_ = 1.0;
+    bool scrubbed_ = false;  // the scrubber has been on for this tune
     std::string tune_path_;
     long tune_id_ = -1;
     std::vector<Named> names_;                  // per channel: the last instrument named
@@ -1432,8 +1430,7 @@ public:
             case Btn::LLeft: case Btn::LRight:
                 if (!app.repeating()) stick_menu(b == Btn::LLeft);
                 return;
-            case Btn::RPress: sort_block(); return;
-            case Btn::LPress: case Btn::RLeft: case Btn::RRight: return;
+            case Btn::LPress: case Btn::RPress: case Btn::RLeft: case Btn::RRight: return;
             default: break;
         }
         int n = static_cast<int>(rows_.size());
@@ -1481,6 +1478,8 @@ public:
                 if (editable() && ticking()) {
                     set_off(ticked_, b == Btn::L2 ? 1 : 0);
                     ticked_.clear();
+                } else if (b == Btn::R2) {
+                    sort_block();  // inside an open group
                 }
                 break;
             default: break;
@@ -1604,7 +1603,7 @@ public:
             for (int k : indices(row)) all_off = all_off && items_[k].off;
             played = played || all_off;
             bool open = open_.count(run_key(row.first)) > 0;
-            g.text(8, y + 9, open ? "[-]" : "[+]", 16, playing ? theme::ACCENT : played ? theme::HIDDEN_NAME : theme::TEXT_DIM);
+            g.text(8, y + 10, open ? "[-]" : "[+]", 14, playing ? theme::ACCENT : played ? theme::HIDDEN_NAME : theme::TEXT_DIM);
             const std::string& source = items_[row.first].folder;
             bool list = source.compare(0, strlen(kPlaylistSource), kPlaylistSource) == 0;
             bool song = !list && is_playable(source);  // the subsongs of one file
@@ -1625,7 +1624,7 @@ public:
     }
 
     std::string hints() override {
-        std::string fold, sort = block_sort() >= 0 ? "PressR Sort   " : "";
+        std::string fold, sort = block_sort() >= 0 ? "R2 Sort   " : "";
         if (list_.sel < static_cast<int>(rows_.size())) {
             const Row& row = rows_[list_.sel];
             bool open = open_.count(run_key(row.first)) > 0;
@@ -2138,6 +2137,7 @@ public:
             {"Tunes that never end play for", "default_seconds", {"2 minutes", "3 minutes", "5 minutes", "10 minutes"}, {120, 180, 300, 600}, 180},
             {std::string("Take a screenshot with ") + kSelectSign + " + " + kStartSign, "screenshots", {"Off", "On"}, {0, 1}, 1},
             {"Skip with L1/R1 and L2/R2 while the screen is off", "dark_skip", {"Off", "On"}, {0, 1}, 0},
+            {"Tracker view for the next tune", "keep_view", {"Back to the default", "Keep the custom view"}, {0, 1}, 0},
         };
     }
 
@@ -2245,7 +2245,7 @@ public:
     void key(Btn b) override {
         int page = rows() - 1;
         switch (b) {
-            case Btn::Left: case Btn::Right: notes_tab_ = !notes_tab_; top_ = 0; break;
+            case Btn::Left: case Btn::Right: case Btn::L2: case Btn::R2: notes_tab_ = !notes_tab_; top_ = 0; break;
             case Btn::Up: --top_; break;
             case Btn::Down: ++top_; break;
             case Btn::L1: top_ -= page; break;
@@ -2296,7 +2296,7 @@ public:
     }
 
     bool animated() const override { return true; }
-    std::string hints() override { return "\xe2\x86\x90\xe2\x86\x92 Info / Artist notes   \xe2\x86\x91\xe2\x86\x93 Scroll   L1/R1 Page   B/X/HoldX Back"; }
+    std::string hints() override { return "\xe2\x86\x90\xe2\x86\x92/L2/R2 Info / Artist notes   \xe2\x86\x91\xe2\x86\x93 Scroll   L1/R1 Page   B/X/HoldX Back"; }
 
 private:
     struct Line {

@@ -64,7 +64,7 @@ def main() -> None:
 
     # Ticked tunes go in the order the file manager shows them (Z-A here; the
     # highlight stays on the first file, now the last row).
-    play("SELECT,X,DOWN,DOWN,X,LRIGHT,DOWN,DOWN,A", amiga)
+    play("R2,X,DOWN,DOWN,X,LRIGHT,DOWN,DOWN,A", amiga)
     rev = sorted(tunes, reverse=True)
     assert queue() == [rev[1], rev[-1]], queue()
     db.execute("UPDATE settings SET value = '0' WHERE key = 'sort'")
@@ -92,15 +92,15 @@ def main() -> None:
     # Hold X: info from the queue.
     play("A,FN1,RIGHT,DOWN,HOLDX,B,B,R1", amiga)
 
-    # A right stick press inside an open group sorts it; five times is back to how it was.
-    play("A,FN1,RIGHT,DOWN,RPRESS", amiga)
+    # R2 inside an open group sorts it; five times is back to how it was.
+    play("A,FN1,RIGHT,DOWN,R2", amiga)
     assert set(column("sort")) == {1}
     titles = [db.execute("SELECT t.title FROM subsongs s JOIN tracks t ON t.id = s.track_id WHERE s.id = ?", (i,)).fetchone()[0]
               for i in column("subsong_id")]
     assert titles == sorted(titles, key=str.lower), titles
-    play("A,FN1,RIGHT,DOWN" + ",RPRESS" * 5, amiga)
+    play("A,FN1,RIGHT,DOWN" + ",R2" * 5, amiga)
     assert queue() == tunes and set(column("sort")) == {0}, queue()
-    play("A,FN1,RPRESS", amiga)
+    play("A,FN1,R2", amiga)
     assert set(column("sort")) == {0}, "not on the group's own row"
 
     # The lists that fill themselves from play history.
@@ -121,6 +121,8 @@ def main() -> None:
     assert play(f"FN2,{g_maybe_l},LPRESS", amiga) == "glass_rain.mod", "g?l"
     # Now Playing: the scrubber and the tracker view, engaged and left again.
     assert play("A,START,RPRESS,RDOWN,RDOWN,RUP,RRIGHT,RLEFT,RPRESS,LPRESS,LUP,LDOWN,LDOWN,LRIGHT,LLEFT,LPRESS,HOLDLPRESS", amiga) == tunes[0]
+    # In info, L2/R2 switch between the tabs like Left/Right.
+    play("A,HOLDX,R2,L2,R2,B", amiga)
     print("ok")
 
 

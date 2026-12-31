@@ -89,8 +89,8 @@ These work on every screen:
 | FN1 | Queue |
 | FN2 | Search |
 | Menu | Ask to quit |
-| Up / Down, L1 / R1 | Move and page through lists |
-| Left stick | Up and down move as the D-pad does (and rate in Now Playing). Left and right open the Add to playlist and Add to queue menus in the file manager, search, the queue, playlists and Now Playing; the D-pad does the moving left and right |
+| Up / Down, L1 / R1 | Move and page through lists (hold L1 or R1 to keep paging) |
+| Left stick | Up and down move as the D-pad does (and rate in Now Playing). Left and right open the Add to playlist and Add to queue menus in the file manager, search, the queue and playlists; the D-pad does the moving left and right. Now Playing uses the left stick for the tracker view |
 
 FN1 and FN2 also close what they open. Power belongs to the firmware and
 probably puts the whole device to sleep, which stops the music.
@@ -108,9 +108,9 @@ A menu entry that has a button of its own shows the same sign.
 | Right / Left | Expand or collapse a file's subsongs. On a folder, open it or go up |
 | X | Tick tunes for the queue or a playlist; Y then opens the actions. Once ticking, A ticks too, and holding Y with Up / Down ticks every row on the way |
 | Y | Menu: locate Now Playing (jumps to the file that is playing), random play, playlists, hide or unhide the file, screen off, library and database, settings, quit |
-| Select (━) | Change the sort: A-Z, Z-A, by file type and then name ([A-Z], [Z-A]), recently played, least recently played |
+| R2 | Change the sort: A-Z, Z-A, by file type and then name ([A-Z], [Z-A]), recently played, least recently played |
 | L2 | Filter: trackers and chip only (the default), MP3 only, or all |
-| R2 | Play everything in the highlighted folder or zip |
+| Select (━) | Play everything in the highlighted folder or zip |
 | Hold X | The highlighted tune's info and the artist's notes |
 | Left stick left | Add to playlist: the ticked tunes, or the highlighted row, to one of your playlists or a new one. Pushing left again jumps to the top of the list, or of the open file's subsongs |
 | Left stick right | Add to queue: Play now, Play next (right after the tune playing) or Play last (at the end of what is playing: the other subsongs of its file, or else the rest of its folder or playlist). Pushing right again jumps to the bottom |
@@ -131,10 +131,9 @@ row that folds open.
 | X | Artist notes |
 | Hold X | Info |
 | Y | Menu: visualizer, next channels, add to a playlist or the queue, clear the rating, hide and play next, screen off, stop random play, stop |
-| Left stick left / right | Add the tune to a playlist, or to the queue |
 | Left stick press | Tracker view on or off ("Custom View" in the top bar). While on, ▵Ⓛ▽ zooms between 2 and 16 lanes, two at a time, and ◁Ⓛ▷ moves one channel left or right; zoomed to 8 lanes or fewer, each lane also names its instrument and traces its loudness |
 | Hold left stick | Back to the view that fits the most channels (up to 16) |
-| Right stick press | Scrubber on or off, for tracker modules. While on, ▵Ⓡ▽ steps one row back or forward and ◁Ⓡ▷ changes the tempo one BPM at a time; the top bar shows it as "127/125 bpm" |
+| Right stick press | Scrubber on or off, for tracker modules. While on, ▵Ⓡ▽ steps one row back or forward and ◁Ⓡ▷ changes the tempo one BPM at a time. The top bar always shows a module's BPM, and "127/125 bpm" (playing/own) once the scrubber has been used on the tune |
 | Hold Y | Next channels, for modules with more than fit on the screen |
 | B | Back |
 
@@ -186,12 +185,11 @@ The screen stays on while the visualizer is open. See
 | Right / Left | Expand or collapse a folder, playlist or file's subsongs |
 | X | Tick the row (for a folded row, all its tunes). Once ticking, A ticks too |
 | Hold Y with Up / Down | Once something is ticked: tick every row on the way, as shift and an arrow key do on a computer |
-| L2 / R2 | Turn the ticked tunes off or on, and stop ticking. A tune that is off stays in the list, grey, with the name in italics, but is not played |
+| L2 / R2 | Turn the ticked tunes off or on, and stop ticking. A tune that is off stays in the list, grey, with the name in italics, but is not played. Not ticking, R2 inside an open folder or file changes its order: Custom (the order it came in), A-Z, Z-A, [A-Z], [Z-A] |
 | Y | The highlighted row: remove it. With tunes ticked: the actions (turn off, turn on, remove, add to a playlist or the queue, and in a playlist hide or unhide) |
 | Hold X | The tune's info and the artist's notes |
 | Left stick left / right | Add the ticked tunes, or the row, to a playlist or the queue. Pushing again jumps to the top or bottom |
 | Hold Y | Clear the queue, or empty the playlist. It asks first |
-| Press the right stick | Inside an open folder or file: change its order: Custom (the order it came in), A-Z, Z-A, [A-Z], [Z-A] |
 | Right stick up / down | Move |
 | B | Clear the ticks, or go back |
 
@@ -222,7 +220,7 @@ plays it, adds it to the queue or another playlist, renames it or deletes it.
 A green bracket under the progress bar marks the part that repeats. When the tune
 plays it again, a bracket above the bar marks each of those times.
 
-**Info** (hold X in the file manager, queue, playlists, search and Now Playing) has two pages; Left and Right
+**Info** (hold X in the file manager, queue, playlists, search and Now Playing) has two pages; Left and Right (or L2 and R2)
 switch between them, and B or X goes back:
 
 - **Info:** title, artist, format, the program it was made with, length, where
@@ -260,6 +258,7 @@ say when no loop was set. A change applies from the next tune.
 | Tunes that never end play for | 3 minutes |
 | Take a screenshot with ━ + ▶ | On |
 | Skip with L1/R1 and L2/R2 while the screen is off | Off: they turn the screen on, like any other button |
+| Tracker view for the next tune | Back to the default: each tune starts with the view that fits the most channels |
 
 ### Screenshots
 
