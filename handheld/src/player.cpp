@@ -41,9 +41,19 @@ double monotonic_seconds() {
 Player::Player(Database& db, Scanner& scanner, AudioOut* out, int sample_rate, int block)
     : db_(db), scanner_(scanner), out_(out), rate_(sample_rate), block_(block) {
     latency_ = 2.0 * block / sample_rate;  // SDL keeps about two buffers queued
+}
+
+// The output opens with the first tune, not at launch: on the Brick Pro an
+// open output made a buzzing noise while the library was being indexed.
+bool Player::open_audio() {
+    if (audio_open_) return true;
     std::string err;
-    if (!out_->start(rate_, block_, [this](int16_t* b, int n) { fill(b, n); }, err))
+    if (!out_->start(rate_, block_, [this](int16_t* b, int n) { fill(b, n); }, err)) {
         error_ = std::string("No audio output: ") + err;
+        return false;
+    }
+    audio_open_ = true;
+    return true;
 }
 
 Player::~Player() {
@@ -217,6 +227,7 @@ bool Player::start(const std::string& path, int subsong) {
         error_ = err;
         return false;
     }
+    if (!open_audio()) return false;
     std::unique_ptr<NowPlaying> np(new NowPlaying());
     np->path = path;
     np->subsong = song->subsong;
@@ -275,12 +286,15 @@ bool Player::play_from(const std::string& path, int subsong, const std::string& 
     int placed = place(items);
     int offset = static_cast<int>(std::find_if(items.begin(), items.end(), is_it) - items.begin());
     db_.set_queue_position(placed + offset);
+    prepare_next(placed + offset);
     return true;
 }
 
 // Puts tunes into the queue after the tune playing now and returns where they
 // start. A group that is playing is split there, and goes on after them. A folder already in the queue is moved there, not added again.
-int Player::place(const std::vector<QueueItem>& items) {
+int Player::place(std::vector<QueueItem> items) {
+    if (items.empty()) return static_cast<int>(db_.queue().size());
+    renumber(items);  // screens make groups with numbers of their own
     auto q = db_.queue();
     int pos = db_.queue_position();
     int at = static_cast<int>(q.size());
@@ -316,8 +330,9 @@ bool Player::play_queue_index(int index, int step) {
     while (index >= 0 && index < static_cast<int>(q.size())) {
         std::string path;
         int sub;
-        if (!db_.is_hidden(q[index].id) && db_.resolve(q[index].id, path, sub) && start(path, sub)) {
+        if (!q[index].off && !db_.is_hidden(q[index].id) && db_.resolve(q[index].id, path, sub) && start(path, sub)) {
             db_.set_queue_position(index);
+            prepare_next(index);
             return true;
         }
         index += step;
@@ -344,16 +359,67 @@ bool Player::play_items(const std::vector<QueueItem>& items, size_t start) {
 }
 
 std::vector<QueueItem> Player::playlist_group(const std::string& name, const std::vector<long>& ids) {
-    std::vector<QueueItem> out;
-    long group = new_group();
+    std::vector<QueueItem> entries;
     for (long id : ids) {
         QueueItem item;
         item.id = id;
+        entries.push_back(item);
+    }
+    return playlist_group(name, entries);
+}
+
+std::vector<QueueItem> Player::playlist_group(const std::string& name, const std::vector<QueueItem>& entries) {
+    std::vector<QueueItem> out;
+    long group = new_group();
+    for (auto& e : entries) {
+        if (db_.is_hidden(e.id)) continue;  // hidden files are never queued
+        QueueItem item;
+        item.id = e.id;
+        item.off = e.off;
         item.group = group;
         item.folder = kPlaylistSource + name;
         out.push_back(item);
     }
     return out;
+}
+
+void Player::renumber(std::vector<QueueItem>& items) {
+    std::map<long, long> numbers;  // the groups get numbers no queue group has
+    for (auto& e : items) {
+        if (!e.group) continue;
+        auto it = numbers.find(e.group);
+        if (it == numbers.end()) it = numbers.emplace(e.group, new_group()).first;
+        e.group = it->second;
+    }
+}
+
+size_t Player::add_to_queue(std::vector<QueueItem> items, Where where) {
+    items.erase(std::remove_if(items.begin(), items.end(), [&](const QueueItem& q) { return db_.is_hidden(q.id); }), items.end());
+    if (items.empty()) return 0;
+    renumber(items);
+    auto q = db_.queue();
+    int pos = db_.queue_position(), n = static_cast<int>(q.size());
+    bool next = where == Where::Next;
+    int at = n;
+    if (pos >= 0 && pos < n && where != Where::End) {
+        at = pos + 1;
+        if (!next) {
+            // The end of the block playing: the other subsongs of this file
+            // queued with it, or else the rest of its group.
+            std::string path = queue_path(q[pos]);
+            int end = pos + 1;
+            auto same_group = [&](int i) { return q[i].group == q[pos].group; };
+            while (end < n && same_group(end) && queue_path(q[end]) == path) ++end;
+            bool file_block = end > pos + 1 || (pos > 0 && same_group(pos - 1) && queue_path(q[pos - 1]) == path);
+            if (!file_block && q[pos].group)
+                while (end < n && same_group(end)) ++end;
+            at = end;
+        }
+    }
+    q.insert(q.begin() + at, items.begin(), items.end());
+    db_.set_queue(q);
+    prepare_next(pos);
+    return items.size();
 }
 
 long Player::new_group() {
@@ -363,6 +429,10 @@ long Player::new_group() {
 
 std::vector<QueueItem> Player::folder_items(const std::string& folder, int* left_out) {
     return group_items(files_under(folder), folder, kFolderIndexSeconds, left_out);
+}
+
+std::vector<QueueItem> Player::folder_items(const std::string& folder, const std::vector<std::string>& files, int* left_out) {
+    return group_items(files, folder, kFolderIndexSeconds, left_out);
 }
 
 std::vector<QueueItem> Player::group_items(const std::vector<std::string>& files, const std::string& folder,
@@ -396,6 +466,7 @@ std::vector<QueueItem> Player::group_items(const std::vector<std::string>& files
             int wanted = db_.default_subsong(rows[0].track_id);
             rows = {rows[std::min<size_t>(static_cast<size_t>(std::max(0, wanted)), rows.size() - 1)]};
         }
+        if (db_.is_hidden(rows[0].id)) continue;  // hidden files are never queued
         for (auto& r : rows) {
             QueueItem item;
             item.id = r.id;
@@ -491,17 +562,30 @@ bool Player::previous_song() {
         while (i >= 0 && queue_path(q[i]) == current_->path) --i;
     for (; i >= 0; --i) {
         std::string path = queue_path(q[i]);
-        if (path.empty() || db_.is_hidden(q[i].id)) continue;
+        if (path.empty() || q[i].off || db_.is_hidden(q[i].id)) continue;
         // Its first subsong, when the queue has them in a row.
         while (i > 0 && q[i].group && q[i - 1].group == q[i].group && queue_path(q[i - 1]) == path) --i;
         std::string file;
         int sub;
         if (db_.resolve(q[i].id, file, sub) && start(file, sub)) {
             db_.set_queue_position(i);
+            prepare_next(i);
             return true;
         }
     }
     return false;
+}
+
+void Player::prepare_next(int pos) {
+    if (!current_ || family_of(current_->path) == Family::Uade) return;  // its helper carries on to the next one
+    auto q = db_.queue();
+    for (int i = pos + 1; i < static_cast<int>(q.size()); ++i) {
+        if (q[i].off || db_.is_hidden(q[i].id)) continue;
+        if (family_of(queue_path(q[i])) == Family::Uade) uade_prepare();
+        else uade_release();
+        return;
+    }
+    uade_release();
 }
 
 void Player::seek(double seconds) {
@@ -510,6 +594,24 @@ void Player::seek(double seconds) {
     current_->song->seek(seconds);
     clear_snapshots();
     ended_ = false;
+}
+
+bool Player::step_rows(int delta) {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (!current_ || !current_->song->step_rows(delta)) return false;
+    clear_snapshots();
+    ended_ = false;
+    return true;
+}
+
+void Player::set_tempo_factor(double factor) {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (current_) current_->song->set_tempo_factor(factor);
+}
+
+double Player::tempo_bpm() {
+    std::lock_guard<std::mutex> lock(mu_);
+    return current_ ? current_->song->tempo_bpm() : 0;
 }
 
 bool Player::select_subsong(int index) {

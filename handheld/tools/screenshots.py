@@ -34,8 +34,8 @@ PERIODS = [856, 808, 762, 720, 678, 640, 604, 570, 538, 508, 480, 453,
            214, 202, 190, 180, 170, 160, 151, 143, 135, 127, 120, 113]
 
 
-def demo_mod(path: Path, title: str, seed: int, notes: tuple[str, ...] = ()) -> Path:
-    """A busier 4-channel module than the test fixture, so the pattern view has something to show."""
+def demo_mod(path: Path, title: str, seed: int, notes: tuple[str, ...] = (), channels: int = 4) -> Path:
+    """A busier module than the test fixture (4 channels unless asked), so the pattern view has something to show."""
     rng = random.Random(seed)
     waves = [bytes([0x50] * 16 + [0xB0] * 16), bytes(int(60 * ((i % 32) / 16 - 1)) & 0xFF for i in range(32)),
              bytes(rng.randrange(256) for _ in range(64))]
@@ -48,11 +48,12 @@ def demo_mod(path: Path, title: str, seed: int, notes: tuple[str, ...] = ()) -> 
             samples += (name if notes else f"inst{i + 1}".encode()).ljust(22, b"\0") + struct.pack(">HBBHH", n, 0, 48, 0, n)
         else:
             samples += name.ljust(22, b"\0") + struct.pack(">HBBHH", 0, 0, 0, 0, 1)
-    song = bytes([2, 127]) + bytes([0, 1] + [0] * 126) + b"M.K."
+    song = bytes([2, 127]) + bytes([0, 1] + [0] * 126) + (b"M.K." if channels == 4 else f"{channels}CH".encode())
     patterns = b""
     for pat in range(2):
         for row in range(64):
-            for ch in range(4):
+            for c in range(channels):
+                ch = c % 4
                 cell = b"\0\0\0\0"
                 if (ch == 0 and row % 4 == 0) or (ch == 1 and row % 8 == 2) or \
                         (ch == 2 and row % 16 == 0) or (ch == 3 and row % 2 == 1 and rng.random() < 0.6):
@@ -190,7 +191,13 @@ def main() -> None:
     shot("library", music, "Y,DOWN,DOWN,DOWN,A")
     # "li": from Q, eight right to O... down to L, then up and one left to I.
     shot("search", music, "FN2,Y" + ",RRIGHT" * 8 + ",RDOWN,RPRESS,RUP,RLEFT,RPRESS,LDOWN", frames=8)
-    shot("queue-folder", music, "R2" + ",R1" * 7 + ",FN1,RIGHT", sel=1)  # last: it changes the queue
+    shot("add-to-queue", amiga, "DOWN,LRIGHT")
+    shot("add-to-playlist", amiga, "DOWN,LLEFT")
+    shot("keyboard", music, "Y,DOWN,A,X,B,DOWN,DOWN", frames=8)
+    shot("now-playing-tracker-view", amiga, "A,LPRESS,LDOWN", frames=240)
+    shot("now-playing-scrubber", amiga, "A,RPRESS,RRIGHT,RRIGHT", frames=200)
+    shot("queue-folder", amiga, "A" + ",R1" * 7 + ",FN1,RIGHT")  # it changes the queue
+    shot("queue-ticked", amiga, "A,FN1,RIGHT,DOWN,L2,DOWN,X,DOWN,X", frames=90)
     shot("settings", music, "Y,DOWN,DOWN,DOWN,DOWN,A")
     db.execute("UPDATE tracks SET hidden = 1 WHERE id IN (SELECT track_id FROM locations WHERE path LIKE '%binary_sunrise%' OR path LIKE '%glass_rain%')")
     db.commit()

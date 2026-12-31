@@ -22,7 +22,7 @@ Five buttons work on every screen:
 
 - **Select (━)** opens the file manager.
 - **Start (▶)** opens Now Playing.
-- **FN1** opens the queue, and closes it.
+- **FN1** opens the queue, and closes it. Hold **FN1** for Playlists.
 - **FN2** opens search, and closes it.
 - **Menu** asks to quit.
 
@@ -30,8 +30,8 @@ The line at the bottom of the screen shows the main buttons of the screen you
 are on. A circled letter means press that button. A filled circle means hold it
 for half a second. **Y** opens a menu with everything else you can do there.
 
-To turn the screen off while the music keeps playing, press either stick (search
-uses the sticks for typing, so not there). The screen also goes off by itself
+To turn the screen off while the music keeps playing, choose **Screen off** in the
+menu of the file manager or Now Playing. The screen also goes off by itself
 after two minutes of music. Any button turns it back on. [Settings](#settings) can
 change the two minutes, and let the shoulder buttons skip songs while the screen
 is off.
@@ -50,7 +50,7 @@ appears on the screen: the folders on the card keep their names.
 
 **A** on a tune or subsong plays it and queues the other tunes of its folder. What
 was playing before, such as a playlist, goes on where it was once the folder has
-ended. To play a whole folder with its subfolders, highlight it and press **R2**.
+ended.
 
 ### Files with several tunes
 
@@ -62,7 +62,7 @@ Each subsong has its own rating and history.
 
 ### Sorting and filtering
 
-**Select (━)** changes the sort: A-Z, Z-A, [A-Z], [Z-A], recently
+**R2** changes the sort: A-Z, Z-A, [A-Z], [Z-A], recently
 played, least recently played. The two in brackets group the files by type, then
 sort each type by name. The last two show when each file was last played.
 
@@ -77,9 +77,36 @@ all files. The top line shows the filter when it is one of the last two.
 
 **X** ticks the highlighted file, subsong or folder. Tick as many as you like,
 then press **Y** to play them, play them next, add them to the queue or put them
-in a playlist. **B** clears the ticks.
+in a playlist. Once you are ticking, **A** ticks too, and holding **Y** while you
+press Up or Down ticks every row on the way. **B** clears the ticks. They go in
+the order the file manager shows them, and a folder, or a file with several
+subsongs, stays together as one row.
 
 ![Ticked files](screenshots/brick-pro/browser-select.png)
+
+### Adding with the left stick
+
+Push the left stick **left** for **Add to playlist**: it lists your playlists,
+with **New playlist** at the end, and adds the ticked tunes, or the
+highlighted row. Push it **right** for **Add to queue**:
+
+- **Play now** plays them straight away.
+- **Play next** puts them right after the tune you hear.
+- **Play last** puts them at the end of what is playing now: after the other
+  subsongs of the file, or else at the end of its folder or playlist, before
+  whatever was queued after that.
+
+![Add to queue](screenshots/brick-pro/add-to-queue.png)
+
+![Add to playlist](screenshots/brick-pro/add-to-playlist.png)
+
+These two menus are the same everywhere: the left stick in the file manager,
+search, the queue, playlists and the Playlists screen, and the **Add to
+queue...** and **Add to playlist...** entries of the **Y** menus (Now Playing
+has them in its menu).
+
+With either menu open, pushing the stick the same way again closes it and jumps
+to the top (left) or bottom (right) of the list, or of the open file's subsongs.
 
 ### The menu
 
@@ -100,6 +127,9 @@ oscilloscope, one lane per channel, and the progress bar.
 Modules scroll their patterns, with the playing row highlighted. SID tunes show
 the note each voice plays. The coloured bar behind each lane is how loud that
 channel is. If a tune has more channels than fit, hold **Y** for the next ones.
+Amiga custom formats such as SoundMon or Fred show a level for each side
+instead, and most of them play for the time limit in [Settings](#settings) and
+fade out, because the files don't say how long they are.
 
 - **A** or **Start** pauses and resumes.
 - **Up** and **Down** change the stars, and wrap around: **Down** on an unrated tune
@@ -111,6 +141,48 @@ channel is. If a tune has more channels than fit, hold **Y** for the next ones.
   After 3 seconds of a song, going back first returns to its start.
 - **X** opens the artist's notes. Hold **X** for info about the tune, as in the file
   manager.
+
+### Tracker view and scrubber
+
+Modules show every channel up to 16 at once, in pairs: 7 channels get 8 lanes,
+with the empty one on the right. When there are more, "(Ch 1-16 / 24)" by the
+title says which ones show, and holding **Y** shows the next ones.
+
+Press the **left stick** for the tracker view, and press it again to leave.
+While it is on, the left stick changes the lanes:
+
+- **▵Ⓛ▽** zooms in or out two channels at a time, from 2 lanes up to as many
+  as the tune fills (16 at most).
+- **◁Ⓛ▷** moves one channel left or right, so 4 lanes go from 1-4 to 2-5.
+
+The top bar shows the number of lanes, such as **8-Ch** (also for 7 channels in
+8 lanes): orange while the tracker view is on, and grey once your view differs
+from the default, even if you zoomed back to the same number of lanes, since a
+zoomed view has the names and traces. Hold the **left stick** to go back
+to the view that fits the most channels.
+
+Zoomed in to 8 lanes or fewer, the top two rows of each lane name the channel's
+latest instrument, and the bottom two trace how loud it has been lately. The
+playing row stays in the middle. A name too long for its lane waits 2.5 seconds,
+then scrolls round and round with three spaces between. The engines report how
+loud each channel is, not its waveform, so the trace is loudness over time.
+
+![The tracker view](screenshots/brick-pro/now-playing-tracker-view.png)
+
+Press the **right stick** for the scrubber, which works with tracker modules
+(MOD, XM, S3M, IT and the like); other formats say so. While it is on:
+
+- **▵Ⓡ▽** steps back or forward one row at a time.
+- **◁Ⓡ▷** takes the tempo down or up one BPM at a time.
+
+The top bar always shows a module's tempo, such as "125 bpm". Once you have
+used the scrubber on a tune, it shows the tempo playing and the tune's own, such
+as "127/125 bpm", in orange while the scrubber is on and grey once you leave it. Modules can
+change their own tempo as they play; your change keeps the same share of it, so
+a tune that goes from 125 to 150 BPM after you set 127 goes on at about 152. The
+tempo stays until the next tune starts.
+
+![The scrubber](screenshots/brick-pro/now-playing-scrubber.png)
 
 A green bracket under the progress bar marks the part of a tune that repeats. When the
 tune plays it again, a bracket above the bar marks each of those times. How often it
@@ -125,7 +197,21 @@ repeats is a [setting](#settings).
 Press **FN2** and type with the right stick: move it over the keys and press it.
 The D-pad and **A** work too. **B** deletes a letter. Results appear as you type.
 
-Pick a result with the left stick and press that stick to play it.
+Pick a result with the left stick and press that stick to play it. Push it left
+or right to add the result to a playlist or the queue, as in the file manager.
+
+**L1** and **R1** move a page of results, and **L2** and **R2** move the cursor.
+Case doesn't matter in search, so instead of shift the keyboard has a **⍰** key:
+it stands for one character or none, so "b⍰t" finds bt, bat and bit. Hold **X**
+on a result for its info.
+
+The keyboard that asks for a playlist's name is a little different. **L2** and
+**R2** move the cursor here too. The key left of Z is shift: press it for one
+capital, or on the number row one of . , - _ ' " & + ( ). Hold **A** on it for
+caps lock (⇪), and press it again to end caps lock. The ␣ key types a space.
+**Y** saves the name.
+
+![The keyboard, shifted](screenshots/brick-pro/keyboard.png)
 
 - **X** switches between track name, artist and file name. Track name also finds
   named subsongs.
@@ -142,23 +228,50 @@ that the **L2** filter lets through.
 **FN1** opens the queue from anywhere. Tunes stay in it after they play, and an
 arrow marks the current one. The tunes before it are grey.
 
-A folder or a playlist is one row: **Right** expands it
-and **Left** collapses it. Expanding the one that is playing goes straight to the tune
+A folder or a playlist is one row, with [+] in front while folded and [-] while
+open: **Right** expands it and **Left** collapses it. Expanding the one that is playing goes straight to the tune
 you hear.
 
-**A** plays from the highlighted row and **X** removes it. Hold **X** to clear the whole
-queue; it doesn't ask first, and the current tune plays on.
+**A** plays from the highlighted row, **Y** removes it, and holding **Y** clears
+the whole queue after asking; the current tune plays on.
+
+Hold **X** on a tune for its info. Push the left stick left or right to add the
+row to a playlist or the queue, as in the file manager.
+
+**X** ticks rows, as in the file manager, and once something is ticked **A**
+ticks too. Hold **Y** and press Up or Down to tick every row on the way. Then:
+
+- **L2** turns the ticked tunes off: they stay in the queue, grey and in
+  italics, but are skipped. **R2** turns them on again. Either ends the ticking.
+- **Y** opens the actions: turn off, turn on, remove, add to a playlist or the
+  queue, and in a playlist hide or unhide.
+- **B** clears the ticks.
+
+![Two tunes ticked, one turned off](screenshots/brick-pro/queue-ticked.png)
+
+Inside an open folder or file, press **R2** to change its order:
+Custom (the order it came in), A-Z, Z-A, [A-Z] and [Z-A]. The right stick also
+moves up and down.
 
 ## Playlists and ratings
 
 ![Playlists](screenshots/brick-pro/playlists.png)
 
-Open **Playlists** from the file manager's menu. The first three fill themselves:
-all tunes with 5 stars, with 4 stars, and with either.
+Hold **FN1** for **Playlists** from anywhere, or open it from the file manager's menu. The first seven fill themselves:
+all tunes with 5 stars, with 4 stars, and with either, then most played,
+recently played, never played and played once. Only the last 10 plays of a tune
+are kept, so most played counts up to 10.
 
-To make your own, tick tunes with **X** in the file manager, press **Y** and pick
-**New playlist**. In Now Playing, the menu has **Add to playlist**. Deleting a
-playlist leaves the files alone.
+Press **X** to make a new playlist; it asks for a name. Add tunes with the left
+stick in the file manager or search, or tick them, press **Y** and pick **Add to
+playlist...**. In Now Playing, the menu has **Add to playlist...** and **Add to
+queue...** too. **Y** on a playlist plays it, adds it to the queue or to another
+playlist, renames it or deletes it. Deleting a playlist leaves the files alone.
+
+Inside a playlist, the buttons are the same as in the queue: tick, turn tunes
+off and on, remove them, and sort a folder with **R2**. A playlist
+shows hidden tunes with their ∅, and you can hide or unhide ticked tunes there
+through **Y**.
 
 Playing any tune of a playlist puts the whole playlist into the queue, as one row.
 
@@ -170,9 +283,9 @@ shorter tune.
 
 ![Hidden files](screenshots/brick-pro/browser-hidden.png)
 
-Choose **Hide** in the menu of the file manager or Now Playing for tunes you never
-want to hear. They stay in the list with a burgundy ∅, but the queue leaves
-them out, and playlists and random play skip them. Hiding a file hides all its subsongs.
+Choose **Hide** in the menu of the file manager (or **Hide and play next** in Now
+Playing) for tunes you never want to hear. They stay in the list with a burgundy
+∅, but they never go into the queue, and playlists and random play skip them. Hiding a file hides all its subsongs.
 
 Press **A** on a hidden file to unhide it, or use the menu.
 
@@ -180,8 +293,8 @@ Press **A** on a hidden file to unhide it, or use the menu.
 
 ## Info and artist notes
 
-Hold **X** on a file in the file manager, or while a tune plays in Now Playing.
-**Left** and **Right** switch between the two pages. **B** goes back, and so does **X**,
+Hold **X** on a file in the file manager, a tune in the queue, a playlist or search, or while a tune plays in Now Playing.
+**Left** and **Right**, or **L2** and **R2**, switch between the two pages. **B** goes back, and so does **X**,
 pressed or held.
 
 ![Info](screenshots/brick-pro/info.png)
@@ -219,6 +332,9 @@ highlighted setting. Changes to the sound apply from the next tune.
 - **Skip with L1/R1 and L2/R2 while the screen is off:** when on, these buttons
   change the song or subsong and the screen stays off. When off, they turn the
   screen on.
+- **Tracker view for the next tune:** "Back to the default" (to begin with)
+  starts each tune with the view that fits the most channels and the tracker
+  view off. "Keep the custom view" keeps your zoom from tune to tune.
 
 ## Library and database
 

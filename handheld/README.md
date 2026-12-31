@@ -9,8 +9,8 @@ A native C++ player for tracker and chip music, drawn at the Brick Pro's full
 
 Both were taken on the device, with the player's own [screenshot buttons](#screenshots).
 
-- **Plays files as they are:** modules, C64 SID, console and computer chip
-  music, and MP3, also from inside zip files.
+- **Plays files as they are:** modules, Amiga custom formats, C64 SID, console
+  and computer chip music, and MP3, also from inside zip files.
 - **Now Playing** with scrolling patterns, a level meter per channel, an
   oscilloscope and a mark on the part that loops.
 - **Visualizer** with full-screen effects that you can add to.
@@ -30,6 +30,7 @@ Both were taken on the device, with the player's own [screenshot buttons](#scree
 | HivelyTracker replayer | AHX, HVL |
 | ST-Sound | YM (YM2 to YM6) |
 | dr_mp3 | MP3 (hidden until the L2 filter allows it) |
+| UADE 3.05 | Amiga formats with their own replay routines: SoundMon (BP), Fred, Future Composer (FC3, FC4), Jochen Hippel (HIP, SOG, SOC, HPC), Art of Noise (AON), SidMon (SID1, SID2), Delta Music, Musicline, TFMX, custom players (CUS) and more, by extension or Amiga-style prefix |
 
 Zip files open like folders: the file manager lists what's inside, and the
 database keeps each file in a zip as its own entry (for example
@@ -41,8 +42,17 @@ same folder or zip as the music file: TrackerPals then lists only those tracks,
 with their names, lengths and loops. An HES or KSS file without one always
 shows 256 tracks, because the file can't say which numbers hold music.
 
-VTX and AdLib formats (through AdPlug) are planned. Amiga custom formats
-that need UADE and MSX-native formats are not.
+UADE plays an Amiga tune by emulating the Amiga and running the format's
+original replay routine, in a helper program (`uade/uadecore` in the app
+folder). These tunes show the waveform and a level per side, without patterns.
+Most of these formats can't say how long they last, so a tune plays for the
+time limit in Settings and fades out, unless it ends or falls silent first.
+Seeking forward plays the tune ahead without sound, so a long jump takes a
+moment; going back starts it again. While UADE tunes play, the helper carries
+on from one to the next, and it starts while the tune before a UADE tune plays,
+so there is no wait.
+
+VTX and AdLib formats (through AdPlug) are planned. MSX-native formats are not.
 
 ## Install
 
@@ -76,12 +86,11 @@ These work on every screen:
 | Select (━) | File manager |
 | Start (▶) | Now Playing |
 | Select + Start | [Screenshot](#screenshots) |
-| FN1 | Queue |
+| FN1 | Queue; hold it for Playlists |
 | FN2 | Search |
 | Menu | Ask to quit |
-| Up / Down, L1 / R1 | Move and page through lists |
-| Left stick | Same as the D-pad, except in search |
-| Press either stick | Turn the screen off while the music keeps playing, except in search. Any button wakes it |
+| Up / Down, L1 / R1 | Move and page through lists (hold L1 or R1 to keep paging). A held Up or Down stops at the top or bottom; pressing it again there wraps around. Paging never wraps |
+| Left stick | Up and down move as the D-pad does (and rate in Now Playing). Left and right open the Add to playlist and Add to queue menus in the file manager, search, the queue and playlists; the D-pad does the moving left and right. Now Playing uses the left stick for the tracker view |
 
 FN1 and FN2 also close what they open. Power belongs to the firmware and
 probably puts the whole device to sleep, which stops the music.
@@ -97,12 +106,17 @@ A menu entry that has a button of its own shows the same sign.
 | A | Open the folder, or play the tune (the rest of its folder is queued too) |
 | B | Go up a folder |
 | Right / Left | Expand or collapse a file's subsongs. On a folder, open it or go up |
-| X | Tick tunes for the queue or a playlist; Y then opens the actions |
-| Y | Menu: hide or unhide the file, locate Now Playing (jumps to the file that is playing), random play, playlists, screen off, library and database, settings, quit |
-| Select (━) | Change the sort: A-Z, Z-A, by file type and then name ([A-Z], [Z-A]), recently played, least recently played |
+| X | Tick tunes for the queue or a playlist; Y then opens the actions. Once ticking, A ticks too, and holding Y with Up / Down ticks every row on the way |
+| Y | Menu: locate Now Playing (jumps to the file that is playing), random play, playlists, hide or unhide the file, screen off, library and database, settings, quit |
+| R2 | Change the sort: A-Z, Z-A, by file type and then name ([A-Z], [Z-A]), recently played, least recently played |
 | L2 | Filter: trackers and chip only (the default), MP3 only, or all |
-| R2 | Play everything in the highlighted folder or zip |
 | Hold X | The highlighted tune's info and the artist's notes |
+| Left stick left | Add to playlist: the ticked tunes, or the highlighted row, to one of your playlists or a new one. Pushing left again jumps to the top of the list, or of the open file's subsongs |
+| Left stick right | Add to queue: Play now, Play next (right after the tune playing) or Play last (at the end of what is playing: the other subsongs of its file, or else the rest of its folder or playlist). Pushing right again jumps to the bottom |
+
+Ticked tunes go into the queue or a playlist in the order the file manager
+shows them. A ticked folder, or a file with several subsongs, comes in as one
+row that folds open.
 
 **Now Playing**
 
@@ -115,7 +129,10 @@ A menu entry that has a button of its own shows the same sign.
 | L2 / R2 | Previous or next subsong. For a song without subsongs, the same as L1 / R1 |
 | X | Artist notes |
 | Hold X | Info |
-| Y | Menu: visualizer, next channels, add to a playlist, clear the rating, hide, screen off, stop random play, stop |
+| Y | Menu: visualizer, next channels, add to a playlist or the queue, clear the rating, hide and play next, screen off, stop random play, stop |
+| Left stick press | Tracker view on or off (the top bar shows the lanes, such as "8-Ch"). While on, ▵Ⓛ▽ zooms between 2 and 16 lanes, two at a time, and ◁Ⓛ▷ moves one channel left or right; zoomed to 8 lanes or fewer, each lane also names its instrument and traces its loudness |
+| Hold left stick | Back to the view that fits the most channels (up to 16) |
+| Right stick press | Scrubber on or off, for tracker modules. While on, ▵Ⓡ▽ steps one row back or forward and ◁Ⓡ▷ changes the tempo one BPM at a time. The top bar always shows a module's BPM, and "127/125 bpm" (playing/own) once the scrubber has been used on the tune |
 | Hold Y | Next channels, for modules with more than fit on the screen |
 | B | Back |
 
@@ -123,16 +140,27 @@ A menu entry that has a button of its own shows the same sign.
 
 | Button | Does |
 |---|---|
-| Left stick | Pick a result (left and right, L1 and R1: a page) |
+| Left stick up / down | Pick a result |
+| Left stick left / right | Add the result to a playlist, or to the queue (Play now, Play next or Play last) |
 | Press the left stick | Play it, and queue the rest of its folder |
+| L1 / R1 | A page of results |
 | Right stick or D-pad | Move over the keyboard |
 | Press the right stick, or A | Type the key |
+| L2 / R2 | Move the cursor |
+| ⍰ key | One character or none: "b⍰t" finds bt, bat and bit |
+| Hold X | The result's info and the artist's notes |
 | X | Search by track name (also finds named subsongs), artist or file name |
 | Y | This folder, or this folder and its subfolders. It starts from the folder open in the file manager |
 | B | Delete a letter; with nothing typed, go back |
 
 Every typed word has to match. Search covers indexed files that the L2
 filter includes, and lists up to 200.
+
+The keyboard that asks for a playlist's name has L2 / R2 for the cursor too. Its
+shift key (left of Z) gives one capital, or . , - _ ' " & + ( ) on the number row;
+holding A on it is caps lock, and pressing it again ends caps lock. The ␣ key
+types a space. The shift key shows ⇧ dim for lower case, ⇧ lit for one capital
+and ⇪ for caps lock. Y saves the name.
 
 **Visualizer** (Y in Now Playing)
 
@@ -148,12 +176,27 @@ filter includes, and lists up to 200.
 The screen stays on while the visualizer is open. See
 [Visualizer effects](#visualizer-effects) for adding your own.
 
-**Queue** (FN1)**:** a folder or playlist that was added or played as a whole is one
-row, such as "3/24", which Right expands and Left collapses. Expanding the one
-that is playing goes to the tune being played, in the middle of the screen. Tunes
-before it are grey. A plays from the highlighted row, X removes it, for a folder
-or playlist with all its tunes, and holding X clears the queue at once. A folder
-brings in up to 5,000 tunes, subfolders included.
+**Queue** (FN1) and a playlist's tunes work the same way:
+
+| Button | Does |
+|---|---|
+| A | Play from the highlighted row |
+| Right / Left | Expand or collapse a folder, playlist or file's subsongs |
+| X | Tick the row (for a folded row, all its tunes). Once ticking, A ticks too |
+| Hold Y with Up / Down | Once something is ticked: tick every row on the way, as shift and an arrow key do on a computer |
+| L2 / R2 | Turn the ticked tunes off or on, and stop ticking. A tune that is off stays in the list, grey, with the name in italics, but is not played. Not ticking, R2 inside an open folder or file changes its order: Custom (the order it came in), A-Z, Z-A, [A-Z], [Z-A] |
+| Y | The highlighted row: remove it. With tunes ticked: the actions (turn off, turn on, remove, add to a playlist or the queue, and in a playlist hide or unhide) |
+| Hold X | The tune's info and the artist's notes |
+| Left stick left / right | Add the ticked tunes, or the row, to a playlist or the queue. Pushing again jumps to the top or bottom |
+| Hold Y | Clear the queue, or empty the playlist. It asks first |
+| Right stick up / down | Move |
+| B | Clear the ticks, or go back |
+
+A folder or playlist that was added or played as a whole is one row, with
+[+] in front when it is folded and [-] when it is open, and its count, such as
+"3/24". Expanding the one that is playing goes to the tune being played, in the
+middle of the screen. Tunes before it are grey. A folder brings in up to 5,000
+tunes, subfolders included.
 
 Playing one tune from the file manager queues the other tunes of that folder
 around it, in the order shown and without subfolders. Playing a subsong does the
@@ -166,13 +209,17 @@ playlists and random play pass over them, and A on one asks whether to unhide
 it. The queue leaves them out of its list. Hiding covers all subsongs of the file. Hiding the tune that is playing
 moves on to the next one.
 
-**Playlists** starts with three lists that keep themselves up to date: 5 stars,
-4 stars, and both.
+**Playlists** starts with seven lists that keep themselves up to date: 5 stars,
+4 stars, both, most played, recently played, never played (one row per file,
+up to 500) and played once. Only the last 10 plays of a tune are kept, so most
+played counts up to 10. A playlist shows hidden tunes with their ∅; the queue
+never takes them in. X makes a new playlist and asks for its name; Y on a playlist
+plays it, adds it to the queue or another playlist, renames it or deletes it.
 
 A green bracket under the progress bar marks the part that repeats. When the tune
 plays it again, a bracket above the bar marks each of those times.
 
-**Info** (hold X in the file manager and in Now Playing) has two pages; Left and Right
+**Info** (hold X in the file manager, queue, playlists, search and Now Playing) has two pages; Left and Right (or L2 and R2)
 switch between them, and B or X goes back:
 
 - **Info:** title, artist, format, the program it was made with, length, where
@@ -191,6 +238,7 @@ switch between them, and B or X goes back:
 | NSF, GBS, HES, KSS, SAP, AY | Comment and ripper, when present | From an `.m3u` track list, when it has them |
 | SID | Comment, when present | No, the format has no place for it |
 | MP3 | ID3 comment | No |
+| UADE formats | None | No |
 
 **Looped section plays** (in Settings) is how often a tune's marked loop plays
 in all: 1, 2 (the default) or 3 times. It wins over the time limit for tunes
@@ -209,6 +257,7 @@ say when no loop was set. A change applies from the next tune.
 | Tunes that never end play for | 3 minutes |
 | Take a screenshot with ━ + ▶ | On |
 | Skip with L1/R1 and L2/R2 while the screen is off | Off: they turn the screen on, like any other button |
+| Tracker view for the next tune | Back to the default: each tune starts with the view that fits the most channels |
 
 ### Screenshots
 
@@ -297,7 +346,7 @@ driver. GitHub Actions runs the same steps in `.github/workflows/handheld.yml`.
 To try the UI on a desktop, install `libsdl2-dev`, `libsdl2-ttf-dev`,
 `libsqlite3-dev`, `libopenmpt-dev`, `libgme-dev` and `libsidplayfp-dev`, then
 run `make -C handheld desktop` (it also builds the HivelyTracker and ST-Sound
-replayers for the host). Run it from `handheld/` with
+replayers and UADE for the host). Run it from `handheld/` with
 `TP_FONTS=app/TrackerPals/fonts TP_SHADERS=app/TrackerPals/shaders build/trackerpals-desktop ~/Music`. The keyboard
 stands in for the buttons: Space is A, Left Ctrl is B, Left Shift is X, Left
 Alt is Y, E and T are L1 and R1, Tab and Backspace are L2 and R2, Right Ctrl is
@@ -306,6 +355,14 @@ Select, Return is Start and Esc is Menu. F1 and F2 are FN1 and FN2, and 8, 2 and
 
 The checks in `tests/` press buttons in this build: run them with
 `python3 handheld/tests/test_search.py` and so on.
+
+### UADE
+
+[UADE](https://zakalwe.fi/uade/) by Heikki Orsila and others is under the GNU
+GPL (version 2 or later). Its players in `uade/players` are the original Amiga
+replay routines, each under its own author's terms. The build fetches it from
+[its GitLab](https://gitlab.com/uade-music-player/uade) together with
+bencodetools and libzakalwe.
 
 ### Fonts
 

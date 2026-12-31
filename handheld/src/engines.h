@@ -15,7 +15,7 @@
 
 namespace tp {
 
-enum class Family { None, Openmpt, Gme, Sid, Hvl, Ym, Mp3 };
+enum class Family { None, Openmpt, Gme, Sid, Hvl, Ym, Mp3, Uade };
 
 struct EngineOptions {
     int sample_rate = 48000;
@@ -25,6 +25,7 @@ struct EngineOptions {
     std::string songlengths; // HVSC Songlengths.md5; optional
     int loop_passes = 2;     // how often a marked loop plays in all, 1 to 3
     double default_seconds = 180;  // play time for tunes that never end on their own
+    std::string uade_dir;    // UADE's players and its uadecore helper; empty: no UADE
 };
 
 struct SubsongInfo {
@@ -61,8 +62,17 @@ public:
     virtual bool pattern_window(int before, int after, PatternWindow& out) { (void)before; (void)after; (void)out; return false; }
     // Current note per channel ("C-4", "---") for formats without patterns.
     virtual bool channel_notes(std::vector<std::string>& out) { (void)out; return false; }
+    // The scrubber in Now Playing: step through the rows and change the speed.
+    // Only formats with patterns that the engine can jump around in.
+    virtual bool can_scrub() const { return false; }
+    virtual bool step_rows(int delta) { (void)delta; return false; }
+    virtual void set_tempo_factor(double factor) { (void)factor; }
+    virtual double tempo_bpm() { return 0; }  // 0 = unknown
+    // The instrument named by a pattern cell's instrument field ("01"), or "".
+    virtual std::string instrument_name(const std::string& cell) const { (void)cell; return ""; }
 
     std::string format, title, author;
+    std::string format_name;  // the format's full name, for the Info screen, when the chip text isn't it
     int subsong = 0;
     int subsong_count = 1;
     double duration = 0;  // everything that will play, repeats and fade included
@@ -107,5 +117,11 @@ struct Details {
 bool read_details(const std::string& path, int subsong, Details& out, std::string& err, const M3u& m3u = M3u());
 
 std::string note_name(double freq_hz);
+
+// UADE runs each Amiga tune in a helper program. The player keeps one running
+// while UADE tunes play: prepare() starts one in the background before such a
+// tune comes up, release() stops the spare when none is coming.
+void uade_prepare();
+void uade_release();
 
 }  // namespace tp

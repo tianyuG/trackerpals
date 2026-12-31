@@ -81,9 +81,19 @@ public:
     bool play_items(const std::vector<QueueItem>& items, size_t start = 0);
     // A playlist as one queue group.
     std::vector<QueueItem> playlist_group(const std::string& name, const std::vector<long>& ids);
+    std::vector<QueueItem> playlist_group(const std::string& name, const std::vector<QueueItem>& entries);
+    // Play next: right after the tune playing. Play last: at the end of the
+    // block playing, which is the other subsongs of its file queued with it,
+    // or else the rest of its group. Groups in `items` get new numbers.
+    // End: at the very end of the queue.
+    enum class Where { Next, Last, End };
+    // Hidden files are left out. Returns how many tunes went in.
+    size_t add_to_queue(std::vector<QueueItem> items, Where where);
     // Every tune under a folder or zip, as one queue group. Files that aren't
     // indexed yet are indexed, but only for a few seconds; `left_out` counts the rest.
     std::vector<QueueItem> folder_items(const std::string& folder, int* left_out = nullptr);
+    // The same with the files in the order given.
+    std::vector<QueueItem> folder_items(const std::string& folder, const std::vector<std::string>& files, int* left_out);
     std::vector<long> ids_for(const std::vector<std::pair<std::string, int>>& items);  // subsong -1 = all
     void clear_queue();
     bool start_shuffle(const std::string& folder);
@@ -100,6 +110,10 @@ public:
     bool previous_song();
     bool has_subsongs() const { return current_ && current_->song->subsong_count > 1; }
     void seek(double seconds);
+    // The scrubber: rows forward or back, and the speed (1 = as written).
+    bool step_rows(int delta);
+    void set_tempo_factor(double factor);
+    double tempo_bpm();
     bool select_subsong(int index);
     void set_rating(int rating);
     int rating();
@@ -111,14 +125,21 @@ public:
     double visual_delay = 0;
 
 private:
+    bool open_audio();
+    bool audio_open_ = false;
     void fill(int16_t* out, int frames);
     bool start(const std::string& path, int subsong);
     std::vector<QueueItem> group_items(const std::vector<std::string>& files, const std::string& folder, double seconds,
                                        int* left_out);
-    int place(const std::vector<QueueItem>& items);
+    int place(std::vector<QueueItem> items);
+    void renumber(std::vector<QueueItem>& items);
     bool next_shuffle();
+public:
     long new_group();
+private:
     std::string queue_path(const QueueItem& item);
+    // Starts UADE's helper ahead of a UADE tune that comes next, or stops the spare.
+    void prepare_next(int pos);
     long subsong_id_for(const std::string& path, int subsong);
 
     Database& db_;
