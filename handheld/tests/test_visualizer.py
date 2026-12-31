@@ -3,7 +3,9 @@ unusual ones, in the desktop build. Needs a display (xvfb-run) with OpenGL ES.
 
     xvfb-run -s "-screen 0 1024x768x24" python3 handheld/tests/test_visualizer.py
 
-TP_SHOTS=folder keeps the pictures as BMP files.
+TP_SHOTS=folder keeps the pictures as BMP files. TP_NO_GME=1 leaves out the
+tunes that need Game_Music_Emu, for a machine without a working copy.
+The NSF needs version 0.6.4 or later.
 """
 
 import os
@@ -16,6 +18,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "tools"), str(HERE.parent.parent / "tests")]
+from fixtures import make_nsf  # noqa: E402
 from screenshots import FONTS, demo_mod  # noqa: E402
 
 BIN = os.environ.get("TP_BIN", str(HERE.parent / "build" / "trackerpals-desktop"))
@@ -37,6 +40,33 @@ OWN = {
                 "changes a picture or video"),
     "header": ("void main() { gl_FragColor = vec4(1.0); }\n", "must start with"),
 }
+
+
+# Shows what an effect gets: red is the number of channels / 16, green and blue two of the levels.
+CHANNELS = ('/*{"INPUTS": [{"NAME": "channels", "TYPE": "image"}]}*/\nvoid main() {\n'
+            "  gl_FragColor = vec4(IMG_SIZE(channels).x / 16.0, IMG_PIXEL(channels, vec2(%d.5, 0.5)).r,\n"
+            "                      IMG_PIXEL(channels, vec2(%d.5, 0.5)).r, 1.0);\n}\n")
+
+
+def make_vgm(path: Path):
+    """One steady square wave, for ten seconds."""
+    commands = bytes([0x50, 0x8E, 0x50, 0x0F, 0x50, 0x90, 0x50, 0xBF, 0x50, 0xDF, 0x50, 0xFF]) + bytes([0x61, 0x44, 0xAC]) * 10 + b"\x66"
+    header = bytearray(0x40)
+    header[0:4] = b"Vgm "
+    struct.pack_into("<IIIIIII", header, 4, 0x40 + len(commands) - 4, 0x150, 3579545, 0, 0, 441000, 0)
+    struct.pack_into("<I", header, 0x34, 0x0C)
+    path.write_bytes(bytes(header) + commands)
+
+
+# Tunes without levels of their own from the library that plays them.
+TUNES = {
+    # an NSF whose first channel plays and whose second doesn't
+    "nsf": (make_nsf, (0, 1), lambda count, a, b: count == 5 and a > 0.3 and b < 0.1),
+    # no channels to be had: slices of the spectrum
+    "vgm": (make_vgm, (3, 4), lambda count, a, b: count == 8 and max(a, b) > 0.5),
+}
+for kind, (_, pair, _) in TUNES.items():
+    OWN[kind] = (CHANNELS % pair, None)
 
 
 def run(tmp: Path, music: Path, name: str, es2: bool, scale: int = 1):
@@ -80,7 +110,10 @@ def check(job):
     else:
         assert log.count(".fs: ") == 0, f"{name}: {log}"
         mean = sum(px) / len(px)
-        if name == "sizes":
+        if name in TUNES:
+            count, a, b = round(px[2] / 255 * 16), px[1] / 255, px[0] / 255
+            assert TUNES[name][2](count, a, b), f"{name}: {count} channels, levels {a:.2f} and {b:.2f}\n{log}"
+        elif name == "sizes":
             assert px[1] == 255 and px[2] == 0, f"{name}: not green: {px[:3]}"
         else:
             assert 1 < mean < 200, f"{name}: average brightness {mean:.1f}"
@@ -95,11 +128,23 @@ def main() -> None:
         demo_mod(music / "a.mod", "visualizer test", seed=3)
         names = sorted(p.stem for p in SHADERS.glob("*.fs"))
         assert names, SHADERS
-        jobs = [(tmp, music, n, es2, 1) for n in names + sorted(OWN) for es2 in (False, True)]
+        jobs = [(tmp, music, n, es2, 1) for n in names + sorted(set(OWN) - set(TUNES)) for es2 in (False, True)]
         jobs += [(tmp, music, names[0], False, 3), (tmp, music, names[1], False, 0)]
+        for kind, (make, _, _) in ({} if os.environ.get("TP_NO_GME") else TUNES).items():
+            folder = tmp / kind
+            folder.mkdir()
+            make(folder / f"a.{kind}")
+            jobs.append((tmp, folder, kind, False, 1))
         with ThreadPoolExecutor(4) as pool:
-            for line in pool.map(check, jobs):
-                print(line)
+            results = [(job, pool.submit(check, job)) for job in jobs]
+            failed = 0
+            for job, result in results:
+                try:
+                    print(result.result())
+                except AssertionError as e:
+                    failed += 1
+                    print(f"FAIL  {job[2]}: {e}")
+        sys.exit(1 if failed else 0)
 
 
 if __name__ == "__main__":
