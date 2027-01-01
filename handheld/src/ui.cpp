@@ -2,6 +2,7 @@
 
 #include <strings.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -31,12 +32,12 @@ const int kSampleRate = 48000;
 const double kHoldSeconds = 0.45;
 #ifdef TP_TRIMUI
 const int kBlock = 2048;  // Bluetooth headsets need the longer buffer
-const char* kBatteryFile = "/sys/class/power_supply/axp2202-battery/capacity";
+const char* kBatteryDir = "/sys/class/power_supply/axp2202-battery";
 volatile sig_atomic_t g_terminated = 0;
 void on_term(int) { g_terminated = 1; }
 #else
 const int kBlock = 1024;
-const char* kBatteryFile = "/dev/null";  // no battery on a desktop
+const char* kBatteryDir = "";  // no battery on a desktop
 #endif
 
 std::string clock_text() {
@@ -48,11 +49,27 @@ std::string clock_text() {
     return buf;
 }
 
-std::string battery_text() {
-    std::ifstream f(kBatteryFile);
+// The battery level, red when low and green while charging. TP_BATTERY names
+// another folder with `capacity` and `status`, for trying it on a desktop.
+struct Battery {
+    std::string text;
+    Color color = theme::TEXT_DIM;
+};
+Battery battery() {
+    const char* dir = getenv("TP_BATTERY");
+    std::string base = dir ? dir : kBatteryDir;
+    Battery b;
+    if (base.empty()) return b;
+    std::ifstream f(base + "/capacity");
     int pct;
-    if (f >> pct && pct >= 0 && pct <= 100) return std::to_string(pct) + "%";
-    return "";
+    if (!(f >> pct) || pct < 0 || pct > 100) return b;
+    b.text = std::to_string(pct) + "%";
+    std::ifstream s(base + "/status");
+    std::string status;
+    s >> status;
+    if (status == "Charging") b.color = theme::GOOD;
+    else if (pct < 15) b.color = theme::DANGER;
+    return b;
 }
 }  // namespace
 
@@ -270,7 +287,7 @@ void App::play_file(const std::string& path, int subsong, std::vector<std::strin
     int left_out = 0;
     if (player_->play_from(path, subsong, folder, files, &left_out)) {
         show_now_playing();
-        if (left_out) toast(std::to_string(left_out) + " files of this folder aren't in the queue", 3);
+        if (left_out) toast(left_out == 1 ? "1 file of this folder isn't in the queue" : std::to_string(left_out) + " files of this folder aren't in the queue", 3);
     } else {
         toast(player_->error(), 4);
     }
@@ -333,6 +350,7 @@ void App::toast(const std::string& msg, double seconds) {
 
 void App::screen_off() {
     if (!screen_on_) return;
+    stop_recording("");
     screen_on_ = false;
     gfx_.fill(0, 0, gfx_.w(), gfx_.h(), theme::BG);
     gfx_.present();
@@ -358,9 +376,11 @@ void App::play_folder(const std::string& folder) {
     if (left_out) toast("Playing " + tunes_text(items.size(), left_out), 4);
 }
 
+std::string count_of(long n, const char* one, const char* many) { return std::to_string(n) + " " + (n == 1 ? one : many); }
+
 std::string App::tunes_text(size_t tunes, int left_out) {
-    std::string s = std::to_string(tunes) + (tunes == 1 ? " tune" : " tunes");
-    if (left_out) s += " (" + std::to_string(left_out) + " files left out)";
+    std::string s = count_of(static_cast<long>(tunes), "tune", "tunes");
+    if (left_out) s += " (" + count_of(left_out, "file", "files") + " left out)";
     return s;
 }
 
@@ -369,10 +389,9 @@ std::string App::tunes_text(size_t tunes, int left_out) {
 void App::draw_header(Gfx& g, const std::string& title, const std::string& right, bool keep_end,
                       const std::vector<std::pair<std::string, Color>>& badges) {
     g.fill(0, 0, g.w(), kHeaderH, theme::PANEL);
-    std::string status = clock_text();
-    std::string bat = battery_text();
-    if (!bat.empty()) status = bat + "   " + status;
-    int sw = g.text(g.w() - 10, 8, status, 16, theme::TEXT_DIM, Align::Right);
+    int sw = g.text(g.w() - 10, 8, clock_text(), 16, theme::TEXT_DIM, Align::Right);
+    Battery bat = battery();
+    if (!bat.text.empty()) sw += g.text_width("   ", 16) + g.text(g.w() - 10 - sw - g.text_width("   ", 16), 8, bat.text, 16, bat.color, Align::Right);
     for (auto& b : badges) sw += 16 + g.text(g.w() - 26 - sw, 8, b.first, 16, b.second, Align::Right);
     int rw = 0;
     if (!right.empty()) {
@@ -417,6 +436,8 @@ void App::draw_hints(Gfx& g, const std::string& hints, int y) {
     struct Entry {
         std::vector<std::string> buttons;  // more than one: any of them does it
         std::string text;
+        std::string key;  // a key written out (L2, FN2, arrows), bright like the signs
+        std::string lead;  // "Hold " before a stick's sign, bright like the sign
     };
     const int size = 13, gap = 5;
     std::vector<Entry> entries;
@@ -426,7 +447,13 @@ void App::draw_hints(Gfx& g, const std::string& hints, int y) {
         std::string part = hints.substr(i, e - i);
         i = std::min(hints.size(), e + 3);
         if (part.empty()) continue;
-        Entry entry{{}, part};
+        Entry entry{{}, part, "", ""};
+        // "Hold PressL" (a stick held in) is one key: the word and the sign, both bright.
+        std::string lead;
+        if (part.compare(0, 5, "Hold ") == 0) {
+            lead = "Hold ";
+            part = part.substr(5);
+        }
         size_t space = part.find(' ');
         if (space != std::string::npos) {
             std::stringstream names(part.substr(0, space));
@@ -438,9 +465,10 @@ void App::draw_hints(Gfx& g, const std::string& hints, int y) {
                 joined += (joined.empty() ? "" : "/") + signs.back();
                 drawn = drawn && is_sign(signs.back()) && signs.back() != name;
             }
-            if (drawn) entry = {signs, part.substr(space + 1)};
-            else entry.text = joined + part.substr(space);
+            if (drawn) entry = {signs, part.substr(space + 1), "", lead};
+            else entry = {{}, part.substr(space), lead + joined, ""};
         }
+        width += g.text_width(entry.key, size) + g.text_width(entry.lead, size);
         for (auto& b : entry.buttons) width += g.sign_width(b, size);
         if (!entry.buttons.empty()) width += gap + static_cast<int>(entry.buttons.size() - 1) * g.text_width("/", size);
         width += g.text_width(entry.text, size);
@@ -450,11 +478,13 @@ void App::draw_hints(Gfx& g, const std::string& hints, int y) {
     int space = n > 1 ? std::max(6, std::min(20, (g.w() - 20 - width) / (n - 1))) : 0;  // a full line gets narrower gaps
     int x = 10;
     for (auto& e : entries) {
+        if (!e.lead.empty()) x += g.text(x, y + 4, e.lead, size, theme::TEXT);
         for (size_t i = 0; i < e.buttons.size(); ++i) {
             if (i) x += g.text(x, y + 4, "/", size, theme::TEXT_DIM);
             x += g.sign(x, y + 4, e.buttons[i], size, theme::TEXT);
         }
         if (!e.buttons.empty()) x += gap;
+        if (!e.key.empty()) x += g.text(x, y + 4, e.key, size, theme::TEXT);
         g.text_fit(x, y + 4, std::max(0, g.w() - 10 - x), e.text, size, theme::TEXT_DIM);
         x += g.text_width(e.text, size) + space;
     }
@@ -503,16 +533,42 @@ bool App::pair_down(Btn b) {
     bool& down = b == Btn::Select ? select_down_ : start_down_;
     bool other = b == Btn::Select ? start_down_ : select_down_;
     if (down) return true;  // a keyboard repeating the key
-    if (!screen_on_ || !setting_int("screenshots", 1)) return false;
+    if (!screen_on_) return false;
+    bool combo = setting_int("screenshots", 1) || recorder_.active();
+    // Start always waits for the release, so that holding it can pause.
+    if (!combo && b == Btn::Select) return false;
     down = true;
-    waiting_ = other ? Btn::None : b;
-    if (other) handle(Btn::Screenshot);
+    if (b == Btn::Start) start_since_ = monotonic_seconds();
+    waiting_ = other && combo ? Btn::None : b;
+    if (other && combo) handle(Btn::Screenshot);
     return true;
 }
 
 bool App::repeating_now_ = false;
 
+void App::note_key(Btn b, bool down) {
+    if (!down) {
+        for (auto& k : keys_shown_)
+            if (k.b == b && !k.released) {
+                k.released = true;
+                k.last_at = monotonic_seconds();
+            }
+        return;
+    }
+    if (!recorder_.active() || b == Btn::None) return;
+    double now = monotonic_seconds();
+    auto it = std::find_if(keys_shown_.begin(), keys_shown_.end(), [b](const KeyShown& k) { return k.b == b; });
+    if (it == keys_shown_.end()) {
+        keys_shown_.push_back({b, now, now, false});
+    } else {
+        if (it->released) it->down_at = now;
+        it->last_at = now;
+        it->released = false;
+    }
+}
+
 void App::button_down(Btn b, bool repeat) {
+    note_key(b, true);
     repeating_ = repeat;
     repeating_now_ = repeat;
     if (b == Btn::Y && !repeat) y_down_ = true;
@@ -532,7 +588,7 @@ void App::button_down(Btn b, bool repeat) {
     if (b == Btn::Fn1 && !repeat && screen_on_) {  // FN1 is the queue, held it is Playlists
         held_ = b;
         held_since_ = monotonic_seconds();
-    } else if ((b == Btn::X || b == Btn::Y || b == Btn::L2 || b == Btn::A || b == Btn::LPress) && !repeat && screen_on_ && stack_.back()->wants_hold(b)) {  // wait and see
+    } else if ((b == Btn::X || b == Btn::Y || b == Btn::L2 || b == Btn::A || b == Btn::LPress || b == Btn::RPress) && !repeat && screen_on_ && stack_.back()->wants_hold(b)) {  // wait and see
         held_ = b;
         held_since_ = monotonic_seconds();
     } else {
@@ -541,6 +597,7 @@ void App::button_down(Btn b, bool repeat) {
 }
 
 void App::button_up(Btn b) {
+    note_key(b, false);
     if (b == Btn::Select || b == Btn::Start) {
         (b == Btn::Select ? select_down_ : start_down_) = false;
         if (waiting_ == b) {
@@ -578,13 +635,21 @@ void App::handle(Btn b) {
         return;
     }
     if (b == Btn::Screenshot) {
-        take_screenshot();
+        if (recorder_.active() || setting_int("screenshots", 1) == 2) toggle_recording();
+        else take_screenshot();
         return;
     }
     // Select and Start go to the file manager and Now Playing from anywhere.
     // Once there, they sort and pause.
     if (b == Btn::Select && stack_.size() > 1) {
         show_browser();
+        return;
+    }
+    if (b == Btn::HoldStart) {
+        if (player_->has_current()) {
+            player_->toggle_pause();
+            toast(player_->paused() ? "Paused" : "Playing", 1);
+        }
         return;
     }
     if (b == Btn::Start && !stack_.back()->is_now_playing()) {
@@ -604,6 +669,126 @@ void App::handle(Btn b) {
         return;
     }
     stack_.back()->key(b);
+}
+
+// Starts or stops video capture into data/videos/<date>-<time>.mkv: the
+// screen as it is drawn, and the music as it is heard.
+void App::toggle_recording() {
+    if (recorder_.active()) {
+        stop_recording("");
+        return;
+    }
+    std::string dir = cfg_.data_dir + "/videos";
+    mkdir(dir.c_str(), 0755);
+    struct statvfs st;
+    if (statvfs(dir.c_str(), &st) == 0 && static_cast<uint64_t>(st.f_bavail) * st.f_frsize < 256ull * 1024 * 1024) {
+        toast("Not enough room on the card for a video", 2);
+        return;
+    }
+    char stamp[32];
+    time_t now = time(nullptr);
+    strftime(stamp, sizeof stamp, "%Y-%m-%d-%H%M%S", localtime(&now));
+    std::string path = dir + "/" + stamp + ".mkv";
+    for (int n = 2; access(path.c_str(), F_OK) == 0; ++n) path = dir + "/" + stamp + "-" + std::to_string(n) + ".mkv";
+    std::string err;
+    if (toast_.compare(0, 5, "Video") == 0) toast_.clear();  // about the one before
+    if (!recorder_.start(path, gfx_.surface()->w, gfx_.surface()->h, 30, player_->sample_rate(), player_->audio_delay(), err)) {
+        fprintf(stderr, "video: %s %s\n", path.c_str(), err.c_str());
+        toast("Video capture could not start", 2);
+        return;
+    }
+    player_->set_recorder(&recorder_);
+    keys_shown_.clear();  // not the Select and Start that started it
+    fprintf(stderr, "video: recording %s\n", path.c_str());
+}
+
+void App::stop_recording(const std::string& why) {
+    if (!recorder_.active()) return;
+    player_->set_recorder(nullptr);
+    std::string problem = recorder_.stop();
+    if (problem.empty()) problem = why;
+    fprintf(stderr, "video: saved %s %s\n", recorder_.path().c_str(), problem.c_str());
+    toast(problem.empty() ? "Video saved" : problem + ": video saved", 2.5);
+}
+
+// While recording, a see-through box in the bottom right corner shows the
+// buttons being pressed, as signs like those in the info bar. It is drawn
+// before the frame goes to the video, so the video has it too.
+void App::draw_keys_pressed(Gfx& g) {
+    double now = monotonic_seconds();
+    auto stick = [](Btn b) { return b >= Btn::LUp && b <= Btn::RRight && b != Btn::LPress; };
+    // Gone 0.6 s after it was let go; stick pushes, which may never say so, 0.6 s after the last.
+    keys_shown_.erase(std::remove_if(keys_shown_.begin(), keys_shown_.end(),
+                                     [&](const KeyShown& k) {
+                                         return (k.released || stick(k.b)) && now - k.last_at > 0.6;
+                                     }),
+                      keys_shown_.end());
+    if (keys_shown_.empty()) return;
+    std::vector<std::string> labels;
+    std::vector<bool> down;  // still held: keys held together get a + between them
+    while (keys_shown_.size() > 6) keys_shown_.erase(keys_shown_.begin());
+    for (const auto& k : keys_shown_) {
+        bool held = !k.released && now - k.down_at > 0.5;
+        std::string name;
+        switch (k.b) {
+            case Btn::A: name = held ? "HoldA" : "A"; break;
+            case Btn::B: name = held ? "HoldB" : "B"; break;
+            case Btn::X: name = held ? "HoldX" : "X"; break;
+            case Btn::Y: name = held ? "HoldY" : "Y"; break;
+            case Btn::Up: name = "\u2191"; break;
+            case Btn::Down: name = "\u2193"; break;
+            case Btn::Left: name = "\u2190"; break;
+            case Btn::Right: name = "\u2192"; break;
+            case Btn::L1: name = "L1"; break;
+            case Btn::R1: name = "R1"; break;
+            case Btn::L2: name = "L2"; break;
+            case Btn::R2: name = "R2"; break;
+            case Btn::Select: name = kSelectSign; break;
+            case Btn::Start: name = kStartSign; break;
+            case Btn::Menu: name = "MENU"; break;
+            case Btn::Fn1: name = "FN1"; break;
+            case Btn::Fn2: name = "FN2"; break;
+            case Btn::LUp: name = "\u25B5\u24C1"; break;
+            case Btn::LDown: name = "\u24C1\u25BD"; break;
+            case Btn::LLeft: name = "\u25C1\u24C1"; break;
+            case Btn::LRight: name = "\u24C1\u25B7"; break;
+            case Btn::RUp: name = "\u25B5\u24C7"; break;
+            case Btn::RDown: name = "\u24C7\u25BD"; break;
+            case Btn::RLeft: name = "\u25C1\u24C7"; break;
+            case Btn::RRight: name = "\u24C7\u25B7"; break;
+            case Btn::LPress: name = "PressL"; break;
+            case Btn::RPress: name = "PressR"; break;
+            default: continue;
+        }
+        labels.push_back(button_sign(g, name));
+        down.push_back(!k.released && !stick(k.b));
+    }
+    if (labels.empty()) return;
+    const int size = 18;
+    auto sep = [&](size_t i) { return down[i - 1] && down[i] ? std::string(" + ") : std::string("  "); };
+    int w = 0;
+    for (size_t i = 0; i < labels.size(); ++i)
+        w += (i ? g.text_width(sep(i), size) : 0) + (is_sign(labels[i]) ? g.sign_width(labels[i], size) : g.text_width(labels[i], size));
+    int bw = w + 24, bh = 32, x = g.w() - 12 - bw, y = g.h() - kHintsH - bh - 48;  // clear of Now Playing's bar
+    // Light and see-through with black keys (Tianyu): stands out on the dark screens.
+    const Color ink{0, 0, 0}, plus{70, 70, 70};
+    g.blend(x, y, bw, bh, Color{236, 236, 240}, 200);
+    int tx = x + 12, ty = y + (bh - g.line_height(size)) / 2;
+    for (size_t i = 0; i < labels.size(); ++i) {
+        if (i) tx += g.text(tx, ty, sep(i), size, plus);
+        tx += is_sign(labels[i]) ? g.sign(tx, ty, labels[i], size, ink) : g.text(tx, ty, labels[i], size, ink);
+    }
+}
+
+// A red mark and the time so far, drawn after the frame went to the video.
+void App::draw_recording(Gfx& g) {
+    int secs = static_cast<int>(recorder_.seconds());
+    char label[32];
+    snprintf(label, sizeof label, "REC %d:%02d", secs / 60, secs % 60);
+    int w = g.text_width(label, 14) + 36, x = (g.w() - w) / 2, y = 6;
+    g.fill(x, y, w, 26, theme::PANEL_HI);
+    if (secs % 2 == 0 || recorder_.seconds() - secs < 0.5) g.fill(x + 10, y + 8, 10, 10, theme::DANGER);
+    g.text(x + 28, y + 4, label, 14, theme::TEXT);
 }
 
 // Saves what is on the screen as data/screenshots/<date>-<time>.png.
@@ -669,19 +854,34 @@ void App::draw(double t) {
     }
 }
 
+// Buffers the sound card got late, in the log when there are new ones: a late
+// buffer is a gap in the sound, which tells a gap apart from noise made elsewhere.
+void App::log_audio_lateness() {
+    double now = monotonic_seconds();
+    if (now < late_logged_at_ + 5) return;
+    late_logged_at_ = now;
+    const AudioStats& st = player_->output().stats;
+    int late = st.late;
+    if (late == late_logged_) return;
+    fprintf(stderr, "audio: %d late buffers so far (+%d), load %d%%, worst %d%%, %s\n", late, late - late_logged_,
+            st.load_pct.load(), st.peak_load_pct.load(), bg_->busy() ? "indexing" : recorder_.active() ? "recording" : "idle");
+    late_logged_ = late;
+}
+
 void App::run() {
-    const int kYDown = -1, kYUp = -2;
+    const int kYDown = -1, kYUp = -2, kWait = -3;
     std::vector<int> script;  // buttons by number
     {
         std::stringstream ss(cfg_.script);
         std::string k;
         const char* names[] = {"UP", "DOWN", "LEFT", "RIGHT", "A", "B", "X", "Y", "L1", "R1", "L2", "R2", "SELECT", "START", "MENU",
                                "POWER", "HOLDX", "HOLDY", "FN1", "FN2", "LUP", "LDOWN", "LLEFT", "LRIGHT", "LPRESS",
-                               "RUP", "RDOWN", "RLEFT", "RRIGHT", "RPRESS", "SCREENSHOT", "HOLDL2", "HOLDA", "HOLDLPRESS", "HOLDFN1"};
+                               "RUP", "RDOWN", "RLEFT", "RRIGHT", "RPRESS", "SCREENSHOT", "HOLDL2", "HOLDA", "HOLDLPRESS", "HOLDFN1", "HOLDSTART", "HOLDRPRESS"};
         while (std::getline(ss, k, ',')) {
             // Y pressed and let go, for the buttons used while it is held.
             if (k == "YDOWN") script.push_back(kYDown);
             if (k == "YUP") script.push_back(kYUp);
+            if (k == "WAIT") script.push_back(kWait);  // a pause as long as one press
             for (int i = 0; i < static_cast<int>(sizeof names / sizeof *names); ++i)
                 if (k == names[i]) script.push_back(i);
         }
@@ -704,9 +904,14 @@ void App::run() {
         pad_->poll(monotonic_seconds(), [this](Btn b) { button_down(b, pad_->repeating()); }, [this](Btn b) { button_up(b); });
         if (g_terminated) quit_ = true;
 #endif
+        // Start held on its own: pause or play, from any screen.
+        if (waiting_ == Btn::Start && start_down_ && monotonic_seconds() - start_since_ > kHoldSeconds) {
+            waiting_ = Btn::None;
+            handle(Btn::HoldStart);
+        }
         if (held_ != Btn::None && monotonic_seconds() - held_since_ > kHoldSeconds) {
             Btn b = held_ == Btn::X ? Btn::HoldX : held_ == Btn::Y ? Btn::HoldY : held_ == Btn::A ? Btn::HoldA
-                  : held_ == Btn::LPress ? Btn::HoldPressL : held_ == Btn::Fn1 ? Btn::HoldFn1 : Btn::HoldL2;
+                  : held_ == Btn::LPress ? Btn::HoldPressL : held_ == Btn::RPress ? Btn::HoldPressR : held_ == Btn::Fn1 ? Btn::HoldFn1 : Btn::HoldL2;
             held_ = Btn::None;
             handle(b);
         }
@@ -714,26 +919,43 @@ void App::run() {
             int b = script[script_pos++];
             if (b == kYDown) y_down_ = true;
             else if (b == kYUp) y_down_ = false;
-            else handle(static_cast<Btn>(b));
+            else if (b == kWait) {
+            } else {
+                note_key(static_cast<Btn>(b), true);  // pressed and let go at once
+                note_key(static_cast<Btn>(b), false);
+                handle(static_cast<Btn>(b));
+            }
         }
         graveyard_.clear();
         player_->update();
+        log_audio_lateness();
 
         double now = monotonic_seconds();
-        int off_min = setting_int("screen_off_min", 2);
-        if (screen_on_ && off_min > 0 && player_->playing() && !stack_.back()->uses_gpu() &&
-            now - last_input_ > off_min * 60.0)
+        // Idle for the set time: screen off, wherever you are and whether or not
+        // music plays. Not in the visualizer, nor while recording.
+        int off_s = setting_int("screen_off_s", setting_int("screen_off_min", 2) * 60);  // the old setting was in minutes
+        if (screen_on_ && off_s > 0 && !stack_.back()->uses_gpu() && !recorder_.active() && now - last_input_ > off_s)
             screen_off();
 
         bool gpu = stack_.back()->uses_gpu();
         // Full speed only for the visualizer, some for a moving picture or a
         // button press, and the firmware's own choice for music alone.
         bool moving = (stack_.back()->is_now_playing() && player_->playing()) || now - last_input_ < 3;
-        power_.set(!screen_on_ ? Power::Low : gpu ? Power::Full : moving ? Power::Screen : Power::Low);
+        power_.set(!screen_on_ ? Power::Low : gpu || recorder_.active() ? Power::Full : moving ? Power::Screen : Power::Low);
+        if (recorder_.active()) {
+            std::string problem = recorder_.take_problem();
+            if (!problem.empty()) stop_recording(problem);
+        }
         if (screen_on_ && gpu) {
             stack_.back()->render(now - start);
         } else if (screen_on_) {
             draw(now - start);
+            if (recorder_.active()) {
+                draw_keys_pressed(gfx_);
+                SDL_Surface* s = gfx_.surface();
+                recorder_.frame_xrgb(s->pixels, s->pitch, s->w, s->h);
+                draw_recording(gfx_);
+            }
             gfx_.present();
         }
         ++frame;

@@ -251,6 +251,15 @@ public:
     }
     ~OpenmptSong() override { openmpt_module_destroy(mod_); }
 
+    bool loop_adjustable() const override { return loop_start > kMarkedLoop && loop_end > loop_start; }
+    bool set_loop_plays(int passes) override {
+        if (!loop_adjustable()) return false;
+        change_passes(passes);
+        passes_ = passes;
+        openmpt_module_set_repeat_count(mod_, passes - 1);
+        return true;
+    }
+
     int render(int16_t* out, int frames) override {
         int done = 0;
         while (done < frames) {
@@ -282,16 +291,23 @@ public:
 
     bool can_scrub() const override { return true; }
 
-    bool step_rows(int delta) override {
-        int order = openmpt_module_get_current_order(mod_), row = openmpt_module_get_current_row(mod_) + delta;
+    bool step_rows(int delta, bool again) override {
+        int order = openmpt_module_get_current_order(mod_), row = openmpt_module_get_current_row(mod_);
+        // Each step plays a moment of its row, which can reach the next row: going on
+        // from the one stepped to keeps a held stick going back, not creeping forward.
+        if (again && step_order_ >= 0) order = step_order_, row = step_row_;
+        row += delta;
         int orders = openmpt_module_get_num_orders(mod_);
         auto rows_of = [&](int o) { return openmpt_module_get_pattern_num_rows(mod_, openmpt_module_get_order_pattern(mod_, o)); };
         while (row < 0 && order > 0) row += rows_of(--order);
         while (order < orders && row >= rows_of(order)) row -= rows_of(order++);
         if (order >= orders || row < 0) return false;
         openmpt_module_set_position_order_row(mod_, order, row);
+        step_order_ = order;
+        step_row_ = row;
         return true;
     }
+    int step_order_ = -1, step_row_ = 0;
 
     void set_tempo_factor(double factor) override { openmpt_module_ctl_set_floatingpoint(mod_, "play.tempo_factor", factor); }
     double tempo_bpm() override { return openmpt_module_get_current_tempo2(mod_); }
@@ -463,6 +479,13 @@ public:
     }
 
     void channel_levels(std::vector<float>& out) override { out = levels_; }
+
+    bool loop_adjustable() const override { return loop_start >= 0 && loop_end > loop_start; }
+    bool set_loop_plays(int passes) override {
+        if (!loop_adjustable()) return false;
+        change_passes(passes);
+        return true;
+    }
 
     int render(int16_t* out, int frames) override {
         if (gme_track_ended(emu_)) return 0;
@@ -643,6 +666,7 @@ public:
         int got = static_cast<int>(engine.play(out, static_cast<uint_least32_t>(frames * 2)) / 2);
         double start = seconds();
         frames_out += got;
+        if (listen) watch_silence(out, got);
         if (fade > 0 && seconds() > duration - fade) {
             for (int i = 0; i < got; ++i) {
                 double t = start + static_cast<double>(i) / rate;
@@ -654,6 +678,39 @@ public:
         return got;
     }
 
+    // Without a known length (no Songlengths.md5 entry), a tune ends once it
+    // has been quiet for kQuietSeconds: sound effects and jingles stop after a
+    // second or two instead of playing the time limit. The SID's output sits on
+    // a slowly moving offset, so quiet means hardly any swing within a block.
+    bool listen = false;
+    static constexpr double kQuietSeconds = 3.0;
+    long quiet_from = 0;
+    bool heard = false;
+    int loudest = 0;
+
+    void watch_silence(const int16_t* out, int got) {
+        int lo = 32767, hi = -32768;
+        for (int i = 0; i < got; ++i) {
+            int v = (out[2 * i] + out[2 * i + 1]) / 2;
+            lo = std::min(lo, v);
+            hi = std::max(hi, v);
+        }
+        // Some chip models let a silent voice's waveform leak through faintly:
+        // under 1% of the loudest so far counts as quiet.
+        loudest = std::max(loudest, hi - lo);
+        if (got > 0 && hi - lo > std::max(96, loudest / 100)) {
+            heard = true;
+            quiet_from = frames_out;
+            return;
+        }
+        // Quiet from the start counts too, but only after three times as long.
+        double quiet = static_cast<double>(frames_out - quiet_from) / rate;
+        if (quiet >= (heard ? kQuietSeconds : 3 * kQuietSeconds)) {
+            duration = seconds();  // the end is now; the time shown follows
+            fade = 0;
+        }
+    }
+
     double position() override { return seconds(); }
 
     // Emulating forward is slow on a handheld, so seeking only goes back to the
@@ -663,6 +720,9 @@ public:
             tune->selectSong(static_cast<unsigned>(subsong + 1));
             engine.load(tune.get());
             frames_out = 0;
+            quiet_from = 0;
+            heard = false;
+            loudest = 0;
         }
     }
 
@@ -760,6 +820,7 @@ std::unique_ptr<Song> open_sid(const std::string& path, int sub, const EngineOpt
     } else {
         s->duration = opts.default_seconds + kFadeSeconds;
         s->fade = kFadeSeconds;
+        s->listen = true;
     }
     s->chips = std::max(1, static_cast<int>(info->sidChips()));
     for (int c = 0; c < s->chips; ++c)
@@ -855,6 +916,14 @@ public:
         frame_.resize(static_cast<size_t>(rate_ / 50) * 2);
     }
     ~HvlSong() override { hvl_FreeTune(ht_); }
+
+    bool loop_adjustable() const override { return loop_start > kMarkedLoop && loop_end > loop_start; }
+    bool set_loop_plays(int passes) override {
+        if (!loop_adjustable()) return false;
+        change_passes(passes);
+        repeats_ = true;
+        return true;
+    }
 
     int render(int16_t* out, int frames) override {
         int done = 0;
@@ -988,6 +1057,16 @@ public:
         channel_names = {"A", "B", "C"};
     }
     ~YmSong() override { ymMusicDestroy(m_); }
+
+    bool loop_adjustable() const override { return loop_start > kMarkedLoop && loop_end > loop_start; }
+    bool set_loop_plays(int passes) override {
+        if (!loop_adjustable()) return false;
+        change_passes(passes);
+        passes_ = passes;
+        repeats_ = true;
+        ymMusicSetLoopMode(m_, 1);
+        return true;
+    }
 
     int render(int16_t* out, int frames) override {
         if (repeats_) frames = static_cast<int>(std::max(0L, std::min<long>(frames, static_cast<long>(duration * rate_) - frames_out_)));

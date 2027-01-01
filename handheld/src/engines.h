@@ -23,7 +23,7 @@ struct EngineOptions {
     int sid_engine = 3;      // 0 reSIDfp, 1 reSIDfp fast, 2 reSID, 3 reSID fast (default)
     std::string rom_dir;     // C64 kernal/basic/chargen for RSID tunes; optional
     std::string songlengths; // HVSC Songlengths.md5; optional
-    int loop_passes = 2;     // how often a marked loop plays in all, 1 to 3
+    int loop_passes = 2;     // how often a marked loop plays in all, 1 to 6
     double default_seconds = 180;  // play time for tunes that never end on their own
     std::string uade_dir;    // UADE's players and its uadecore helper; empty: no UADE
 };
@@ -65,9 +65,13 @@ public:
     // The scrubber in Now Playing: step through the rows and change the speed.
     // Only formats with patterns that the engine can jump around in.
     virtual bool can_scrub() const { return false; }
-    virtual bool step_rows(int delta) { (void)delta; return false; }
+    // again: go on from the row the last step went to, not from where playing has got since.
+    virtual bool step_rows(int delta, bool again) { (void)delta; (void)again; return false; }
     virtual void set_tempo_factor(double factor) { (void)factor; }
     virtual double tempo_bpm() { return 0; }  // 0 = unknown
+    // Plays the looped part this often in all from now on, for this tune only.
+    virtual bool set_loop_plays(int passes) { (void)passes; return false; }
+    virtual bool loop_adjustable() const { return false; }
     // The instrument named by a pattern cell's instrument field ("01"), or "".
     virtual std::string instrument_name(const std::string& cell) const { (void)cell; return ""; }
 
@@ -81,6 +85,12 @@ public:
     // whole tune repeats.
     double loop_start = -1, loop_end = -1;
     int loop_plays = 1;  // how often that part plays in all
+protected:
+    void change_passes(int passes) {
+        duration += (passes - loop_plays) * (loop_end - loop_start);
+        loop_plays = passes;
+    }
+public:
     std::vector<std::string> channel_names;
 };
 

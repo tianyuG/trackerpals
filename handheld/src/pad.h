@@ -23,7 +23,8 @@ private:
     void open_device();
     void close_device();
     void event(const input_event& e, double now, const std::function<void(Btn)>& press, const std::function<void(Btn)>& release);
-    void direction(Btn neg, Btn pos, int sign, int& state, double now, const std::function<void(Btn)>& press);
+    void direction(Btn neg, Btn pos, int sign, int& state, double now, const std::function<void(Btn)>& press,
+                   const std::function<void(Btn)>& release);
 
     int fd_ = -1;
     double retry_at_ = 0;

@@ -91,6 +91,17 @@ enum class BlockSort { Custom, AZ, ZA, TypeAZ, TypeZA };
 const char* block_sort_label(int sort);
 const char* const kPlaylistSource = "playlist://";
 
+// What a folder holds, its subfolders included, as far as the index knows.
+struct FolderSummary {
+    long files = 0, tunes = 0;   // tunes: subsongs counted one by one
+    long timed = 0;              // tunes whose length is known
+    double seconds = 0;          // their lengths added up
+    long hidden = 0;             // files
+    long subfolders = 0;         // folders with tunes in them, at any depth
+    long direct_subfolders = 0;  // folders with tunes in them, one level down
+    std::vector<std::pair<std::string, long>> formats;  // most files first
+};
+
 struct LibraryCounts {
     long tracks = 0;    // in the main database
     long missing = 0;   // of those, with no file on the card
@@ -126,6 +137,7 @@ public:
     void remove_location(const std::string& path);
     void mark_missing(const std::vector<std::string>& paths);
     std::vector<std::string> locations_under(const std::string& folder);
+    FolderSummary folder_summary(const std::string& folder);
     std::vector<SubsongRow> subsongs_for_path(const std::string& path);
     bool subsong(long subsong_id, SubsongRow& out);
     long subsong_id(const std::string& path, int subsong);  // 0 if unknown

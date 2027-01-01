@@ -1,4 +1,5 @@
 #include "player.h"
+#include "recorder.h"
 #include "vfs.h"
 
 #include <time.h>
@@ -41,10 +42,11 @@ double monotonic_seconds() {
 Player::Player(Database& db, Scanner& scanner, AudioOut* out, int sample_rate, int block)
     : db_(db), scanner_(scanner), out_(out), rate_(sample_rate), block_(block) {
     latency_ = 2.0 * block / sample_rate;  // SDL keeps about two buffers queued
+    // Opened at launch, so the first tune starts at once. (Opening it with the
+    // first tune kept a buzz away while indexing, but made starting slow.)
+    open_audio();
 }
 
-// The output opens with the first tune, not at launch: on the Brick Pro an
-// open output made a buzzing noise while the library was being indexed.
 bool Player::open_audio() {
     if (audio_open_) return true;
     std::string err;
@@ -53,6 +55,7 @@ bool Player::open_audio() {
         return false;
     }
     audio_open_ = true;
+    idle_since_ = monotonic_seconds();
     return true;
 }
 
@@ -80,8 +83,12 @@ void Player::fill(int16_t* out, int frames) {
         // In short pieces, so that pattern rows change on time and not only
         // once per block, which is 43 ms on the Brick Pro.
         Song& song = *current_->song;
-        for (int done = 0; done < frames && !ended_;) {
-            int want = std::min(kPiece, frames - done);
+        // No step for a while: the stick was let go, or the tune changed.
+        if (scrub_budget_.load() >= 0 && monotonic_seconds() - scrub_step_at_ > 0.45) scrub_budget_ = -1;
+        int budget = scrub_budget_.load(), limit = budget < 0 ? frames : std::min(frames, budget);
+        if (budget >= 0) scrub_budget_ = budget - limit;
+        for (int done = 0; done < limit && !ended_;) {
+            int want = std::min(kPiece, limit - done);
             int got = song.render(out + 2 * done, want);
             if (got < want) ended_ = true;
             Snapshot s;
@@ -106,6 +113,7 @@ void Player::fill(int16_t* out, int frames) {
         }
     }
 
+    if (Recorder* r = recorder_.load()) r->audio(out, frames);
     std::lock_guard<std::mutex> view(view_mu_);
     if (viewing_) {
         record(out, frames, audible_at);
@@ -520,6 +528,7 @@ void Player::toggle_pause() {
         if (!db_.queue().empty()) play_queue_index(std::max(0, db_.queue_position()));
         return;
     }
+    if (paused_) open_audio();  // it closes after a while of nothing playing
     paused_ = !paused_;
 }
 
@@ -598,8 +607,12 @@ void Player::seek(double seconds) {
 
 bool Player::step_rows(int delta) {
     std::lock_guard<std::mutex> lock(mu_);
-    if (!current_ || !current_->song->step_rows(delta)) return false;
+    // Steps close together (a held stick) go on from the last row stepped to.
+    bool again = scrub_budget_ >= 0 && monotonic_seconds() - scrub_step_at_ < 0.45;
+    if (!current_ || !current_->song->step_rows(delta, again)) return false;
     clear_snapshots();
+    scrub_budget_ = rate_ * 9 / 100;  // 90 ms of the row stepped to
+    scrub_step_at_ = monotonic_seconds();
     ended_ = false;
     return true;
 }
@@ -637,6 +650,17 @@ bool Player::select_subsong(int index) {
     return ok;
 }
 
+int Player::loop_plays() {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (!current_ || !current_->song->loop_adjustable()) return 0;
+    return current_->song->loop_plays;
+}
+
+void Player::set_loop_plays(int passes) {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (current_) current_->song->set_loop_plays(passes);
+}
+
 void Player::set_rating(int rating) {
     if (current_ && current_->subsong_id) db_.set_rating(current_->subsong_id, rating);
 }
@@ -647,7 +671,25 @@ int Player::rating() {
     return 0;
 }
 
+// On the Brick Pro the powered sound output picks up faint blips from the
+// board when the processor gets busy, though the app sends only silence. So it
+// is closed after 10 s of nothing playing (Tianyu's choice), and opens again
+// with the next tune. Not while recording a video, which takes its sound.
+void Player::close_idle_audio() {
+    bool playing = current_ && !paused_ && !ended_;
+    double now = monotonic_seconds();
+    if (playing || recorder_.load() || !audio_open_) {
+        idle_since_ = now;
+        return;
+    }
+    if (now - idle_since_ < 10) return;
+    out_->stop();
+    audio_open_ = false;
+    fprintf(stderr, "audio: output closed, nothing playing\n");
+}
+
 void Player::update() {
+    close_idle_audio();
     if (!current_) return;
     double pos;
     {

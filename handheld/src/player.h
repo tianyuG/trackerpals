@@ -112,10 +112,17 @@ public:
     void seek(double seconds);
     // The scrubber: rows forward or back, and the speed (1 = as written).
     bool step_rows(int delta);
+    // After a scrubber step only a moment of the new row is heard, then the
+    // tune holds there until the next step; let go, it plays on.
+    void end_scrub_step() { scrub_budget_ = -1; }
     void set_tempo_factor(double factor);
     double tempo_bpm();
     bool select_subsong(int index);
     void set_rating(int rating);
+    // This tune's looped part: how often it plays in all (0 = it has none that
+    // can change), and a change that lasts until another tune starts.
+    int loop_plays();
+    void set_loop_plays(int passes);
     int rating();
 
     // once per UI frame: counts plays and moves on when a track ends
@@ -124,9 +131,19 @@ public:
     double play_count_seconds = 30;
     double visual_delay = 0;
 
+    // Video capture: gets a copy of every block of sound made.
+    void set_recorder(class Recorder* r) {
+        if (r) open_audio();  // for the sound, even if nothing plays yet
+        recorder_ = r;
+    }
+    int sample_rate() const { return rate_; }
+    double audio_delay() const { return latency_ + visual_delay; }
+
 private:
     bool open_audio();
     bool audio_open_ = false;
+    double idle_since_ = 0;
+    void close_idle_audio();
     void fill(int16_t* out, int frames);
     bool start(const std::string& path, int subsong);
     std::vector<QueueItem> group_items(const std::vector<std::string>& files, const std::string& folder, double seconds,
@@ -147,6 +164,9 @@ private:
     std::unique_ptr<AudioOut> out_;
     int rate_, block_;
     double latency_;
+    std::atomic<class Recorder*> recorder_{nullptr};
+    std::atomic<int> scrub_budget_{-1};  // frames still to play after a step; -1: play on
+    double scrub_step_at_ = 0;           // when the last step came, under mu_
     long last_group_ = 0;
 
     std::mutex mu_;

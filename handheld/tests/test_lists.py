@@ -45,13 +45,30 @@ def main() -> None:
             "DOWN,DOWN,DOWN" + ",RIGHT" * 8 + ",A,Y")
     play("Y,DOWN,A,X" + ",B" * 10 + "," + keys, music)
     assert "QqQQq ." in playlists(), playlists()
+    # Hold Y gives up on the name, after asking: No keeps the keyboard, Yes leaves.
+    count = len(playlists())
+    play("Y,DOWN,A,X,HOLDY,A", music)
+    assert len(playlists()) == count, "cancelled"
+    play("Y,DOWN,A,X,HOLDY,DOWN,A,Y", music)
+    assert len(playlists()) == count + 1, "No goes back to the keyboard"
+    db.execute("DELETE FROM playlists WHERE id = (SELECT MAX(id) FROM playlists)")
+    db.commit()
     # Every Add to playlist menu ends with New playlist.
     play("DOWN,DOWN,LLEFT,DOWN,DOWN,A,Y", amiga)
     assert playlists()["Playlist 2"] == [tunes[2]], playlists()
 
-    # Pushing the stick again jumps to the top or bottom of the list.
-    assert play("DOWN,DOWN,LRIGHT,LRIGHT,A", amiga) == tunes[-1]
-    assert play("DOWN,DOWN,LLEFT,LLEFT,A", amiga) == tunes[0]
+    # In the menu, the way that opened it runs the highlighted entry (Play now
+    # here) and the other way closes it.
+    assert play("DOWN,DOWN,DOWN,LRIGHT,LRIGHT", amiga) == tunes[3]
+    assert play("DOWN,DOWN,LRIGHT,LLEFT,A", amiga) == tunes[2]
+    before = len(playlists()["Playlist 1"])
+    play("DOWN,DOWN,DOWN,DOWN,LLEFT,LLEFT", amiga)
+    assert len(playlists()["Playlist 1"]) == before + 1, "left again adds to the highlighted playlist"
+    # Now Playing: the left stick doesn't change the stars.
+    db.execute("UPDATE subsongs SET rating = NULL")
+    db.commit()
+    play("A,START,LUP,LDOWN,LUP", amiga)
+    assert db.execute("SELECT COUNT(*) FROM subsongs WHERE rating IS NOT NULL").fetchone()[0] == 0
 
     # Play last goes at the end of the block playing: the other subsongs of
     # the file, not the end of the folder. Play next goes right after.
@@ -78,9 +95,10 @@ def main() -> None:
     assert not any(column("off")), "R2 turns them on again; L2 ended the ticking"
     play("A,FN1,RIGHT,DOWN,L2,X,DOWN,A,L2", amiga)
     assert column("off")[1:4] == [1, 1, 0], "A ticks too once ticking; L2 needs ticks"
-    # Y removes the row; with tunes ticked it opens the actions: Turn off, Turn on, Remove.
-    play("A,FN1,RIGHT,DOWN,DOWN,DOWN,Y", amiga)
+    # Hold Y removes the row; Y opens the queue's menu, which B closes again.
+    play("A,FN1,RIGHT,DOWN,DOWN,DOWN,Y,B,HOLDY", amiga)
     assert queue() == tunes[:3] + tunes[4:], queue()
+    # With tunes ticked, Y opens the actions: Turn off, Turn on, Remove.
     play("A,FN1,RIGHT,DOWN,X,DOWN,X,Y,DOWN,DOWN,A", amiga)
     assert queue() == [tunes[0]] + tunes[3:], queue()
     # Hold Y with Up/Down ticks a range in the file manager too.

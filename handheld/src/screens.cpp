@@ -99,17 +99,25 @@ public:
     void key(Btn b) override {
         int n = static_cast<int>(items_.size());
         if (wants_sticks()) {
-            if (b == extra_.again) {
+            if (b == extra_.again) {  // the way that opened it runs the highlighted entry
                 if (app.repeating()) return;  // still the push that opened it
-                auto again = extra_.on_again;
-                app.pop();
-                if (again) again();
-                return;
+                b = Btn::A;
             }
             if (b == Btn::LUp || b == Btn::RUp) b = Btn::Up;
             else if (b == Btn::LDown || b == Btn::RDown) b = Btn::Down;
             else if (b == Btn::LLeft || b == Btn::LRight) b = Btn::B;  // the other way closes it
             else if (b == Btn::LPress || b == Btn::RPress) b = Btn::A;
+        }
+        for (const auto& item : items_)
+            if (item.key != Btn::None && item.key == b) {
+                auto action = item.action;
+                app.pop();
+                if (action) action();
+                return;
+            }
+        if (n && items_[list_.sel].change && (b == Btn::Left || b == Btn::Right || b == Btn::A)) {
+            items_[list_.sel].change(b == Btn::Left ? -1 : b == Btn::Right ? 1 : 0);
+            return;
         }
         if (list_.key(b, n, n)) return;
         if (b == Btn::B || b == Btn::Y || b == Btn::Menu) {
@@ -136,7 +144,10 @@ public:
             int ry = y + 48 + i * row;
             if (i == list_.sel) g.fill(x + 6, ry, w - 12, row - 2, theme::SELECTED);
             int room = w - 36;
-            if (!items_[i].button.empty()) {
+            if (items_[i].value) {
+                std::string v = "\xe2\x97\x80 " + items_[i].value() + " \xe2\x96\xb6";
+                room -= 12 + g.text(x + w - 18, ry + (row - 22) / 2, v, 18, i == list_.sel ? theme::ACCENT : theme::TEXT_DIM, Align::Right);
+            } else if (!items_[i].button.empty()) {
                 std::string sign = App::button_sign(g, items_[i].button);
                 int sx = x + w - 18, sy = ry + (row - 22) / 2;
                 room -= 12 + (App::is_sign(sign) ? g.sign(sx, sy, sign, 18, theme::TEXT_DIM, Align::Right)
@@ -151,7 +162,10 @@ public:
         }
     }
 
-    std::string hints() override { return "A Choose   B Close"; }
+    std::string hints() override {
+        if (!items_.empty() && items_[list_.sel].change) return "\xe2\x86\x94 Change   A Next   B Close";
+        return "A Choose   B Close";
+    }
 
 private:
     std::string title_;
@@ -172,13 +186,16 @@ public:
 
     bool animated() const override { return true; }  // the cursor blinks
     bool wants_sticks() const override { return true; }
-    bool wants_hold(Btn b) const override { return b == Btn::A && keyboard_.on_shift(); }
+    bool wants_hold(Btn b) const override { return b == Btn::Y || (b == Btn::A && keyboard_.on_shift()); }
 
     void key(Btn b) override {
         bool changed = false;
         if (b == Btn::B) {
             if (keyboard_.text().empty()) app.pop();
             else keyboard_.erase();
+        } else if (b == Btn::HoldY) {  // give up, after asking
+            App* a = &app;
+            app.confirm("Cancel without saving?", [a] { a->pop(); });
         } else if (b == Btn::Y || b == Btn::LPress) {
             std::string text = keyboard_.text();
             while (!text.empty() && text.back() == ' ') text.pop_back();
@@ -203,7 +220,7 @@ public:
     }
 
     std::string hints() override {
-        return std::string(keyboard_.on_shift() ? "A Shift   HoldA Caps lock" : "A Type") + "   R Key   L2/R2 Cursor   Y Done   B " +
+        return std::string(keyboard_.on_shift() ? "A Shift   HoldA Caps lock" : "A Type") + "   R Key   L2/R2 Cursor   Y Done   HoldY Cancel   B " +
                std::string(keyboard_.text().empty() ? "Cancel" : "Delete");
     }
 
@@ -240,6 +257,9 @@ void add_to_playlist_menu(App& app, TuneMaker tunes, std::function<void()> done,
             add(app.db().create_playlist(name), name);
         }));
     }});
+    // Left (the way that opens it from a list) adds, right closes.
+    extra.again = Btn::LLeft;
+    extra.notice = "\u25C1\u24C1 Add   \u24C1\u25B7 Close";
     app.menu("Add to playlist", items, std::move(extra));
 }
 
@@ -267,6 +287,9 @@ void add_to_queue_menu(App& app, TuneMaker tunes, std::function<void()> done, Me
         app.toast(how == How::Next ? n + " up next" : "Added " + n + " to the queue");
         if (done) done();
     };
+    // Right (the way that opens it from a list) adds, left closes.
+    extra.again = Btn::LRight;
+    extra.notice = "\u25C1\u24C1 Close   \u24C1\u25B7 Add";
     app.menu("Add to queue",
              {{"Play now", [add] { add(How::Now); }}, {"Play next", [add] { add(How::Next); }}, {"Play last", [add] { add(How::Last); }}},
              std::move(extra));
@@ -298,7 +321,7 @@ public:
 
     bool wants_hold(Btn b) const override {
         if (b == Btn::Y) return selecting_;
-        return b == Btn::X && list_.sel < static_cast<int>(items_.size()) && !is_folder(items_[static_cast<size_t>(list_.sel)]);
+        return b == Btn::X && list_.sel < static_cast<int>(items_.size());  // folders too: folder Info
     }
 
     int rows() const {
@@ -507,35 +530,10 @@ public:
         return [this, keys](int& left_out) { return tunes_for(keys, left_out); };
     }
 
-    // The first and last row of the block the highlight is in: the open
-    // file's subsongs, or else the whole list.
-    std::pair<int, int> block() {
-        int n = static_cast<int>(items_.size()), first = 0, last = n - 1;
-        Item* it = current();
-        if (it && it->kind == ItemKind::Subsong) {
-            first = last = list_.sel;
-            while (first > 0 && items_[first - 1].kind == ItemKind::Subsong && items_[first - 1].path == it->path) --first;
-            while (last + 1 < n && items_[last + 1].kind == ItemKind::Subsong && items_[last + 1].path == it->path) ++last;
-        }
-        return {first, last};
-    }
-
-    void stick_menu(bool left, bool jumps = true) {
+    void stick_menu(bool left) {
         TuneMaker tunes = stick_tunes();
         if (!tunes) return;
-        bool in_song = current() && current()->kind == ItemKind::Subsong;
         MenuExtra extra;
-        if (jumps) {
-        extra.again = left ? Btn::LLeft : Btn::LRight;
-        extra.notice = std::string(left ? "\u25C1\u24C1 Scroll to the top of " : "\u24C1\u25B7 Scroll to the end of ") + (in_song ? "the subsongs" : "the list");
-        extra.on_again = [this, left] {
-            auto b = block();
-            list_.sel = left ? b.first : b.second;
-            list_.clamp(static_cast<int>(items_.size()), rows());
-            scroll_start_ = -1;
-            remember();
-        };
-        }
         auto done = [this] {
             ticked_.clear();
             selecting_ = false;
@@ -547,8 +545,8 @@ public:
     void selection_menu() {
         std::string n = std::to_string(ticked_.size()) + " ticked";
         app.menu(n, {
-            {"Add to queue...", [this] { stick_menu(false, false); }},
-            {"Add to playlist...", [this] { stick_menu(true, false); }},
+            {"Add to queue...", [this] { stick_menu(false); }},
+            {"Add to playlist...", [this] { stick_menu(true); }},
             {"Clear ticks", [this] { ticked_.clear(); selecting_ = false; }},
         });
     }
@@ -579,14 +577,15 @@ public:
             items.push_back({it->hidden ? "Unhide" : "Hide", [this, path = it->path, hide = !it->hidden] { app.set_hidden(path, hide); }});
         items.push_back({"Screen off", [this] { app.screen_off(); }});
         items.push_back({"Library and database", [this] { app.push(make_library(app)); }});
-        items.push_back({"Settings", [this] { app.push(make_settings(app)); }});
+        items.push_back({"Settings", [this] { app.push(make_settings(app)); }, "X", nullptr, nullptr, Btn::X});
         items.push_back({"Quit", [this] { app.confirm("Quit TrackerPals? The music stops.", [this] { app.quit(); }); }});
         app.menu("TrackerPals", items);
     }
 
     void show_info() {
         Item* it = current();
-        if (it && (it->kind == ItemKind::File || it->kind == ItemKind::Subsong))
+        if (it && is_folder(*it)) app.push(make_folder_info(app, it->path));
+        else if (it && (it->kind == ItemKind::File || it->kind == ItemKind::Subsong))
             app.push(make_info(app, it->path, it->kind == ItemKind::Subsong ? it->subsong : -1, false));
     }
 
@@ -824,7 +823,7 @@ public:
         if (it && (it->kind == ItemKind::Subsong || it->expanded)) extra = "\xe2\x86\x90 Collapse   ";
         else if (it && it->kind == ItemKind::File && it->subsong_count > 1) extra = "\xe2\x86\x92 Expand   ";
         std::string info = it && !is_folder(*it) ? "HoldX Info   " : "";
-        return extra + "X Tick   " + info + "Y Menu   LRL Add   " + filter + "FN1 Queue (hold for Playlist)   FN2 Search";
+        return extra + "X Tick   " + info + "Y Menu   LRL Add   " + filter + "FN1 Queue   Hold FN1 Playlist   FN2 Search";
     }
 
 private:
@@ -872,6 +871,13 @@ public:
                 slots_ = -1;
                 first_ = 0;
                 return;
+            case Btn::HoldPressR:  // the tune's own speed again, scrubber off
+                scrub_ = false;
+                if (tempo_ != 1.0) {
+                    tempo_ = 1.0;
+                    p.set_tempo_factor(1.0);
+                }
+                return;
             case Btn::RPress:
                 if (!p.current()) return;
                 if (!scrub_ && !p.current()->song->can_scrub()) {
@@ -881,7 +887,7 @@ public:
                 scrub_ = !scrub_;
                 return;
             case Btn::RUp: case Btn::RDown:
-                if (scrub_) p.step_rows(b == Btn::RUp ? -1 : 1);
+                if (scrub_ && p.step_rows(b == Btn::RUp ? -1 : 1)) last_step_ = monotonic_seconds();
                 return;
             case Btn::RLeft: case Btn::RRight:
                 if (scrub_) {
@@ -898,14 +904,13 @@ public:
                 if (view_) {
                     // Up zooms in (2 channels fewer, wider), down zooms out, from 2
                     // to the most the tune fills.
-                    int most = default_slots(), n = slots_ < 0 ? most : slots_;
+                    int most = max_slots(), n = slots_ < 0 ? default_slots() : slots_;
                     n = std::max(2, std::min(most, n + (b == Btn::LUp ? -2 : 2)));
                     slots_ = n;
                     first_ = std::max(0, std::min(first_, channels_ - n));
                     return;
                 }
-                b = b == Btn::LUp ? Btn::Up : Btn::Down;
-                break;
+                return;  // the stars change with the D-pad only
             case Btn::LLeft: case Btn::LRight:
                 if (view_) {  // one channel at a time
                     int n = slots_ < 0 ? default_slots() : slots_;
@@ -934,26 +939,21 @@ public:
             case Btn::X: show_info(true); break;
             case Btn::Y: menu(); break;
             case Btn::HoldX: show_info(false); break;
-            case Btn::HoldY: next_channels(); break;
             default: break;
         }
     }
     bool wants_hold(Btn b) const override {
-        return app.player().has_current() && (b == Btn::X || b == Btn::LPress || (b == Btn::Y && more_channels()));
+        return app.player().has_current() && (b == Btn::X || b == Btn::LPress || b == Btn::RPress);
     }
 
     // Lanes on the screen by default: every channel up to 16, in pairs, so 7
     // channels get 8 lanes with the last one empty.
     int default_slots() const { return std::max(2, std::min(16, (channels_ + 1) / 2 * 2)); }
+    // Zoomed out as far as it goes: every channel up to 36. Past about 30 lanes
+    // the notes no longer fit, and the lanes show only how loud each channel is.
+    int max_slots() const { return std::max(2, std::min(36, (channels_ + 1) / 2 * 2)); }
     int lanes() const { return has_pattern_ ? (slots_ < 0 ? default_slots() : slots_) : std::min(channels_, 8); }
     bool more_channels() const { return channels_ > lanes(); }
-    // The next screenful, and back to the start after the last.
-    void next_channels() {
-        int n = lanes();
-        if (channels_ <= n) return;
-        first_ = first_ + n >= channels_ ? 0 : std::min(first_ + n, channels_ - n);
-    }
-
     // A new tune starts at its own speed, with its instruments unknown.
     void follow_tune() {
         const NowPlaying* now = app.player().current();
@@ -964,11 +964,12 @@ public:
         tune_id_ = id;
         tempo_ = 1.0;
         scrubbed_ = false;
+        held_ = Snapshot();
         first_ = 0;
-        if (!app.setting_int("keep_view", 0)) {  // the default view, and the stick back to normal
-            view_ = false;
-            slots_ = -1;
-        }
+        if (!app.setting_int("keep_view", 0)) slots_ = -1;  // the default lanes
+        // Tracker view and scrubber off for the new tune, unless Settings say
+        // to keep them on.
+        if (!app.setting_int("keep_modes", 0)) view_ = scrub_ = false;
         names_.clear();
         scopes_.clear();
         if (scrub_ && (!now || !now->song->can_scrub())) scrub_ = false;
@@ -988,9 +989,7 @@ public:
     void menu() {
         Player& p = app.player();
         std::vector<MenuItem> items;
-        items.push_back({"Visualizer", [this] { app.push(make_visualizer(app)); }});
-        if (p.current() && more_channels())
-            items.push_back({"Next channels", [this] { next_channels(); }, "HoldY"});
+        items.push_back({"Visualizer", [this] { app.push(make_visualizer(app)); }, "Y", nullptr, nullptr, Btn::Y});
         if (p.shuffling()) items.push_back({"Stop random play", [this] { app.player().stop_shuffle(); }});
         if (p.current() && p.current()->subsong_id) {
             long id = p.current()->subsong_id;
@@ -1003,6 +1002,19 @@ public:
             items.push_back({"Add to playlist...", [this, tunes] { add_to_playlist_menu(app, tunes, nullptr, MenuExtra()); }});
             items.push_back({"Add to queue...", [this, tunes] { add_to_queue_menu(app, tunes, nullptr, MenuExtra()); }});
             items.push_back({"Clear rating", [this] { app.player().set_rating(0); }});
+        }
+        if (p.loop_plays() > 0) {
+            // None = the looped part plays once; 1x to 5x = it comes round again that often.
+            auto value = [this] {
+                int loops = app.player().loop_plays() - 1;
+                return loops <= 0 ? std::string("no loop") : std::to_string(loops) + "x";
+            };
+            auto change = [this](int step) {
+                int loops = app.player().loop_plays() - 1;
+                loops = step ? std::max(0, std::min(5, loops + step)) : (loops + 1) % 6;  // A wraps around
+                app.player().set_loop_plays(loops + 1);
+            };
+            items.push_back({"Section loops for", nullptr, "", value, change});
         }
         if (p.current()) {
             bool hidden = app.db().is_hidden(p.current()->path);
@@ -1059,8 +1071,17 @@ public:
             draw_empty(g, kHeaderH + 80, "Nothing playing");
             return;
         }
+        // The stick let go (it repeats every 70 ms while held): play on.
+        if (last_step_ > 0 && (!scrub_ || monotonic_seconds() - last_step_ > 0.45)) {
+            p.end_scrub_step();
+            last_step_ = 0;
+        }
         Snapshot snap;
         bool has = p.snapshot(snap);
+        // A scrubber step throws away what was about to be heard: until the new
+        // rows come, keep showing the last ones instead of an empty view.
+        if (has) held_ = snap;
+        else if (scrub_ && held_.has_pattern) snap = held_, has = true;
         const Song& song = *now->song;
 
         // title block
@@ -1153,11 +1174,11 @@ public:
         std::vector<std::string> names = song.channel_names;
         if (names.empty()) names = {"Mix"};
         int nch = static_cast<int>(names.size());
-        int mono = 13;
-        g.mono(0, -100, "0", mono, theme::TEXT);  // make sure the glyph width is known
-        int cw = g.mono_width(mono);
         bool pattern = snap && snap->has_pattern;
         bool notes = snap && snap->has_notes;
+        int mono = pattern && lanes() > 16 ? 11 : 13;  // smaller notes when zoomed out past 16
+        g.mono(0, -100, "0", mono, theme::TEXT);  // make sure the glyph width is known
+        int cw = g.mono_width(mono);
         // The lanes: every channel up to 16 for modules (or what the tracker
         // view zoomed to), empty lanes on the right; up to 8 otherwise.
         channels_ = nch;
@@ -1220,12 +1241,16 @@ public:
                 else if (snap->levels.empty()) level = snap->master;
             }
             // The loudness bar stays between the instrument names and the scopes.
+            // Not while scrubbing: each step starts the sound afresh, and the bars
+            // would flash.
+            if (scrub_) level = 0;
             int bar_h = static_cast<int>(rows_h * std::max(0.0f, std::min(1.0f, level)));
             if (bar_h > 0) g.blend(lx + 3, rows_y + rows_h - bar_h, lane_w - 6, bar_h, level > 0.9f ? theme::METER_HOT : theme::METER, 55);
             if (col) g.vline(lx, y0, h, theme::PANEL_HI);
             std::string label = names[ch].substr(0, static_cast<size_t>(std::max(1, lane_w / 8)));
             g.text(lx + lane_w / 2, y0 + 1, label, 12, theme::TEXT_DIM, Align::Center);
             int chars = std::max(3, (lane_w - 6) / std::max(1, cw));
+            bool room_for_notes = lane_w - 6 >= 3 * cw;
             if (extras) {
                 // Left aligned; a name too long for the lane scrolls round and
                 // round, 3 spaces apart, after 2.5 seconds.
@@ -1251,7 +1276,9 @@ public:
                 }
             }
             g.clip(lx + 1, rows_y, lane_w - 2, rows_h);
-            if (pattern) {
+            if (!room_for_notes) {
+                // bars only
+            } else if (pattern) {
                 const PatternWindow& pw = snap->pattern;
                 for (size_t i = 0; i < pw.rows.size(); ++i) {
                     int r = pw.first_row + static_cast<int>(i);
@@ -1277,8 +1304,8 @@ public:
     }
 
     std::string hints() override {
-        if (view_) return "UDL Zoom   LRL Channels   PressL Done   Hold \U0001F15B Reset";
-        if (scrub_) return "UDR Row   LRR BPM   PressR Done";
+        if (view_) return "UDL Zoom   LRL Channels   PressL Done   Hold PressL Reset";
+        if (scrub_) return "UDR Row   LRR BPM   PressR Done   Hold PressR Reset";
         return std::string("\xe2\x86\x91\xe2\x86\x93 Rate   \xe2\x86\x90\xe2\x86\x92 Seek   L1/R1 Track   ") +
                (app.player().has_subsongs() ? "L2/R2 Subsong   " : "") +
                (app.player().has_current() ? "X Notes   HoldX Info   " : "") + "Y Menu   PressL View   PressR Scrub";
@@ -1291,7 +1318,7 @@ private:
     };
     bool view_ = false;     // the left stick changes the channel view
     bool scrub_ = false;    // the right stick steps rows and changes the speed
-    int slots_ = -1;        // lanes on the screen, 2 to 16; -1: as many as the tune fills
+    int slots_ = -1;        // lanes on the screen, 2 to 36; -1: the default, up to 16
     int first_ = 0;         // the first channel shown
     int channels_ = 1;
     bool has_pattern_ = false;
@@ -1299,6 +1326,8 @@ private:
     int extras_slots_ = 0;
     double tempo_ = 1.0;
     bool scrubbed_ = false;  // the scrubber has been on for this tune
+    Snapshot held_;          // the last picture of the tune, for scrubber steps
+    double last_step_ = 0;   // when the scrubber last stepped a row; 0: not holding
     std::string tune_path_;
     long tune_id_ = -1;
     std::vector<Named> names_;                  // per channel: the last instrument named
@@ -1471,10 +1500,14 @@ public:
             case Btn::Y:
                 if (!editable()) break;
                 if (ticking()) actions_menu();
+                else if (is_queue()) row_menu(row);
                 else remove(indices(row), row.folder ? source_name(items_[row.first].folder) : "");
                 break;
             case Btn::HoldY:
-                if (editable() && !ticking()) clear_all();
+                // The queue: hold Y takes the row out (never the file off the card).
+                if (editable() && !ticking() && is_queue())
+                    remove(indices(row), row.folder ? source_name(items_[row.first].folder) : "");
+                else if (editable() && !ticking()) clear_all();
                 break;
             case Btn::L2: case Btn::R2:
                 if (editable() && ticking()) {
@@ -1493,7 +1526,12 @@ public:
         const Described& d = described(items_[row.first].id);
         if (d.path.empty()) return;
         bool song = row.folder && is_playable(items_[row.first].folder);
-        if (row.folder && !song) return;
+        if (row.folder && !song) {  // a folder's group: the folder
+            const std::string& source = items_[row.first].folder;
+            if (!source.empty() && source.rfind(kPlaylistSource, 0) != 0)
+                app.push(make_folder_info(app, source));
+            return;
+        }
         app.push(make_info(app, d.path, song ? -1 : d.subsong, false));
     }
 
@@ -1513,35 +1551,27 @@ public:
         return out;
     }
 
-    // The first and last row of the open group the highlight is in, or of the list.
-    std::pair<int, int> block_rows() {
-        int n = static_cast<int>(rows_.size()), first = 0, last = n - 1;
-        if (list_.sel < n && rows_[list_.sel].inside) {
-            first = last = list_.sel;
-            while (first > 0 && rows_[first - 1].inside) --first;
-            while (last + 1 < n && rows_[last + 1].inside) ++last;
-        }
-        return {first, last};
-    }
-
-    void stick_menu(bool left, bool stick = true) {
+    void stick_menu(bool left) {
         if (rows_.empty()) return;
         auto items = chosen();
         TuneMaker tunes = [items](int& left_out) { left_out = 0; return items; };
-        bool in_group = list_.sel < static_cast<int>(rows_.size()) && rows_[list_.sel].inside;
         MenuExtra extra;
-        if (stick) {
-            extra.again = left ? Btn::LLeft : Btn::LRight;
-            extra.notice = std::string(left ? "\u25C1\u24C1 Scroll to the top of " : "\u24C1\u25B7 Scroll to the end of ") + (in_group ? "the group" : "the list");
-            extra.on_again = [this, left] {
-                auto b = block_rows();
-                list_.sel = left ? b.first : b.second;
-                list_.clamp(static_cast<int>(rows_.size()), rows());
-            };
-        }
         auto done = [this] { ticked_.clear(); };
         if (left) add_to_playlist_menu(app, tunes, done, extra);
         else add_to_queue_menu(app, tunes, done, extra);
+    }
+
+    // The queue's Y menu, for the highlighted row.
+    void row_menu(const Row& row) {
+        std::vector<MenuItem> items;
+        const Described& d = described(items_[row.first].id);
+        std::string path = row.folder && is_playable(items_[row.first].folder) ? items_[row.first].folder : d.path;
+        if (!path.empty()) {
+            items.push_back({"Locate in file manager", [this, path] { app.locate(path); }});
+            if (!row.folder) items.push_back({"Hide", [this, path] { app.set_hidden(path, true); cache_.clear(); }});
+        }
+        items.push_back({clear_label(), [this] { clear_all(); }});
+        app.menu("Queue", items);
     }
 
     // Y with tunes ticked. The menu's entries keep their own copy of the
@@ -1551,7 +1581,7 @@ public:
         std::set<int> t = ticked_;
         auto items_for = [this, t](bool left) {
             ticked_ = t;
-            stick_menu(left, false);
+            stick_menu(left);
         };
         std::vector<MenuItem> items = {
             {"Turn off", [this, t] { set_off(t, 1); ticked_.clear(); }, "L2"},
@@ -1636,6 +1666,7 @@ public:
         if (!editable()) return play_hint() + "   " + fold + sort + "B Back";
         if (ticking())
             return "X/A Tick   HoldY+\xe2\x86\x91\xe2\x86\x93 More   L2 Off   R2 On   Y Actions   LRL Add   " + sort + "B Done";
+        if (is_queue()) return play_hint() + "   " + fold + "X Tick   HoldX Info   Y Menu   HoldY Remove   LRL Add   " + sort + "B Back";
         return play_hint() + "   " + fold + "X Tick   HoldX Info   Y Remove   HoldY " + clear_label() + "   LRL Add   " + sort + "B Back";
     }
 
@@ -2135,19 +2166,24 @@ public:
         return {
             {"SID engine", "sid_engine", kSidNames, {0, 1, 2, 3}, 3},
             {"Tracker interpolation", "mpt_taps", {"8-tap sinc (best)", "Cubic", "Linear", "None"}, {8, 4, 2, 1}, 8},
-            {"Screen off while playing", "screen_off_min", {"Never", "After 1 minute", "After 2 minutes", "After 5 minutes", "After 10 minutes"}, {0, 1, 2, 5, 10}, 2},
-            {"Looped section plays", "loop_passes", {"1 time", "2 times", "3 times"}, {1, 2, 3}, 2},
+            {"Screen off after idling for (visualizer bypasses this setting)", "screen_off_s", {"Never", "30 seconds", "1 minute", "2 minutes", "5 minutes", "10 minutes"}, {0, 30, 60, 120, 300, 600}, 120},
+            {"Loopable section repeats", "loop_passes", {"No loop", "1x", "2x", "3x", "4x", "5x"}, {1, 2, 3, 4, 5, 6}, 2},
             {"Tunes that never end play for", "default_seconds", {"2 minutes", "3 minutes", "5 minutes", "10 minutes"}, {120, 180, 300, 600}, 180},
-            {std::string("Take a screenshot with ") + kSelectSign + " + " + kStartSign, "screenshots", {"Off", "On"}, {0, 1}, 1},
+            {std::string("Screenshot or video capture with ") + kSelectSign + " + " + kStartSign, "screenshots", {"Off", "Screenshot", "Video capture"}, {0, 1, 2}, 1},
             {"Skip with L1/R1 and L2/R2 while the screen is off", "dark_skip", {"Off", "On"}, {0, 1}, 0},
             {"Tracker view for the next tune", "keep_view", {"Back to the default", "Keep the custom view"}, {0, 1}, 0},
+            {"Remember tracker view and scrubber across tunes", "keep_modes", {"Off", "On"}, {0, 1}, 0},
         };
     }
+
+    // The rows that fit above the audio load lines, which stay at the bottom.
+    static const int kRowH = 52, kFooterH = 54, kTop = kHeaderH + 6;
+    int rows() const { return (kScreenH - kHintsH - kFooterH - kTop) / kRowH; }
 
     void key(Btn b) override {
         auto opts = options();
         int n = static_cast<int>(opts.size());
-        if (list_.key(b, n, n)) return;
+        if (list_.key(b, n, rows())) return;
         if (b == Btn::B) {
             app.pop();
             return;
@@ -2167,25 +2203,29 @@ public:
     void draw(Gfx& g, double) override {
         app.draw_header(g, "Settings");
         auto opts = options();
-        int y = kHeaderH + 10;
-        for (size_t i = 0; i < opts.size(); ++i) {
-            bool sel = static_cast<int>(i) == list_.sel;
-            int h = 48;
-            if (sel) g.fill(0, y, g.w(), h, theme::SELECTED);
-            const Option& o = opts[i];
+        int n = static_cast<int>(opts.size()), r = rows();
+        list_.clamp(n, r);
+        for (int i = list_.top, row = 0; i < n && row < r; ++i, ++row) {
+            int y = kTop + row * kRowH;
+            bool sel = i == list_.sel;
+            if (sel) g.fill(0, y, g.w(), kRowH - 4, theme::SELECTED);
+            const Option& o = opts[static_cast<size_t>(i)];
             int cur = app.setting_int(o.key, o.fallback);
             std::string name = "?";
             for (size_t k = 0; k < o.values.size(); ++k)
                 if (o.values[k] == cur) name = o.names[k];
-            g.text(20, y + 3, o.label, 15, theme::TEXT_DIM);
+            g.text_fit(20, y + 3, g.w() - 50, o.label, 15, theme::TEXT_DIM);
             g.text(20, y + 20, "\xe2\x97\x80  " + name + "  \xe2\x96\xb6", 18, sel ? theme::ACCENT : theme::TEXT);
-            y += h + 4;
         }
-        // How hard the current tune is on the CPU, for choosing an engine.
+        if (n > r) list_.draw_scrollbar(g, kTop, r * kRowH, n, r);
+        // How hard the current tune is on the CPU, for choosing an engine:
+        // pinned above the info bar, on black, whatever the list scrolls to.
+        int fy = kScreenH - kHintsH - kFooterH;
+        g.fill(0, fy, g.w(), kFooterH, Color{0, 0, 0});
         const AudioStats& st = app.player().output().stats;
-        g.text(20, kScreenH - kHintsH - 48, "Audio load " + std::to_string(st.load_pct) + "% of the time available, peak " +
+        g.text(20, fy + 7, "Audio load " + std::to_string(st.load_pct) + "% of the time available, peak " +
                std::to_string(st.peak_load_pct) + "%, late buffers " + std::to_string(st.late), 14, theme::TEXT_DIM);
-        g.text(20, kScreenH - kHintsH - 26, "Engine changes apply from the next tune.", 14, theme::TEXT_DIM);
+        g.text(20, fy + 29, "Engine changes apply from the next tune.", 14, theme::TEXT_DIM);
     }
 
     std::string hints() override { return "\xe2\x86\x90\xe2\x86\x92 Change   A Choose   B Back"; }
@@ -2414,7 +2454,7 @@ public:
                      app.toast("No missing files");
                      return;
                  }
-                 app.confirm("Move " + std::to_string(counts_.missing) + " missing tunes to the archive?", [this] {
+                 app.confirm("Move " + count_of(counts_.missing, "missing tune", "missing tunes") + " to the archive?", [this] {
                      int kept = 0;
                      int moved = app.db().archive_missing(&kept);
                      std::string msg = "Moved " + std::to_string(moved) + " to the archive";
@@ -2440,7 +2480,7 @@ public:
     void draw(Gfx& g, double now) override {
         app.draw_header(g, "Library and database");
         if (now - counted_at_ > 5 && !app.bg().busy()) refresh();
-        std::string line = std::to_string(counts_.tracks) + " tunes indexed, " + std::to_string(counts_.missing) +
+        std::string line = count_of(counts_.tracks, "tune", "tunes") + " indexed, " + std::to_string(counts_.missing) +
                            " missing from the card, " + std::to_string(counts_.archived) + " archived";
         g.text(20, kHeaderH + 10, line, 15, theme::TEXT_DIM);
         std::string st = app.bg().status();
@@ -2470,7 +2510,7 @@ private:
         std::string err;
         std::string file = export_library(app.db(), kind, app.data_dir() + "/exports", &count, &err);
         if (file.empty()) app.toast("Export failed: " + err, 4);
-        else app.toast("Wrote " + std::to_string(count) + " lines to " + basename_of(file), 4);
+        else app.toast("Wrote " + count_of(count, "line", "lines") + " to " + basename_of(file), 4);
     }
 
     ListView list_;
@@ -2479,6 +2519,75 @@ private:
 };
 
 }  // namespace
+
+// Hold X on a folder: what it holds, its subfolders included.
+class FolderInfoScreen : public Screen {
+public:
+    FolderInfoScreen(App& app, std::string folder) : Screen(app), folder_(std::move(folder)) {
+        FolderSummary f = app.db().folder_summary(folder_);
+        auto count = count_of;
+        lines_.push_back({"Files", count(f.files, "file", "files") + (f.tunes != f.files ? ", " + count(f.tunes, "tune", "tunes") + " with subsongs" : "")});
+        std::string length = f.timed ? long_time(f.seconds) : "Unknown";
+        if (f.timed && f.timed < f.tunes) length += ", for " + std::to_string(f.timed) + " of " + std::to_string(f.tunes) + " tunes";
+        lines_.push_back({"Total length", length});
+        lines_.push_back({"Subfolders", f.subfolders ? std::to_string(f.direct_subfolders) + " here, " + std::to_string(f.subfolders) + " in all" : "None"});
+        if (f.hidden) lines_.push_back({"Hidden", count(f.hidden, "file", "files")});
+        bool first = true;
+        for (const auto& fm : f.formats) {
+            lines_.push_back({first ? "Formats" : "", fm.first + "   " + count(fm.second, "file", "files")});
+            first = false;
+        }
+        if (!f.files) lines_.push_back({"", "No tunes found here yet"});
+    }
+
+    static std::string long_time(double s) {
+        long t = std::lround(s);
+        if (t >= 3600) return std::to_string(t / 3600) + " h " + std::to_string(t / 60 % 60) + " min";
+        if (t >= 60) return std::to_string(t / 60) + " min " + std::to_string(t % 60) + " s";
+        return std::to_string(t) + " s";
+    }
+
+    void key(Btn b) override {
+        switch (b) {
+            case Btn::Up: --top_; break;
+            case Btn::Down: ++top_; break;
+            case Btn::L1: top_ -= rows() - 1; break;
+            case Btn::R1: top_ += rows() - 1; break;
+            case Btn::B: case Btn::X: case Btn::HoldX: app.pop(); return;  // X opened it
+            default: break;
+        }
+    }
+
+    void draw(Gfx& g, double t) override {
+        app.draw_header(g, basename_of(folder_) + " \xc6\x92");
+        int n = static_cast<int>(lines_.size()), r = rows();
+        top_ = std::max(0, std::min(top_, n - r));
+        for (int i = top_, row = 0; i < n && row < r; ++i, ++row) {
+            int y = kHeaderH + 6 + row * 27;
+            if (row % 2) g.fill(0, y, g.w(), 27, theme::ROW_ALT);
+            g.text(20, y + 5, lines_[i].first, 15, theme::TEXT_DIM);
+            g.text_fit(170, y + 4, g.w() - 190, lines_[i].second, 16, theme::TEXT, t);
+        }
+        if (n > r) {
+            ListView bar;
+            bar.top = top_;
+            bar.draw_scrollbar(g, kHeaderH + 6, r * 27, n, r);
+        }
+    }
+
+    bool animated() const override { return true; }
+    std::string hints() override { return "\xe2\x86\x91\xe2\x86\x93 Scroll   L1/R1 Page   B/X/HoldX Back"; }
+
+private:
+    int rows() const { return (kScreenH - kHeaderH - 6 - kHintsH) / 27; }
+    std::string folder_;
+    std::vector<std::pair<std::string, std::string>> lines_;
+    int top_ = 0;
+};
+
+std::unique_ptr<Screen> make_folder_info(App& app, const std::string& folder) {
+    return std::unique_ptr<Screen>(new FolderInfoScreen(app, folder));
+}
 
 std::unique_ptr<Screen> make_info(App& app, const std::string& path, int subsong, bool notes) {
     return std::unique_ptr<Screen>(new InfoScreen(app, path, subsong, notes));

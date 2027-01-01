@@ -316,6 +316,17 @@ public:
 
     void swap() { SDL_GL_SwapWindow(window_); }
 
+    // Video capture: hands the finished picture over, when one is wanted.
+    void capture(Recorder& r) {
+        if (!r.wants_frame()) return;
+        int w, h;
+        SDL_GL_GetDrawableSize(window_, &w, &h);
+        capture_.resize(static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
+        gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
+        gl.ReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, capture_.data());
+        r.frame_rgba_bottom_up(capture_.data(), w, h);
+    }
+
     bool save(const std::string& bmp) {
         int w, h;
         SDL_GL_GetDrawableSize(window_, &w, &h);
@@ -577,6 +588,7 @@ private:
     std::map<std::string, GLint> locations_;
     std::vector<float> pixels_;
     std::vector<Uint8> bytes_;
+    std::vector<Uint8> capture_;
 };
 
 // ---- the screen --------------------------------------------------------
@@ -749,6 +761,7 @@ public:
             saved_ = runner_.save(picture_);
             picture_.clear();
         }
+        if (app.recorder().active()) runner_.capture(app.recorder());
         runner_.swap();
         lap(Swap);
         drawn_ = lap_;
@@ -908,7 +921,7 @@ private:
     void log_rate() {
         if (count_ > 60 && !effects_.empty()) {
             const NowPlaying* np = app.player().current();
-            std::string tune = !np ? "no tune" : np->song->format + " with " + std::to_string(np->song->channel_names.size()) + " channels";
+            std::string tune = !np ? "no tune" : np->song->format + " with " + count_of(static_cast<long>(np->song->channel_names.size()), "channel", "channels");
             if (np && app.player().paused()) tune += ", paused";
             double ms = 1000.0 / count_;
             fprintf(stderr,

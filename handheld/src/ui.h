@@ -14,6 +14,7 @@
 #include "library.h"
 #include "player.h"
 #include "power.h"
+#include "recorder.h"
 
 namespace tp {
 
@@ -27,6 +28,8 @@ enum class Btn {
     HoldA,  // A held: so far only on the name keyboard's shift key
     HoldPressL,  // the left stick held in
     HoldFn1,     // FN1 held: Playlists
+    HoldStart,   // Start held alone: pause or play, anywhere
+    HoldPressR,  // the right stick held in
     None
 };
 Btn map_key(SDL_Keycode k);
@@ -69,13 +72,17 @@ struct MenuItem {
     std::string label;
     std::function<void()> action;
     std::string button = "";  // the button that does the same, as in the hints: "HoldX"
+    // A setting: shown as "◀ value ▶" where the button goes. Left/Right step it
+    // and A moves on to the next value; the menu stays open.
+    std::function<std::string()> value = nullptr;
+    std::function<void(int)> change = nullptr;
+    Btn key = Btn::None;  // pressed while the menu is open, runs this entry
 };
 
 // A menu that the stick opened can tell what pushing it that way again does.
 struct MenuExtra {
     std::string notice;            // a line under the items
-    Btn again = Btn::None;         // the stick direction that opened it
-    std::function<void()> on_again;
+    Btn again = Btn::None;         // this stick direction runs the highlighted entry; the other closes
 };
 
 struct AppConfig {
@@ -159,6 +166,7 @@ public:
     Scanner& scanner() { return *scanner_; }
     BackgroundScanner& bg() { return *bg_; }
     Player& player() { return *player_; }
+    Recorder& recorder() { return recorder_; }
     Gfx& gfx() { return gfx_; }
     PowerControl& power() { return power_; }
 
@@ -174,11 +182,27 @@ private:
     void button_up(Btn b);
     bool pair_down(Btn b);
     void take_screenshot();
+    void toggle_recording();
+    void stop_recording(const std::string& why);
+    void draw_recording(Gfx& g);
+    void draw_keys_pressed(Gfx& g);
+    void log_audio_lateness();
+    double late_logged_at_ = 0;
+    int late_logged_ = 0;
+    void note_key(Btn b, bool down);
+    // While recording: the buttons pressed lately, for the overlay.
+    struct KeyShown {
+        Btn b;
+        double down_at, last_at;
+        bool released;
+    };
+    std::vector<KeyShown> keys_shown_;
     void draw(double t);
 
     AppConfig cfg_;
     Gfx gfx_;
     PowerControl power_;
+    Recorder recorder_;  // before the player, so it outlives the sound it is given
     std::unique_ptr<Database> db_;
     std::unique_ptr<Scanner> scanner_;
     std::unique_ptr<BackgroundScanner> bg_;
@@ -201,10 +225,13 @@ private:
     bool y_down_ = false;
     // Select and Start act when released, so that pressing both does neither's job.
     bool select_down_ = false, start_down_ = false;
+    double start_since_ = 0;
     Btn waiting_ = Btn::None;  // the one that acts on release
 };
 
 std::string fmt_time(double seconds);
 std::string fmt_played(double ts);
+// "1 tune", "2 tunes": a count with the word that agrees with it.
+std::string count_of(long n, const char* one, const char* many);
 
 }  // namespace tp
