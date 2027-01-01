@@ -289,7 +289,7 @@ instead of when you press them.
 ### Video capture
 
 Set "Screenshot or video capture" to Video capture, then press Select and Start
-together to start recording and again to stop. A see-through box in the bottom right corner shows the buttons as you press them, in the video too (keys held together get a + between them); it isn't drawn over the visualizer, whose frames come straight from the graphics chip. A red REC mark and the time show
+together to start recording and again to stop. A light see-through box in the bottom right corner shows the buttons in black as you press them, in the video too (keys held together get a + between them); it isn't drawn over the visualizer, whose frames come straight from the graphics chip. A red REC mark and the time show
 at the top of the screen while it records; the mark is not in the video. The
 video goes to `Apps/TrackerPals/data/videos/` as an MKV (Matroska) file named by date and
 time: the screen at up to 30 frames a second as JPEG pictures, with the music as

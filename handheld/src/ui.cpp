@@ -770,11 +770,13 @@ void App::draw_keys_pressed(Gfx& g) {
     for (size_t i = 0; i < labels.size(); ++i)
         w += (i ? g.text_width(sep(i), size) : 0) + (is_sign(labels[i]) ? g.sign_width(labels[i], size) : g.text_width(labels[i], size));
     int bw = w + 24, bh = 32, x = g.w() - 12 - bw, y = g.h() - kHintsH - bh - 48;  // clear of Now Playing's bar
-    g.blend(x, y, bw, bh, theme::BG, 190);
+    // Light and see-through with black keys (Tianyu): stands out on the dark screens.
+    const Color ink{0, 0, 0}, plus{70, 70, 70};
+    g.blend(x, y, bw, bh, Color{236, 236, 240}, 200);
     int tx = x + 12, ty = y + (bh - g.line_height(size)) / 2;
     for (size_t i = 0; i < labels.size(); ++i) {
-        if (i) tx += g.text(tx, ty, sep(i), size, theme::TEXT_DIM);
-        tx += is_sign(labels[i]) ? g.sign(tx, ty, labels[i], size, theme::TEXT) : g.text(tx, ty, labels[i], size, theme::TEXT);
+        if (i) tx += g.text(tx, ty, sep(i), size, plus);
+        tx += is_sign(labels[i]) ? g.sign(tx, ty, labels[i], size, ink) : g.text(tx, ty, labels[i], size, ink);
     }
 }
 
