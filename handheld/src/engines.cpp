@@ -291,16 +291,23 @@ public:
 
     bool can_scrub() const override { return true; }
 
-    bool step_rows(int delta) override {
-        int order = openmpt_module_get_current_order(mod_), row = openmpt_module_get_current_row(mod_) + delta;
+    bool step_rows(int delta, bool again) override {
+        int order = openmpt_module_get_current_order(mod_), row = openmpt_module_get_current_row(mod_);
+        // Each step plays a moment of its row, which can reach the next row: going on
+        // from the one stepped to keeps a held stick going back, not creeping forward.
+        if (again && step_order_ >= 0) order = step_order_, row = step_row_;
+        row += delta;
         int orders = openmpt_module_get_num_orders(mod_);
         auto rows_of = [&](int o) { return openmpt_module_get_pattern_num_rows(mod_, openmpt_module_get_order_pattern(mod_, o)); };
         while (row < 0 && order > 0) row += rows_of(--order);
         while (order < orders && row >= rows_of(order)) row -= rows_of(order++);
         if (order >= orders || row < 0) return false;
         openmpt_module_set_position_order_row(mod_, order, row);
+        step_order_ = order;
+        step_row_ = row;
         return true;
     }
+    int step_order_ = -1, step_row_ = 0;
 
     void set_tempo_factor(double factor) override { openmpt_module_ctl_set_floatingpoint(mod_, "play.tempo_factor", factor); }
     double tempo_bpm() override { return openmpt_module_get_current_tempo2(mod_); }

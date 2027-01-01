@@ -604,7 +604,9 @@ void Player::seek(double seconds) {
 
 bool Player::step_rows(int delta) {
     std::lock_guard<std::mutex> lock(mu_);
-    if (!current_ || !current_->song->step_rows(delta)) return false;
+    // Steps close together (a held stick) go on from the last row stepped to.
+    bool again = scrub_budget_ >= 0 && monotonic_seconds() - scrub_step_at_ < 0.45;
+    if (!current_ || !current_->song->step_rows(delta, again)) return false;
     clear_snapshots();
     scrub_budget_ = rate_ * 9 / 100;  // 90 ms of the row stepped to
     scrub_step_at_ = monotonic_seconds();

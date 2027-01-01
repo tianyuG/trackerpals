@@ -65,7 +65,8 @@ public:
     // The scrubber in Now Playing: step through the rows and change the speed.
     // Only formats with patterns that the engine can jump around in.
     virtual bool can_scrub() const { return false; }
-    virtual bool step_rows(int delta) { (void)delta; return false; }
+    // again: go on from the row the last step went to, not from where playing has got since.
+    virtual bool step_rows(int delta, bool again) { (void)delta; (void)again; return false; }
     virtual void set_tempo_factor(double factor) { (void)factor; }
     virtual double tempo_bpm() { return 0; }  // 0 = unknown
     // Plays the looped part this often in all from now on, for this tune only.

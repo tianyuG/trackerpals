@@ -853,7 +853,7 @@ void App::draw(double t) {
 }
 
 void App::run() {
-    const int kYDown = -1, kYUp = -2;
+    const int kYDown = -1, kYUp = -2, kWait = -3;
     std::vector<int> script;  // buttons by number
     {
         std::stringstream ss(cfg_.script);
@@ -865,6 +865,7 @@ void App::run() {
             // Y pressed and let go, for the buttons used while it is held.
             if (k == "YDOWN") script.push_back(kYDown);
             if (k == "YUP") script.push_back(kYUp);
+            if (k == "WAIT") script.push_back(kWait);  // a pause as long as one press
             for (int i = 0; i < static_cast<int>(sizeof names / sizeof *names); ++i)
                 if (k == names[i]) script.push_back(i);
         }
@@ -902,7 +903,8 @@ void App::run() {
             int b = script[script_pos++];
             if (b == kYDown) y_down_ = true;
             else if (b == kYUp) y_down_ = false;
-            else {
+            else if (b == kWait) {
+            } else {
                 note_key(static_cast<Btn>(b), true);  // pressed and let go at once
                 note_key(static_cast<Btn>(b), false);
                 handle(static_cast<Btn>(b));

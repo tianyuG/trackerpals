@@ -79,10 +79,12 @@ void Pad::open_device() {
     if (fd_ < 0) fprintf(stderr, "buttons: no input device called \"%s\"\n", kPadName);
 }
 
-void Pad::direction(Btn neg, Btn pos, int sign, int& state, double now, const std::function<void(Btn)>& press) {
+void Pad::direction(Btn neg, Btn pos, int sign, int& state, double now, const std::function<void(Btn)>& press,
+                    const std::function<void(Btn)>& release) {
     if (sign == state) return;
     Btn old = state < 0 ? neg : pos;
     if (state && held_ == old) held_ = Btn::None;
+    if (state) release(old);  // the D-pad or stick let go, or pushed the other way
     state = sign;
     if (!sign) return;
     held_ = sign < 0 ? neg : pos;
@@ -106,12 +108,12 @@ void Pad::event(const input_event& e, double now, const std::function<void(Btn)>
         if (b != Btn::None) (e.value ? press : release)(b);
     } else if (e.type == EV_ABS) {
         switch (e.code) {
-            case ABS_HAT0X: direction(Btn::Left, Btn::Right, (e.value > 0) - (e.value < 0), hat_x_, now, press); break;
-            case ABS_HAT0Y: direction(Btn::Up, Btn::Down, (e.value > 0) - (e.value < 0), hat_y_, now, press); break;
-            case ABS_X: direction(Btn::LLeft, Btn::LRight, stick_dir(e.value, stick_x_), stick_x_, now, press); break;
-            case ABS_Y: direction(Btn::LUp, Btn::LDown, stick_dir(e.value, stick_y_), stick_y_, now, press); break;
-            case ABS_RX: direction(Btn::RLeft, Btn::RRight, stick_dir(e.value, right_x_), right_x_, now, press); break;
-            case ABS_RY: direction(Btn::RUp, Btn::RDown, stick_dir(e.value, right_y_), right_y_, now, press); break;
+            case ABS_HAT0X: direction(Btn::Left, Btn::Right, (e.value > 0) - (e.value < 0), hat_x_, now, press, release); break;
+            case ABS_HAT0Y: direction(Btn::Up, Btn::Down, (e.value > 0) - (e.value < 0), hat_y_, now, press, release); break;
+            case ABS_X: direction(Btn::LLeft, Btn::LRight, stick_dir(e.value, stick_x_), stick_x_, now, press, release); break;
+            case ABS_Y: direction(Btn::LUp, Btn::LDown, stick_dir(e.value, stick_y_), stick_y_, now, press, release); break;
+            case ABS_RX: direction(Btn::RLeft, Btn::RRight, stick_dir(e.value, right_x_), right_x_, now, press, release); break;
+            case ABS_RY: direction(Btn::RUp, Btn::RDown, stick_dir(e.value, right_y_), right_y_, now, press, release); break;
             // The triggers report 255 when pressed and 0 when released.
             case ABS_Z:
                 if (e.value > 127 && !l2_) press(Btn::L2);
