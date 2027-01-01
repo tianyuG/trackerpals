@@ -53,7 +53,7 @@ OWN = {
 OWN["font"] = OWN["message"]  # the same with a font next to the effect
 # A bitmap font of red blocks, with capitals only: nothing but red, or see-through.
 OWN["bitmap"] = ('/*{"INPUTS": [{"NAME": "message", "TYPE": "image"}, {"NAME": "message_colored", "TYPE": "bool"}]}*/\nvoid main() {\n'
-                 "  vec4 first = IMG_PIXEL(message, vec2(8.5, 24.5)), gap = IMG_PIXEL(message, vec2(IMG_SIZE(message).x - 8.5, 24.5));\n"
+                 "  vec4 first = IMG_PIXEL(message, vec2(8.5, 24.5)), gap = IMG_PIXEL(message, IMG_SIZE(message) - vec2(8.5, 23.5));\n"
                  "  bool ok = message_colored && first == vec4(1.0, 0.0, 0.0, 1.0) && gap == vec4(0.0);\n"
                  "  gl_FragColor = ok ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);\n}\n", None)
 
