@@ -7,7 +7,7 @@ A native C++ player for tracker and chip music, drawn at the Brick Pro's full
 |---|---|
 | ![The file manager on a Brick Pro: folders, file types and star ratings](docs/screenshots/device-file-manager.png) | ![Now Playing on a Brick Pro: a 16-channel XM module in the tracker view](docs/screenshots/device-now-playing.png) |
 | **Tracker view, zoomed to 8 channels** | **Visualizer** |
-| ![The tracker view zoomed to 8 lanes, with instrument names and a loudness trace per channel](docs/screenshots/device-tracker-view.png) | ![The visualizer: a plasma with the tune's name in a bitmap-font scroller](docs/screenshots/device-visualizer-scroller.png) |
+| ![The tracker view zoomed to 8 lanes, with instrument names and a loudness trace per channel](docs/screenshots/device-tracker-view.png) | ![The visualizer: a chrome logo over copper bars and a checkerboard twister](docs/screenshots/device-visualizer.png) |
 | **Search** | **Playlists** |
 | ![Search, with results above the on-screen keyboard](docs/screenshots/device-search.png) | ![Playlists: star playlists, automatic lists and your own](docs/screenshots/device-playlists.png) |
 
