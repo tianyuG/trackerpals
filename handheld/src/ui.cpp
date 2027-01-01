@@ -419,6 +419,9 @@ std::string App::button_sign(Gfx& g, const std::string& button) {
         // a stick moved one way or the other: up/down, left/right
         {"UDL", {"\u25B5\u24C1\u25BD", "L stick up/down"}}, {"LRL", {"\u25C1\u24C1\u25B7", "L stick left/right"}},
         {"UDR", {"\u25B5\u24C7\u25BD", "R stick up/down"}}, {"LRR", {"\u25C1\u24C7\u25B7", "R stick left/right"}},
+        // the D-pad, drawn as a heavy cross (like Select's heavy dash): up/down, left/right, one way
+        {"UDD", {"\u25B5\u254B\u25BD", "D-pad up/down"}}, {"LRD", {"\u25C1\u254B\u25B7", "D-pad left/right"}},
+        {"LD", {"\u25C1\u254B", "D-pad left"}}, {"RD", {"\u254B\u25B7", "D-pad right"}},
     };
     auto it = kSigns.find(button);
     if (it == kSigns.end()) return button;

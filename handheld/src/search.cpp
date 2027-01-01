@@ -27,7 +27,12 @@ public:
 
     int rows() const { return (480 - kHeaderH - kQueryH - kOptionsH - kHintsH - keyboard_.height()) / kRowH; }
 
-    void on_show() override { stale_ = true; }  // something may have been hidden or unhidden
+    // Something may have been hidden or unhidden: search again, but keep the
+    // highlight on the same result (after a menu, Info, or cancelling one).
+    void on_show() override {
+        stale_ = true;
+        keep_sel_ = true;
+    }
 
     void key(Btn b) override {
         int n = static_cast<int>(hits_.size());
@@ -134,6 +139,7 @@ private:
 
     void changed() {
         stale_ = true;
+        keep_sel_ = false;  // new results start at the top
         collect();
     }
 
@@ -142,8 +148,25 @@ private:
     void collect() {
         if (running_.valid()) {
             if (running_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+            std::vector<SearchHit> old;
+            old.swap(hits_);
             hits_ = running_.get();
+            int old_sel = sel_, row = sel_ - top_;
             sel_ = top_ = 0;
+            if (keep_sel_ && !hits_.empty()) {
+                int at = std::min(old_sel, static_cast<int>(hits_.size()) - 1);  // gone: the row where it was
+                if (old_sel >= 0 && old_sel < static_cast<int>(old.size())) {
+                    const SearchHit& was = old[static_cast<size_t>(old_sel)];
+                    for (size_t i = 0; i < hits_.size(); ++i)
+                        if (hits_[i].path == was.path && hits_[i].subsong == was.subsong) {
+                            at = static_cast<int>(i);
+                            break;
+                        }
+                }
+                top_ = std::max(0, at - row);
+                pick(at);
+            }
+            keep_sel_ = false;
             scroll_start_ = -1;
         }
         if (!stale_) return;
@@ -180,7 +203,7 @@ private:
     bool subfolders_ = false;
     std::vector<SearchHit> hits_;
     std::future<std::vector<SearchHit>> running_;
-    bool stale_ = false;
+    bool stale_ = false, keep_sel_ = false;
     int sel_ = 0, top_ = 0;
     double scroll_start_ = -1;
 };

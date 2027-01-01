@@ -51,6 +51,13 @@ def main() -> None:
     assert play(f"FN2,Y,X,{TYPE_GL},LPRESS", music) == "", "no such artist"
     assert play(f"FN2,X,X,{TYPE_GL},LPRESS", amiga) == "glass_rain.mod", "file name"
 
+    # Cancelling an add menu leaves the highlight on the same result.
+    type_a = "Y,RDOWN,RPRESS"  # "a", whole library
+    third = play(f"FN2,{type_a},LDOWN,LDOWN,LPRESS", music)
+    assert third, "a third result"
+    for menu in ("LLEFT,B", "LRIGHT,B", "LLEFT,LRIGHT", "HOLDX,B"):
+        assert play(f"FN2,{type_a},LDOWN,LDOWN,{menu},LPRESS", music) == third, menu
+
     # Y menu: the first entry finds the tune that is playing.
     play(f"FN2,Y,{TYPE_GL},LPRESS,SELECT,Y,A", music)
     assert db.execute("SELECT value FROM settings WHERE key = 'last_folder'").fetchone()[0] == str(amiga)

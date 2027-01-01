@@ -1,9 +1,10 @@
 // The on-screen keyboard of search and of the screens that ask for a name.
 // The right stick or the D-pad move over the keys and A or a right stick
-// press types. For a name, L1/R1 move the text cursor, L2 is shift (held:
-// caps lock) and R2 types a space. Search ignores case: it has a key for
-// "one character or none" (shown as ⍰, typed as ?) in place of shift, and
-// L2/R2 move the cursor, since L1/R1 page through the results there.
+// press types, and L2/R2 move the text cursor. For a name, L1 is shift (like
+// the shift key: one capital) and R1 types a space; holding A on the shift
+// key locks capitals. Search ignores case: it has a key for "one character or
+// none" (shown as ⍰, typed as ?) in place of shift, and L1/R1 page through
+// the results there.
 #pragma once
 
 #include <string>

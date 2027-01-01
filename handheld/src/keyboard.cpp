@@ -62,6 +62,15 @@ bool Keyboard::key(Btn b, bool& changed) {
         case Btn::Left: case Btn::RLeft: move_column(-1); break;
         case Btn::Right: case Btn::RRight: move_column(+1); break;
         case Btn::A: case Btn::RPress: press_key(); break;
+        // The name keyboard: L1 is shift, R1 a space. (Search pages with them.)
+        case Btn::L1:
+            if (search_) return false;
+            if (!App::key_repeating()) case_ = case_ == Case::Lower ? Case::Upper : Case::Lower;
+            break;
+        case Btn::R1:
+            if (search_) return false;
+            if (!App::key_repeating()) type(' ');
+            break;
         case Btn::L2: if (cursor_ > 0) --cursor_; break;
         case Btn::R2: if (cursor_ < text_.size()) ++cursor_; break;
         case Btn::HoldA:

@@ -103,8 +103,10 @@ probably puts the whole device to sleep, which stops the music.
 
 The bottom line lists the main buttons of the current screen. A circled letter
 means press that button, and a filled circle means hold it for half a second.
-Every key is in bright white, including written-out ones like L2, FN2 and the
-arrows, and what it does is in grey.
+The sticks show as Ⓛ and Ⓡ with the way to push them (▵Ⓛ▽, ◁Ⓡ▷) and
+the D-pad as a cross the same way (▵╋▽ up/down, ◁╋▷ left/right, ╋▷ right).
+Every key is in bright white, including written-out ones like L2 and FN2, and
+what it does is in grey.
 A menu entry that has a button of its own shows the same sign.
 
 **File manager**
@@ -162,12 +164,13 @@ row that folds open.
 | B | Delete a letter; with nothing typed, go back |
 
 Every typed word has to match. Search covers indexed files that the L2
-filter includes, and lists up to 200.
+filter includes, and lists up to 200. After an add menu or Info, the highlight
+stays on the same result.
 
 The keyboard that asks for a playlist's name has L2 / R2 for the cursor too. Its
-shift key (left of Z) gives one capital, or . , - _ ' " & + ( ) on the number row;
-holding A on it is caps lock, and pressing it again ends caps lock. The ␣ key
-types a space. The shift key shows ⇧ dim for lower case, ⇧ lit for one capital
+shift key (left of Z), or L1, gives one capital, or . , - _ ' " & + ( ) on the
+number row; holding A on the shift key is caps lock, and pressing it (or L1)
+again ends caps lock. The ␣ key or R1 types a space. The shift key shows ⇧ dim for lower case, ⇧ lit for one capital
 and ⇪ for caps lock. Y saves the name; holding Y cancels, after asking.
 
 The battery level in the top bar turns red below 15% and green while charging.
