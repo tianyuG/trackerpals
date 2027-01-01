@@ -293,14 +293,16 @@ What effects get:
 While there is no sound, `TIME` stands still and `TIMEDELTA` is 0, so effects
 hold still. Use those two for movement, not `FRAMEINDEX` or `DATE`.
 
-The text in `message` is bold Iosevka Term. For other fonts, put them in
+The text in `message` uses one of twelve bitmap fonts from the demoscene, picked
+at random for every tune and every change of effect. They come from
+[ianhan/BitmapFonts](https://github.com/ianhan/BitmapFonts); see
+[FONTS.md](app/TrackerPals/shaders/FONTS.md). To use your own instead, put them in
 `data/shaders/`: `.ttf` and `.otf` files, or pictures of old bitmap fonts that
 `tools/fonts/bitmap_fonts.py` has converted to a `.bmp` and a `.txt` file each.
-With several, every tune and every change of effect picks one at random.
-Characters that a font lacks still come from Iosevka. To build a zip that has
-fonts, keep them in a folder of their own outside the repository and add
-`SHADER_FONTS=folder` to `make trimui`. Fonts next to the
-effects are ignored by git, because many licenses don't allow sharing them.
+Characters that a font lacks come from bold Iosevka Term. To build a zip that has
+more fonts, keep them in a folder of their own outside the repository and add
+`SHADER_FONTS=folder` to `make trimui`. Git ignores `.ttf` and `.otf` files next
+to the effects, because many licenses don't allow sharing them.
 
 Several passes, buffers that persist between frames, float buffers, buffer
 sizes and `.vs` files work. Values such as `float` and `color` keep their

@@ -11,5 +11,3 @@ trackerpals/native/*.so
 # Fonts for the scrollers can have licenses that keep them out of here.
 handheld/app/TrackerPals/shaders/*.otf
 handheld/app/TrackerPals/shaders/*.ttf
-handheld/app/TrackerPals/shaders/*.bmp
-handheld/app/TrackerPals/shaders/*.txt

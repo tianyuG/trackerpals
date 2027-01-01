@@ -37,7 +37,7 @@ OWN = {
                 "                                                 : vec4(1.0, 0.0, 0.0, 1.0);\n}\n", None),
     # the title starts at the left, in rows 48 pixels high
     "message": ('/*{"INPUTS": [{"NAME": "message", "TYPE": "image"}]}*/\nvoid main() {\n  float ink = 0.0;\n'
-                "  for (int i = 0; i < 96; i++) ink += IMG_PIXEL(message, vec2(0.5 + mod(float(i), 24.0), 14.5 + 6.0 * floor(float(i) / 24.0))).r;\n"
+                "  for (int i = 0; i < 96; i++) ink += IMG_PIXEL(message, vec2(0.5 + mod(float(i), 24.0), 14.5 + 6.0 * floor(float(i) / 24.0))).a;\n"
                 "  bool ok = IMG_SIZE(message).x > 500.0 && IMG_SIZE(message).x <= 1536.0 && mod(IMG_SIZE(message).y, 48.0) == 0.0 && ink > 3.0;\n"
                 "  gl_FragColor = ok ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);\n}\n", None),
     # effects move with music, and stand still without

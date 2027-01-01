@@ -318,7 +318,9 @@ Nine effects are in the style of old demos: **Copper Bars**, **Plasma**,
 **Rotozoomer**, **Checker Tunnel**, **Twister**, **Shade Bobs**, **Sine Scroller**,
 **Megademo**, where several of them take turns, and **Greets**, which shows four at
 once. The scrollers in the last three show the title and artist, then the artist's
-notes and the instrument names. Effects hold still while there is no music.
+notes and the instrument names. The letters are old demo fonts from
+[ianhan/BitmapFonts](https://github.com/ianhan/BitmapFonts), a random one each time.
+Effects hold still while there is no music.
 
 ![Sine Scroller](screenshots/brick-pro/visualizer-scroller.png)
 
