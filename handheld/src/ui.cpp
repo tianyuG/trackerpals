@@ -852,6 +852,20 @@ void App::draw(double t) {
     }
 }
 
+// Buffers the sound card got late, in the log when there are new ones: a late
+// buffer is a gap in the sound, which tells a gap apart from noise made elsewhere.
+void App::log_audio_lateness() {
+    double now = monotonic_seconds();
+    if (now < late_logged_at_ + 5) return;
+    late_logged_at_ = now;
+    const AudioStats& st = player_->output().stats;
+    int late = st.late;
+    if (late == late_logged_) return;
+    fprintf(stderr, "audio: %d late buffers so far (+%d), load %d%%, worst %d%%, %s\n", late, late - late_logged_,
+            st.load_pct.load(), st.peak_load_pct.load(), bg_->busy() ? "indexing" : recorder_.active() ? "recording" : "idle");
+    late_logged_ = late;
+}
+
 void App::run() {
     const int kYDown = -1, kYUp = -2, kWait = -3;
     std::vector<int> script;  // buttons by number
@@ -912,6 +926,7 @@ void App::run() {
         }
         graveyard_.clear();
         player_->update();
+        log_audio_lateness();
 
         double now = monotonic_seconds();
         // Idle for the set time: screen off, wherever you are and whether or not

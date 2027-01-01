@@ -823,7 +823,7 @@ public:
         if (it && (it->kind == ItemKind::Subsong || it->expanded)) extra = "\xe2\x86\x90 Collapse   ";
         else if (it && it->kind == ItemKind::File && it->subsong_count > 1) extra = "\xe2\x86\x92 Expand   ";
         std::string info = it && !is_folder(*it) ? "HoldX Info   " : "";
-        return extra + "X Tick   " + info + "Y Menu   LRL Add   " + filter + "FN1 Queue (hold for Playlist)   FN2 Search";
+        return extra + "X Tick   " + info + "Y Menu   LRL Add   " + filter + "FN1 Queue   Hold FN1 Playlist   FN2 Search";
     }
 
 private:

@@ -42,10 +42,11 @@ double monotonic_seconds() {
 Player::Player(Database& db, Scanner& scanner, AudioOut* out, int sample_rate, int block)
     : db_(db), scanner_(scanner), out_(out), rate_(sample_rate), block_(block) {
     latency_ = 2.0 * block / sample_rate;  // SDL keeps about two buffers queued
+    // Opened at launch, so the first tune starts at once. (Opening it with the
+    // first tune kept a buzz away while indexing, but made starting slow.)
+    open_audio();
 }
 
-// The output opens with the first tune, not at launch: on the Brick Pro an
-// open output made a buzzing noise while the library was being indexed.
 bool Player::open_audio() {
     if (audio_open_) return true;
     std::string err;

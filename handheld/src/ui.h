@@ -186,6 +186,9 @@ private:
     void stop_recording(const std::string& why);
     void draw_recording(Gfx& g);
     void draw_keys_pressed(Gfx& g);
+    void log_audio_lateness();
+    double late_logged_at_ = 0;
+    int late_logged_ = 0;
     void note_key(Btn b, bool down);
     // While recording: the buttons pressed lately, for the overlay.
     struct KeyShown {
