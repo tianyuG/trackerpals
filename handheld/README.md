@@ -5,9 +5,13 @@ A native C++ player for tracker and chip music, drawn at the Brick Pro's full
 
 | File manager | Now Playing |
 |---|---|
-| ![The file manager on a Brick Pro, while the library is indexed](docs/screenshots/device-file-manager.png) | ![Now Playing on a Brick Pro: a 13-channel S3M module](docs/screenshots/device-now-playing.png) |
+| ![The file manager on a Brick Pro: folders, file types and star ratings](docs/screenshots/device-file-manager.png) | ![Now Playing on a Brick Pro: a 16-channel XM module in the tracker view](docs/screenshots/device-now-playing.png) |
+| **Tracker view, zoomed to 8 channels** | **Visualizer** |
+| ![The tracker view zoomed to 8 lanes, with instrument names and a loudness trace per channel](docs/screenshots/device-tracker-view.png) | ![The visualizer: a plasma with the tune's name in a bitmap-font scroller](docs/screenshots/device-visualizer-scroller.png) |
+| **Search** | **Playlists** |
+| ![Search, with results above the on-screen keyboard](docs/screenshots/device-search.png) | ![Playlists: star playlists, automatic lists and your own](docs/screenshots/device-playlists.png) |
 
-Both were taken on the device, with the player's own [screenshot buttons](#screenshots).
+All were taken on the device, with the player's own [screenshot buttons](#screenshots).
 
 - **Plays files as they are:** modules, Amiga custom formats, C64 SID, console
   and computer chip music, and MP3, also from inside zip files.
@@ -313,6 +317,8 @@ editors take it as it is.
   can cost the effect some smoothness while recording.
 
 ## Visualizer effects
+
+![The Spectrum Flower effect on a Brick Pro](docs/screenshots/device-visualizer-flower.jpg)
 
 Each effect is one text file in the
 [Interactive Shader Format](https://docs.isf.video) (ISF): a short JSON header,
