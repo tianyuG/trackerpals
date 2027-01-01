@@ -30,6 +30,10 @@ rm -f /tmp/trackerpals-backlight /tmp/trackerpals-power
     date
     uname -a
     echo "AUDIODEV=${AUDIODEV:-default}"
+    # Which lights this model has, and their settings now. Only reads them.
+    for f in "${LED_DIR:-/sys/class/led_anim}"/*; do
+        [ -f "$f" ] && echo "light ${f##*/}: $(head -c 200 "$f" 2>/dev/null | tr '\n' ' ')"
+    done
 } > "$LOG" 2>&1
 
 # Songs are looked for in these folders; add more as extra arguments.
