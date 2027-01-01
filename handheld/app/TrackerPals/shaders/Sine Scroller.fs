@@ -6,6 +6,7 @@
   "INPUTS": [
     { "NAME": "spectrum", "TYPE": "audioFFT" },
     { "NAME": "message", "TYPE": "image" },
+    { "NAME": "message_colored", "TYPE": "bool" },
     { "NAME": "height", "TYPE": "float", "DEFAULT": 0.22, "MIN": 0.05, "MAX": 0.4 },
     { "NAME": "speed", "TYPE": "float", "DEFAULT": 2.6, "MIN": 0.5, "MAX": 8.0 }
   ]
@@ -32,13 +33,13 @@ float hash(float n) {
 
 // The scroll text: p.x goes along it in letter heights, p.y goes down from 0 to 1.
 // `message` is one long line, cut into rows 48 pixels high, that starts again at
-// the end.
-float letter(vec2 p) {
-    if (p.y < 0.0 || p.y > 1.0) return 0.0;
+// the end. Alpha is the ink; the colors are multiplied by it already.
+vec4 letter(vec2 p) {
+    if (p.y < 0.0 || p.y > 1.0) return vec4(0.0);
     vec2 size = IMG_SIZE(message);
     float x = mod(p.x * 48.0, size.x * size.y / 48.0);
     float row = floor(x / size.x);
-    return IMG_PIXEL(message, vec2(x - row * size.x, (row + clamp(p.y, 0.02, 0.98)) * 48.0)).r;
+    return IMG_PIXEL(message, vec2(x - row * size.x, (row + clamp(p.y, 0.02, 0.98)) * 48.0));
 }
 
 void main() {
@@ -76,14 +77,15 @@ void main() {
     float middle = 0.66 + 0.15 * sin(x * 6.8);
     float at = (middle - y) / height + 0.5;                  // 0 at the top of the letters, 1 at the bottom
     float across = x * aspect / height + TIME * speed - aspect / height;
-    float shadow = letter(vec2(across - 0.045, at - 0.05));
-    float ink = letter(vec2(across, at));
+    float shadow = letter(vec2(across - 0.045, at - 0.05)).a;
+    vec4 ink = letter(vec2(across, at));
     color *= 1.0 - 0.8 * shadow;
     // Metal: sky above, ground below, a bright line between.
     vec3 metal = at < 0.52 ? mix(vec3(0.15, 0.25, 0.95), vec3(0.95, 1.0, 1.0), smoothstep(0.12, 0.52, at))
                            : mix(vec3(0.45, 0.10, 0.02), vec3(1.0, 0.92, 0.25), smoothstep(0.50, 0.88, at));
     metal = mix(metal, rainbow(at * 0.6 - TIME * 0.35), 0.10 + 0.20 * bass);
-    color = mix(amiga(color), amiga(metal), smoothstep(0.12, 0.88, ink));   // soft edges move smoothly
+    color = message_colored ? amiga(color) * (1.0 - ink.a) + ink.rgb
+                            : mix(amiga(color), amiga(metal), smoothstep(0.12, 0.88, ink.a));   // soft edges move smoothly
 
     if (water > 0.5) color = color * vec3(0.35, 0.45, 0.70) + vec3(0.0, 0.02, 0.10);
     color += vec3(0.5, 0.6, 1.0) * (0.25 + bass) * smoothstep(0.006, 0.0, abs(uv.y - horizon));

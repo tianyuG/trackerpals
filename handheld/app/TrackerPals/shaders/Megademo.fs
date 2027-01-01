@@ -7,6 +7,7 @@
     { "NAME": "spectrum", "TYPE": "audioFFT" },
     { "NAME": "channels", "TYPE": "image" },
     { "NAME": "message", "TYPE": "image" },
+    { "NAME": "message_colored", "TYPE": "bool" },
     { "NAME": "seconds", "TYPE": "float", "DEFAULT": 14.0, "MIN": 4.0, "MAX": 60.0 },
     { "NAME": "speed", "TYPE": "float", "DEFAULT": 3.2, "MIN": 0.5, "MAX": 8.0 }
   ]
@@ -29,13 +30,13 @@ float loud(float x) {
 
 // The scroll text: p.x goes along it in letter heights, p.y goes down from 0 to 1.
 // `message` is one long line, cut into rows 48 pixels high, that starts again at
-// the end.
-float letter(vec2 p) {
-    if (p.y < 0.0 || p.y > 1.0) return 0.0;
+// the end. Alpha is the ink; the colors are multiplied by it already.
+vec4 letter(vec2 p) {
+    if (p.y < 0.0 || p.y > 1.0) return vec4(0.0);
     vec2 size = IMG_SIZE(message);
     float x = mod(p.x * 48.0, size.x * size.y / 48.0);
     float row = floor(x / size.x);
-    return IMG_PIXEL(message, vec2(x - row * size.x, (row + clamp(p.y, 0.02, 0.98)) * 48.0)).r;
+    return IMG_PIXEL(message, vec2(x - row * size.x, (row + clamp(p.y, 0.02, 0.98)) * 48.0));
 }
 
 vec3 plasma(vec2 p, float bass) {
@@ -173,10 +174,11 @@ void main() {
         float at = (middle - uv.y) / height + 0.5;
         float across = (uv.x - 1.0) * aspect / height + TIME * speed;
         color = vec3(0.0, 0.0, 0.16) * (uv.y / edge);
-        color *= 1.0 - 0.9 * letter(vec2(across - 0.05, at - 0.06));
-        float ink = smoothstep(0.08, 0.92, letter(vec2(across, at)));
+        color *= 1.0 - 0.9 * letter(vec2(across - 0.05, at - 0.06)).a;
+        vec4 glyph = letter(vec2(across, at));
+        float ink = smoothstep(0.08, 0.92, glyph.a);
         float stripe = floor((uv.y - TIME * 0.08) * 96.0) / 96.0;
-        color = mix(color, rainbow(stripe * 5.0) * 0.6 + 0.4, ink);
+        color = message_colored ? color * (1.0 - glyph.a) + glyph.rgb : mix(color, rainbow(stripe * 5.0) * 0.6 + 0.4, ink);
     }
 
     // Two bars frame the scroller; their glint follows the channels.

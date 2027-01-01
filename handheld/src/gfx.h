@@ -82,12 +82,18 @@ public:
     void mono_text(int x, int y, const std::string& s, int size, Color c);
     int mono_columns(int size, int w);  // how many characters fit in a width
 
-    // One long line of text, then `gap` empty pixels, cut into rows of equal
-    // width that are kTextStripH high, for effects that draw letters
-    // themselves. One byte of coverage per pixel. `font_file` may be empty;
-    // what it lacks comes from bold Iosevka Term. Stops at kTextStripRows rows.
+    // One long line of text, then an empty stretch, cut into rows of equal width
+    // that are kTextStripH high, for effects that draw letters themselves. RGBA,
+    // the colors already multiplied by the coverage. `font_file` is a .ttf or
+    // .otf, or a .bmp from tools/fonts/bitmap_fonts.py; it may be empty. What it
+    // lacks comes from bold Iosevka Term. Stops at kTextStripRows rows.
     static const int kTextStripH = 48, kTextStripW = 1536, kTextStripRows = 32;
-    std::vector<Uint8> text_strip(const std::string& s, const std::string& font_file, int gap, int& width, int& rows);
+    struct TextStrip {
+        int width = 0, rows = 0;
+        bool colored = false;  // the font has colors of its own; else it is white
+        std::vector<Uint8> pixels;
+    };
+    TextStrip text_strip(const std::string& s, const std::string& font_file, int gap);
 
     // Drawing in screen pixels, where rounding to layout units would show.
     int px(double v) const { return static_cast<int>(std::floor(v * scale_)); }

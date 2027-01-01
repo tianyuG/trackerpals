@@ -6,6 +6,7 @@
   "INPUTS": [
     { "NAME": "spectrum", "TYPE": "audioFFT" },
     { "NAME": "message", "TYPE": "image" },
+    { "NAME": "message_colored", "TYPE": "bool" },
     { "NAME": "height", "TYPE": "float", "DEFAULT": 0.21, "MIN": 0.05, "MAX": 0.4 },
     { "NAME": "speed", "TYPE": "float", "DEFAULT": 2.6, "MIN": 0.5, "MAX": 8.0 }
   ]
@@ -28,13 +29,13 @@ float loud(float x) {
 
 // The scroll text: p.x goes along it in letter heights, p.y goes down from 0 to 1.
 // `message` is one long line, cut into rows 48 pixels high, that starts again at
-// the end.
-float letter(vec2 p) {
-    if (p.y < 0.0 || p.y > 1.0) return 0.0;
+// the end. Alpha is the ink; the colors are multiplied by it already.
+vec4 letter(vec2 p) {
+    if (p.y < 0.0 || p.y > 1.0) return vec4(0.0);
     vec2 size = IMG_SIZE(message);
     float x = mod(p.x * 48.0, size.x * size.y / 48.0);
     float row = floor(x / size.x);
-    return IMG_PIXEL(message, vec2(x - row * size.x, (row + clamp(p.y, 0.02, 0.98)) * 48.0)).r;
+    return IMG_PIXEL(message, vec2(x - row * size.x, (row + clamp(p.y, 0.02, 0.98)) * 48.0));
 }
 
 // One side of a twisted column, from edge `a` to edge `b`: u runs across it.
@@ -148,13 +149,14 @@ void main() {
     float middle = 0.52 + 0.20 * sin(uv.x * 6.2832);
     float at = (middle - uv.y) / height + 0.5;               // 0 at the top of the letters, 1 at the bottom
     float across = (uv.x - 1.0) * aspect / height + TIME * speed;
-    float shadow = max(letter(vec2(across - 0.05, at - 0.06)), letter(vec2(across - 0.025, at - 0.03)));
-    float ink = letter(vec2(across, at));
+    float shadow = max(letter(vec2(across - 0.05, at - 0.06)).a, letter(vec2(across - 0.025, at - 0.03)).a);
+    vec4 ink = letter(vec2(across, at));
     color *= 1.0 - 0.85 * smoothstep(0.2, 0.7, shadow);
     color *= 0.85;
     vec3 metal = at < 0.50 ? mix(vec3(0.20, 0.35, 1.0), vec3(1.0), smoothstep(0.15, 0.50, at))
                            : mix(vec3(0.85, 0.25, 0.05), vec3(1.0, 0.95, 0.35), smoothstep(0.50, 0.85, at));
     metal += 0.6 * pow(max(0.0, 1.0 - abs(fract(uv.x * 0.8 + uv.y * 0.3 - TIME * 0.35) - 0.5) * 10.0), 2.0);   // a glint runs over them
-    color = mix(amiga(color), amiga(metal), smoothstep(0.12, 0.88, ink));   // soft edges move smoothly
+    color = message_colored ? amiga(color) * (1.0 - ink.a) + ink.rgb
+                            : mix(amiga(color), amiga(metal), smoothstep(0.12, 0.88, ink.a));   // soft edges move smoothly
     gl_FragColor = vec4(color, 1.0);
 }

@@ -1,6 +1,10 @@
 #include "gfx.h"
 
 #include <algorithm>
+#include <memory>
+#include <map>
+#include <iterator>
+#include <fstream>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -290,11 +294,121 @@ void Gfx::mono_text(int x, int y, const std::string& s, int size, Color c) {
     SDL_BlitSurface(surf, nullptr, screen_, &dst);
 }
 
-std::vector<Uint8> Gfx::text_strip(const std::string& s, const std::string& font_file, int gap, int& width, int& rows) {
+namespace {
+
+// A piece of scroll text, RGBA with the colors multiplied by the coverage.
+struct Piece {
+    int w = 0, h = 0;
+    std::vector<Uint8> px;
+};
+
+// White letters, or in the colors of `shades`, one RGB per row of the strip,
+// where the piece starts at row `top`.
+Piece render_piece(TTF_Font* f, const std::string& s, const std::vector<Uint8>& shades, int top) {
+    Piece p;
+    SDL_Surface* g = TTF_RenderUTF8_Blended(f, s.c_str(), {255, 255, 255, 255});
+    if (!g) return p;
+    p.w = g->w;
+    p.h = g->h;
+    p.px.resize(static_cast<size_t>(p.w * p.h * 4));
+    Uint8* to = p.px.data();
+    for (int y = 0; y < p.h; ++y) {
+        const Uint32* row = reinterpret_cast<const Uint32*>(static_cast<const Uint8*>(g->pixels) + y * g->pitch);
+        int shade = std::max(0, std::min(static_cast<int>(shades.size()) / 3 - 1, y + top)) * 3;
+        for (int x = 0; x < p.w; ++x, to += 4) {
+            int a = static_cast<int>(row[x] >> 24);
+            for (int c = 0; c < 3; ++c)
+                to[c] = static_cast<Uint8>(shades.empty() ? a : a * shades[static_cast<size_t>(shade + c)] / 255);
+            to[3] = static_cast<Uint8>(a);
+        }
+    }
+    SDL_FreeSurface(g);
+    return p;
+}
+
+// A font from tools/fonts/bitmap_fonts.py, scaled to `high` pixels.
+struct BitmapFont {
+    std::map<Uint32, Piece> glyphs;
+    std::vector<Uint8> shades;  // the average color of every row
+    bool colored = false;
+
+    bool load(const std::string& bmp, int high) {
+        std::ifstream names(bmp.substr(0, bmp.size() - 4) + ".txt");
+        std::string chars((std::istreambuf_iterator<char>(names)), std::istreambuf_iterator<char>());
+        SDL_Surface* file = SDL_LoadBMP(bmp.c_str());
+        SDL_Surface* s = file ? SDL_ConvertSurfaceFormat(file, SDL_PIXELFORMAT_RGB24, 0) : nullptr;
+        if (file) SDL_FreeSurface(file);
+        if (!s) return false;
+        auto at = [&](int x, int y) { return static_cast<const Uint8*>(s->pixels) + y * s->pitch + x * 3; };
+        auto clear = [](const Uint8* c) { return c[0] == 255 && c[1] == 0 && c[2] == 255; };
+        const int h = s->h - 1;  // the top row holds the marks
+        std::vector<double> sums(static_cast<size_t>(high) * 4, 0.0);
+        int start = 0;
+        for (size_t i = 0; i < chars.size() && h > 0 && start < s->w;) {
+            size_t n = 1;
+            while (i + n < chars.size() && (static_cast<unsigned char>(chars[i + n]) & 0xC0) == 0x80) ++n;
+            int end = start + 1;
+            while (end < s->w && clear(at(end, 0))) ++end;
+            // Every new pixel is the average of the area it covers.
+            Piece g;
+            const double step = static_cast<double>(h) / high;
+            g.h = high;
+            g.w = std::max(1, static_cast<int>(std::lround((end - start) / step)));
+            const double across = static_cast<double>(end - start) / g.w;
+            g.px.resize(static_cast<size_t>(g.w * g.h * 4));
+            for (int y = 0; y < g.h; ++y) {
+                for (int x = 0; x < g.w; ++x) {
+                    double sum[4] = {0, 0, 0, 0}, x0 = x * across, x1 = x0 + across, y0 = y * step, y1 = y0 + step;
+                    for (int v = static_cast<int>(y0); v < h && v < y1; ++v) {
+                        for (int u = static_cast<int>(x0); u < end - start && u < x1; ++u) {
+                            const Uint8* c = at(start + u, v + 1);
+                            if (clear(c)) continue;
+                            double part = (std::min(x1, u + 1.0) - std::max(x0, static_cast<double>(u))) *
+                                          (std::min(y1, v + 1.0) - std::max(y0, static_cast<double>(v)));
+                            for (int k = 0; k < 3; ++k) sum[k] += c[k] * part;
+                            sum[3] += 255 * part;
+                            colored |= c[0] != 255 || c[1] != 255 || c[2] != 255;
+                        }
+                    }
+                    for (int k = 0; k < 4; ++k) {
+                        g.px[static_cast<size_t>((y * g.w + x) * 4 + k)] = static_cast<Uint8>(std::min(255.0, sum[k] / (across * step) + 0.5));
+                        sums[static_cast<size_t>(y * 4 + k)] += sum[k];
+                    }
+                }
+            }
+            glyphs[code_point(chars.substr(i, n))] = std::move(g);
+            i += n;
+            start = end;
+        }
+        SDL_FreeSurface(s);
+        for (size_t y = 0; y < static_cast<size_t>(high); ++y)
+            for (size_t k = 0; k < 3; ++k)
+                shades.push_back(static_cast<Uint8>(sums[y * 4 + 3] > 0 ? std::min(255.0, 255 * sums[y * 4 + k] / sums[y * 4 + 3]) : 255));
+        return !glyphs.empty();
+    }
+
+    // Old fonts often have capitals only, and no accents.
+    const Piece* find(Uint32 c) const {
+        static const char plain[] = "AAAAAAACEEEEIIIIDNOOOOO\0OUUUUY\0Saaaaaaaceeeeiiiidnooooo\0ouuuuy\0y";
+        auto it = glyphs.find(c);
+        if (it == glyphs.end() && c >= 0xC0 && c <= 0xFF && plain[c - 0xC0]) it = glyphs.find(c = static_cast<Uint32>(plain[c - 0xC0]));
+        if (it == glyphs.end() && c >= 'a' && c <= 'z') it = glyphs.find(c - 32);
+        return it == glyphs.end() ? nullptr : &it->second;
+    }
+};
+
+}  // namespace
+
+Gfx::TextStrip Gfx::text_strip(const std::string& s, const std::string& font_file, int gap) {
     const int h = kTextStripH;
+    TextStrip out;
+    BitmapFont bitmap;
+    const int high = h - 2;
+    const bool old = font_file.size() > 4 && font_file.compare(font_file.size() - 4, 4, ".bmp") == 0 && bitmap.load(font_file, high);
+    out.colored = old && bitmap.colored;
     // The largest size that leaves the letters a little air.
     TTF_Font* fonts[2] = {nullptr, TTF_OpenFont((font_dir_ + "/IosevkaTerm-Bold.ttf").c_str(), h * 5 / 6)};
-    for (int size = h * 3 / 2; !font_file.empty() && size > 8; --size) {
+    for (int size = h * 3 / 2; !font_file.empty() && !old && size > 8; --size) {
         fonts[0] = TTF_OpenFont(font_file.c_str(), size);
         if (!fonts[0] || TTF_FontHeight(fonts[0]) <= h - 2) break;
         TTF_CloseFont(fonts[0]);
@@ -303,9 +417,10 @@ std::vector<Uint8> Gfx::text_strip(const std::string& s, const std::string& font
     TTF_Font* main = fonts[0] ? fonts[0] : fonts[1];
     const int baseline = main ? (h - TTF_FontHeight(main)) / 2 + TTF_FontAscent(main) : 0;
 
-    // Runs of characters from the same font, a word at a time.
+    // Characters of the bitmap font one by one, others a word at a time.
     struct Run {
-        SDL_Surface* image;
+        std::shared_ptr<Piece> own;
+        const Piece* image;
         int x, y;
     };
     std::vector<Run> runs;
@@ -318,8 +433,9 @@ std::vector<Uint8> Gfx::text_strip(const std::string& s, const std::string& font
         if (run.empty() || !from) return;
         TTF_SizeUTF8(from, run.c_str(), &w, &unused);
         if (x + w <= most) {
-            if (SDL_Surface* g = TTF_RenderUTF8_Blended(from, run.c_str(), {255, 255, 255, 255}))
-                runs.push_back({g, x, baseline - TTF_FontAscent(from)});
+            int y = baseline - TTF_FontAscent(from);
+            auto own = std::make_shared<Piece>(render_piece(from, run, out.colored ? bitmap.shades : std::vector<Uint8>(), y - 1));
+            runs.push_back({own, own.get(), x, y});
             x += w;
         } else {
             x = most;  // full: nothing more goes in
@@ -331,6 +447,20 @@ std::vector<Uint8> Gfx::text_strip(const std::string& s, const std::string& font
         while (i + n < s.size() && (static_cast<unsigned char>(s[i + n]) & 0xC0) == 0x80) ++n;
         std::string ch = s.substr(i, n);
         i += n;
+        if (old) {
+            if (ch == " ") {
+                flush();
+                x = std::min(most, x + high * 2 / 5);
+                continue;
+            }
+            if (const Piece* g = bitmap.find(code_point(ch))) {
+                flush();
+                if (x + g->w + 4 > most) break;
+                runs.push_back({nullptr, g, x, 1});
+                x += g->w + 4;
+                continue;
+            }
+        }
         TTF_Font* f = nullptr;
         for (TTF_Font* one : fonts)
             if (!f && one && TTF_GlyphIsProvided32(one, code_point(ch))) f = one;
@@ -343,19 +473,18 @@ std::vector<Uint8> Gfx::text_strip(const std::string& s, const std::string& font
     flush();
 
     const int total = std::max(1, x + gap);
-    rows = (total + kTextStripW - 1) / kTextStripW;
-    width = (total + rows - 1) / rows;
-    std::vector<Uint8> out(static_cast<size_t>(width) * static_cast<size_t>(rows * h), 0);
+    out.rows = (total + kTextStripW - 1) / kTextStripW;
+    const int width = out.width = (total + out.rows - 1) / out.rows;
+    out.pixels.assign(static_cast<size_t>(width) * static_cast<size_t>(out.rows * h * 4), 0);
     for (auto& r : runs) {
         for (int y = std::max(0, -r.y); y < r.image->h && y + r.y < h; ++y) {
-            const Uint32* px = reinterpret_cast<const Uint32*>(static_cast<const Uint8*>(r.image->pixels) + y * r.image->pitch);
-            for (int c = 0; c < r.image->w && r.x + c < width * rows; ++c) {
+            const Uint8* px = &r.image->px[static_cast<size_t>(y * r.image->w * 4)];
+            for (int c = 0; c < r.image->w && r.x + c < width * out.rows; ++c) {
                 int at = r.x + c;
-                Uint8& to = out[static_cast<size_t>((at / width * h + y + r.y) * width + at % width)];
-                to = std::max(to, static_cast<Uint8>(px[c] >> 24));  // slanted letters may overlap
+                Uint8* to = &out.pixels[static_cast<size_t>((at / width * h + y + r.y) * width + at % width) * 4];
+                for (int k = 0; k < 4; ++k) to[k] = std::max(to[k], px[c * 4 + k]);  // slanted letters may overlap
             }
         }
-        SDL_FreeSurface(r.image);
     }
     for (TTF_Font* f : fonts)
         if (f) TTF_CloseFont(f);

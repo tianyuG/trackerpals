@@ -51,6 +51,21 @@ OWN = {
     "header": ("void main() { gl_FragColor = vec4(1.0); }\n", "must start with"),
 }
 OWN["font"] = OWN["message"]  # the same with a font next to the effect
+# A bitmap font of red blocks, with capitals only: nothing but red, or see-through.
+OWN["bitmap"] = ('/*{"INPUTS": [{"NAME": "message", "TYPE": "image"}, {"NAME": "message_colored", "TYPE": "bool"}]}*/\nvoid main() {\n'
+                 "  vec4 first = IMG_PIXEL(message, vec2(8.5, 24.5)), gap = IMG_PIXEL(message, vec2(IMG_SIZE(message).x - 8.5, 24.5));\n"
+                 "  bool ok = message_colored && first == vec4(1.0, 0.0, 0.0, 1.0) && gap == vec4(0.0);\n"
+                 "  gl_FragColor = ok ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);\n}\n", None)
+
+
+def make_bitmap_font(folder: Path):
+    """A to Z, 8 by 8 pixels each, with one empty column in between."""
+    red, key, mark = b"\0\0\xff", b"\xff\0\xff", b"\xff\xff\xff"  # blue first
+    w = 26 * 9
+    rows = [(red * 8 + key) * 26] * 8 + [(mark + key * 8) * 26]  # bottom row first
+    px = b"".join(r + b"\0" * (-len(r) % 4) for r in rows)
+    (folder / "red.bmp").write_bytes(b"BM" + struct.pack("<IIIIiiHHIIiiII", 54 + len(px), 0, 54, 40, w, 9, 1, 24, 0, len(px), 0, 0, 0, 0) + px)
+    (folder / "red.txt").write_text("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 
 
 # Shows what an effect gets: red is the number of channels / 16, green and blue two of the levels.
@@ -94,6 +109,8 @@ def run(tmp: Path, music: Path, name: str, es2: bool, scale: int = 1):
         (data / "shaders" / f"{name}.fs").write_text(OWN[name][0])
     if name == "font":
         shutil.copy(FONTS / "IosevkaTerm-Italic.ttf", data / "shaders")
+    if name == "bitmap":
+        make_bitmap_font(data / "shaders")
     import sqlite3
     env = dict(os.environ, SDL_AUDIODRIVER="dummy", TP_DATA=str(data), TP_FONTS=str(FONTS), TP_SHADERS=str(SHADERS),
                SDL_RENDER_DRIVER="opengles2", TP_SCREENSHOT=str(data / "shot.bmp"))
@@ -134,7 +151,7 @@ def check(job):
         if name in TUNES:
             count, a, b = round(px[2] / 255 * 16), px[1] / 255, px[0] / 255
             assert TUNES[name][2](count, a, b), f"{name}: {count} channels, levels {a:.2f} and {b:.2f}\n{log}"
-        elif name in ("sizes", "message", "font", "moving", "paused", "silent"):
+        elif name in ("sizes", "message", "font", "bitmap", "moving", "paused", "silent"):
             assert px[1] == 255 and px[2] == 0, f"{name}: not green: {px[:3]}"
         else:
             assert 1 < mean < 200, f"{name}: average brightness {mean:.1f}"

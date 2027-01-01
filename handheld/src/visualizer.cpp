@@ -19,6 +19,7 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <random>
 #include <sstream>
 #include <thread>
 
@@ -218,14 +219,16 @@ public:
     }
 
     // `strip` is from Gfx::text_strip().
-    void set_message(const std::vector<Uint8>& strip, int width, int rows) {
+    void set_message(const Gfx::TextStrip& strip) {
         auto it = inputs_.find("message");
         if (it == inputs_.end()) return;
         gl.ActiveTexture(GL_TEXTURE0);
         gl.BindTexture(GL_TEXTURE_2D, it->second);
-        gl.TexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE, width, rows * Gfx::kTextStripH, 0, GL_LUMINANCE, GL_UNSIGNED_BYTE,
-                      strip.data());
-        sizes_["message"] = {width, rows * Gfx::kTextStripH};
+        gl.TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, strip.width, strip.rows * Gfx::kTextStripH, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                      strip.pixels.data());
+        sizes_["message"] = {strip.width, strip.rows * Gfx::kTextStripH};
+        for (auto& in : effect_.inputs)
+            if (in.name == "message_colored") in.value[0] = strip.colored;
     }
 
     // Draws one frame into the back buffer. The effect renders at `scale` percent.
@@ -582,17 +585,18 @@ struct EffectFile {
     std::string name, path;  // name without .fs
 };
 
-// The first font file in a folder, for the scrollers. Empty if there is none.
-std::string find_font(const std::string& dir) {
-    std::string best;
+// The fonts in a folder, for the scrollers.
+std::vector<std::string> find_fonts(const std::string& dir) {
+    std::vector<std::string> out;
     DIR* d = opendir(dir.c_str());
-    if (!d) return best;
+    if (!d) return out;
     while (dirent* e = readdir(d)) {
         std::string f = e->d_name, ext = extension_of(f);
-        if (f[0] != '.' && (ext == "otf" || ext == "ttf") && (best.empty() || f < best)) best = f;
+        if (f[0] != '.' && (ext == "otf" || ext == "ttf" || ext == "bmp")) out.push_back(dir + "/" + f);
     }
     closedir(d);
-    return best.empty() ? "" : dir + "/" + best;
+    std::sort(out.begin(), out.end());
+    return out;
 }
 
 void find_effects(const std::string& dir, std::map<std::string, std::string>& out) {
@@ -648,8 +652,8 @@ public:
         std::map<std::string, std::string> found;
         find_effects(app.shader_dir(), found);
         find_effects(own, found);  // the user's version of a built-in effect wins
-        font_ = find_font(own);
-        if (font_.empty()) font_ = find_font(app.shader_dir());
+        fonts_ = find_fonts(own);
+        if (fonts_.empty()) fonts_ = find_fonts(app.shader_dir());
         for (auto& kv : found) effects_.push_back({kv.first, kv.second});
         std::string wanted = app.db().get_setting("viz_effect");
         if (wanted.empty()) wanted = "Neon Bloom";
@@ -800,9 +804,14 @@ private:
             if (!notes_.empty()) text += notes_;
             else text += np->song->format + ", " + std::to_string(np->song->channel_names.size()) + " channels  \xe2\x98\x85  ";
         }
-        int width = 0, rows = 0;
-        std::vector<Uint8> strip = app.gfx().text_strip(text, font_, kGap, width, rows);
-        runner_.set_message(strip, width, rows);
+        // Any font but the last one.
+        if (!fonts_.empty()) {
+            size_t n = fonts_.size(), skip = font_ < n && n > 1 ? 1 : 0;
+            font_ = (font_ < n ? font_ + skip : 0) + std::random_device()() % (n - skip);
+            font_ %= n;
+            fprintf(stderr, "visualizer: text in %s\n", fonts_[font_].c_str());
+        }
+        runner_.set_message(app.gfx().text_strip(text, fonts_.empty() ? "" : fonts_[font_], kGap));
         message_shown_ = true;
         time_ = 0;  // it starts at the right edge
     }
@@ -845,7 +854,13 @@ private:
             fprintf(stderr, "visualizer: %s: %s\n", e.path.c_str(), err.c_str());
         }
         message_shown_ = false;  // the new effect has no text yet
-        if (runner_.wants_message()) runner_.set_message(std::vector<Uint8>(64 * Gfx::kTextStripH, 0), 64, 1);
+        if (runner_.wants_message()) {
+            Gfx::TextStrip empty;
+            empty.width = 64;
+            empty.rows = 1;
+            empty.pixels.assign(64 * Gfx::kTextStripH * 4, 0);
+            runner_.set_message(empty);
+        }
         drawn_ = 0;
         last_ = 0;  // the time compiling took isn't part of the animation
         time_ = 0;
@@ -966,7 +981,8 @@ private:
     }
 
     static const int kGap = 13 * Gfx::kTextStripH;  // before the text comes round again: about a screenful
-    std::string font_;                              // for the scrollers; empty: the app's own
+    std::vector<std::string> fonts_;                // for the scrollers; empty: the app's own
+    size_t font_ = static_cast<size_t>(-1);         // the one in use
     double clock_ = -1, period_ = 1.0 / 60;         // for even_step()
     double heard_ = -1, pace_ = 0;                  // when there was last sound; how fast effects move, 0 to 1
     std::thread reader_;
