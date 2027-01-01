@@ -419,8 +419,11 @@ resolution.
 - CPU and GPU speed: the firmware speeds up only after the player has been busy
   for a while, which can make animations stutter at first. While Now Playing
   moves, the player raises the lowest CPU speed to about 1.2 GHz, and in the
-  visualizer to the highest the firmware allows, with the GPU where it can be
-  set (`scaling_min_freq`, and `min_freq` under `/sys/class/devfreq`). It puts
+  visualizer to the highest the chip is rated for, with the GPU where it can be
+  set (`scaling_min_freq` and `scaling_max_freq`, and the same under
+  `/sys/class/devfreq`). The firmware can change these at any time, so the
+  player checks them every second. The visualizer shows the CPU speed next to the
+  frame rate, and `data/log.txt` says when the limits had to be set again. It puts
   the old values back for music alone, with the screen off, and on exit.
 - Screen off sets the brightness to 0 through `/dev/disp` and puts the old
   value back.

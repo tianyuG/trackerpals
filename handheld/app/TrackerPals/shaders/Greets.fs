@@ -85,22 +85,30 @@ float scanline(float y) {
     return 0.90 + 0.10 * step(0.5, fract(y * 48.0));
 }
 
-// Top left: one dark sine wave from top to bottom, on red. The bass swells it.
+// Top left: one dark sine wave on red that turns around, and stretches and
+// squeezes both ways. The bass swells it.
 vec3 sine_wave(vec2 uv, float aspect, float bass) {
-    float turn = uv.y * 8.5 + TIME * 1.8;
-    float x = (uv.x - 0.5 - 0.30 * sin(turn)) * aspect;
-    float steep = 0.30 * 8.5 * aspect * cos(turn);
+    vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
+    float a = TIME * 0.35 + 0.5 * sin(TIME * 0.6);
+    p = mat2(cos(a), sin(a), -sin(a), cos(a)) * p;
+    float tight = 8.5 + 4.5 * sin(TIME * 0.83);
+    float wide = 0.29 + 0.12 * sin(TIME * 0.61 + 1.0);
+    float turn = p.y * tight + TIME * 1.8;
+    float x = p.x - wide * sin(turn);
+    float steep = wide * tight * cos(turn);
     float away = abs(x) / sqrt(1.0 + steep * steep);          // to the nearest point of the wave, about
     vec3 red = vec3(0.80, 0.05, 0.07) * (0.85 + 0.35 * bass);
     float half_ = 0.050 + 0.045 * bass;
     return mix(vec3(0.07, 0.01, 0.03), red, smoothstep(half_ - 0.006, half_ + 0.006, away));
 }
 
-// Top right: the color changes four times along every line.
+// Top right: the color changes four times along every line. Every column has its
+// own speed; two go up and two go down.
 vec3 raster_splits(vec2 uv, float bass) {
     float split = min(3.0, floor(uv.x * 4.0));
     float y = floor(uv.y * 96.0) / 96.0;
-    float roll = y * 1.45 + TIME * 0.45 + split * 0.62 + 0.45 * sin(TIME * 0.7 + split * 1.3);
+    float speed_ = split < 0.5 ? 0.50 : split < 1.5 ? -0.32 : split < 2.5 ? 0.22 : -0.68;
+    float roll = y * 1.45 + 60.0 + TIME * speed_ + split * 0.62;
     return ramp(roll, 0.77, 0.91) * scanline(uv.y) * (0.82 + 0.35 * bass);
 }
 

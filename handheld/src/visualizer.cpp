@@ -884,6 +884,7 @@ private:
             rate_ = (window_count_ - 1) / (now - window_start_);
             window_start_ = now;
             window_count_ = 1;
+            mhz_ = app.power().cpu_mhz();
         }
         latest_ = now;
     }
@@ -923,6 +924,7 @@ private:
         if (!bars) note_.clear();
         char rate[64] = "";
         if (text_ == 2 || bars) snprintf(rate, sizeof rate, "%dx%d  %.0f fps", runner_.out_w, runner_.out_h, rate_);
+        if (rate[0] && mhz_ > 0) snprintf(rate + strlen(rate), sizeof rate - strlen(rate), "  %d MHz", mhz_);
         const NowPlaying* np = app.player().current();
         std::string title = np ? np->song->title : "Nothing playing", artist = np ? np->song->author : "";
         if (!note_.empty()) title = note_, artist.clear();
@@ -939,7 +941,7 @@ private:
             if (bars && !effects_.empty()) {
                 std::string n = std::to_string(current_ + 1) + "/" + std::to_string(effects_.size());
                 int w = g.text(10, 8, n, 15, theme::TEXT_DIM);
-                g.text_fit(20 + w, 5, g.w() - 220 - w, effects_[static_cast<size_t>(current_)].name, 19, theme::TEXT, -1, 1);
+                g.text_fit(20 + w, 5, g.w() - 300 - w, effects_[static_cast<size_t>(current_)].name, 19, theme::TEXT, -1, 1);
             }
             if (tune) {
                 int y = g.h() - bottom + (artist.empty() ? 16 : 3);
@@ -980,6 +982,7 @@ private:
     double bars_until_ = 0, last_ = 0, time_ = 0;
     double first_ = 0, latest_ = 0, window_start_ = 0, rate_ = 0;
     double spent_[kStages] = {}, lap_ = 0, drawn_ = 0, slowest_ = 0;
+    int mhz_ = 0;  // the CPU
     int count_ = 0, window_count_ = 0, first_second_ = 0;
     AudioView audio_;
     Spectrum left_, right_;
