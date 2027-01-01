@@ -1,8 +1,10 @@
 #pragma once
 // Video capture: what the screen shows and the music as it plays, written as
-// an AVI file with JPEG frames and 16-bit stereo sound. Frames are encoded on
-// a worker thread; when it falls behind, a frame is left out and the one
-// before stays on screen a little longer, so picture and sound stay together.
+// a Matroska (.mkv) file with JPEG frames and 16-bit stereo sound. Frames are
+// encoded on a worker thread; when it falls behind, a frame is left out and
+// the one before stays on screen a little longer, so picture and sound stay
+// together. Near 4 GB (the most a FAT32 card takes in one file) the video goes
+// on in a second file, name-2.mkv, and so on.
 
 #include <atomic>
 #include <condition_variable>
@@ -46,18 +48,18 @@ private:
         bool rgba_bottom_up = false;
         std::vector<uint8_t> px;  // 4 bytes a pixel
     };
-    struct IndexEntry {
-        char id[4];
-        uint32_t flags, offset, size;
-    };
-
     void run();
-    void write_header();
-    void finish();
-    void chunk(const char* id, const void* data, uint32_t size, bool key);
+    bool open_part(std::string& err);
+    void finish_part();
+    void block(int track, int64_t ms, const void* data, size_t size);
+    void close_cluster();
     void write_audio(bool all);
     void submit(Frame&& f);
     int frame_index_now() const;
+    // Matroska writing at the end of the file, and patching earlier bytes.
+    void put(const std::vector<uint8_t>& b);
+    void patch(int64_t pos, const std::vector<uint8_t>& b);
+    int64_t tell();
 
     FILE* f_ = nullptr;
     std::string path_, problem_;
@@ -78,11 +80,16 @@ private:
     int64_t audio_frames_ = 0;    // all handed over, silence filled in included
 
     // Written by the worker only.
-    int written_frames_ = 0;   // video frames in the file, repeats included
+    std::string first_path_;
+    int part_ = 1;
+    int64_t part_start_ms_ = 0;    // where this file starts on the recording's clock
+    int64_t segment_data_ = 0;     // offsets in the current file
+    int64_t segment_size_at_ = 0, duration_at_ = 0, seekhead_at_ = 0, info_at_ = 0, tracks_at_ = 0;
+    int64_t cluster_at_ = -1, cluster_ms_ = 0;
+    std::vector<std::pair<int64_t, int64_t>> cues_;  // cluster time, position in the segment
+    int64_t last_ms_ = 0;
+    int written_frames_ = 0;       // frames up to the last one in the file (the next index)
     int64_t written_audio_ = 0;
-    uint32_t movi_start_ = 0;
-    uint32_t biggest_ = 0;
-    std::vector<IndexEntry> index_;
     std::vector<uint8_t> jpeg_;
     std::vector<uint8_t> rgb_;
 };

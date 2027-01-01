@@ -25,36 +25,70 @@ double now_s() {
     return ts.tv_sec + ts.tv_nsec * 1e-9;
 }
 
-const uint32_t kMaxFile = 1900u * 1024 * 1024;  // a plain AVI stays under 2 GB
-const uint64_t kMinFree = 64ull * 1024 * 1024;   // leave the card some room
+const int64_t kMaxFile = 3900LL * 1000 * 1000;  // FAT32 takes at most 4 GB in one file
+const uint64_t kMinFree = 64ull * 1024 * 1024;  // leave the card some room
 const int kQuality = 80;
+const int kSeekHeadRoom = 96;                   // bytes kept for the seek head, filled in at the end
 
-// Little-endian writers into a byte buffer.
-struct Bytes {
+// Matroska (EBML) pieces.
+struct Ebml {
     std::vector<uint8_t> b;
-    void u32(uint32_t v) { for (int i = 0; i < 4; ++i) b.push_back(static_cast<uint8_t>(v >> (8 * i))); }
-    void u16(uint16_t v) { b.push_back(static_cast<uint8_t>(v)); b.push_back(static_cast<uint8_t>(v >> 8)); }
-    void id(const char* s) { b.insert(b.end(), s, s + 4); }
-    size_t at() const { return b.size(); }
-    void put32(size_t pos, uint32_t v) { for (int i = 0; i < 4; ++i) b[pos + i] = static_cast<uint8_t>(v >> (8 * i)); }
+    void id(uint32_t v) {
+        int n = v > 0xFFFFFF ? 4 : v > 0xFFFF ? 3 : v > 0xFF ? 2 : 1;
+        for (int i = n - 1; i >= 0; --i) b.push_back(static_cast<uint8_t>(v >> (8 * i)));
+    }
+    void size(uint64_t v) {  // the shortest form
+        int n = 1;
+        while (n < 8 && v >= (1ull << (7 * n)) - 1) ++n;
+        for (int i = n - 1; i >= 0; --i) {
+            uint8_t byte = static_cast<uint8_t>(v >> (8 * i));
+            if (i == n - 1) byte |= static_cast<uint8_t>(0x80 >> (n - 1));
+            b.push_back(byte);
+        }
+    }
+    void size8(uint64_t v) {  // always 8 bytes, to be patched later
+        b.push_back(0x01);
+        for (int i = 6; i >= 0; --i) b.push_back(static_cast<uint8_t>(v >> (8 * i)));
+    }
+    void uint(uint32_t i, uint64_t v) {
+        int n = 1;
+        while (n < 8 && (v >> (8 * n))) ++n;
+        id(i);
+        size(static_cast<uint64_t>(n));
+        for (int k = n - 1; k >= 0; --k) b.push_back(static_cast<uint8_t>(v >> (8 * k)));
+    }
+    void f64(uint32_t i, double v) {
+        id(i);
+        size(8);
+        uint64_t u;
+        std::memcpy(&u, &v, 8);
+        for (int k = 7; k >= 0; --k) b.push_back(static_cast<uint8_t>(u >> (8 * k)));
+    }
+    void str(uint32_t i, const std::string& v) {
+        id(i);
+        size(v.size());
+        b.insert(b.end(), v.begin(), v.end());
+    }
+    void master(uint32_t i, const Ebml& inner) {
+        id(i);
+        size(inner.b.size());
+        b.insert(b.end(), inner.b.begin(), inner.b.end());
+    }
 };
 
-// Where the numbers that are only known at the end sit in the header.
-struct Layout {
-    size_t riff_size, hdrl_size, total_frames, video_length, audio_length, movi_size, movi_id;
-};
-Layout g_layout;
+std::vector<uint8_t> size8_bytes(uint64_t v) {
+    Ebml e;
+    e.size8(v);
+    return e.b;
+}
 
 }  // namespace
 
 bool Recorder::start(const std::string& path, int w, int h, int fps, int rate, double audio_delay, std::string& err) {
     stop();
-    f_ = fopen(path.c_str(), "wb");
-    if (!f_) {
-        err = strerror(errno);
-        return false;
-    }
-    path_ = path;
+    path_ = first_path_ = path;
+    part_ = 1;
+    part_start_ms_ = 0;
     problem_.clear();
     w_ = w;
     h_ = h;
@@ -62,12 +96,10 @@ bool Recorder::start(const std::string& path, int w, int h, int fps, int rate, d
     rate_ = rate;
     written_frames_ = 0;
     written_audio_ = 0;
-    biggest_ = 0;
-    index_.clear();
     last_index_ = -1;
     quit_ = false;
     full_ = false;
-    write_header();
+    if (!open_part(err)) return false;
     t0_ = now_s();
     {
         std::lock_guard<std::mutex> lock(audio_mu_);
@@ -91,7 +123,9 @@ std::string Recorder::stop() {
     cv_.notify_all();
     if (worker_.joinable()) worker_.join();
     frames_.clear();
-    finish();
+    write_audio(true);
+    finish_part();
+    path_ = first_path_;
     std::string p = problem_;
     problem_.clear();
     return p;
@@ -170,18 +204,12 @@ void Recorder::run() {
             cv_.wait_for(lock, std::chrono::milliseconds(200), [this] { return quit_ || !frames_.empty(); });
             if (frames_.empty()) {
                 if (quit_) return;
-                write_audio(false);  // keep the sound flowing even if nothing moves
                 continue;
             }
             f = std::move(frames_.front());
             frames_.pop_front();
         }
-        if (full_) continue;
-        // Frames left out: an empty chunk repeats the one before.
-        while (written_frames_ < f.index) {
-            chunk("00dc", nullptr, 0, false);
-            ++written_frames_;
-        }
+        if (full_ || !f_) continue;
         rgb_.resize(static_cast<size_t>(f.w) * f.h * 3);
         for (int y = 0; y < f.h; ++y) {
             const uint8_t* from = &f.px[static_cast<size_t>(f.rgba_bottom_up ? f.h - 1 - y : y) * f.w * 4];
@@ -201,23 +229,36 @@ void Recorder::run() {
                 out->insert(out->end(), static_cast<uint8_t*>(data), static_cast<uint8_t*>(data) + size);
             },
             &jpeg_, f.w, f.h, 3, rgb_.data(), kQuality);
-        chunk("00dc", jpeg_.data(), static_cast<uint32_t>(jpeg_.size()), true);
-        ++written_frames_;
-        write_audio(false);
-        // Stop before the file or the card is full.
-        long pos = ftell(f_);
+        // Frames left out leave a gap in the times: players hold the one before.
+        int64_t ms = static_cast<int64_t>(f.index) * 1000 / fps_;
+        written_frames_ = f.index + 1;
+        write_audio(false);  // the sound up to this frame, then the frame
+        block(1, ms, jpeg_.data(), jpeg_.size());
+        // Near the file size limit, go on in a new file; stop if the card is full.
         struct statvfs st;
-        bool card_full = written_frames_ % 30 == 0 && statvfs(path_.c_str(), &st) == 0 &&
+        bool card_full = f.index % 30 == 0 && statvfs(first_path_.c_str(), &st) == 0 &&
                          static_cast<uint64_t>(st.f_bavail) * st.f_frsize < kMinFree;
-        if (pos < 0 || static_cast<uint32_t>(pos) > kMaxFile || card_full) {
+        std::string err;
+        if (!card_full && tell() > kMaxFile) {
+            finish_part();
+            ++part_;
+            part_start_ms_ = ms + 1000 / fps_;
+            if (!open_part(err)) {
+                std::lock_guard<std::mutex> lock(mu_);
+                problem_ = "The next video file could not be made";
+                full_ = true;
+            }
+        }
+        if (card_full) {
             std::lock_guard<std::mutex> lock(mu_);
-            problem_ = card_full ? "The card is nearly full" : "The video reached its size limit";
+            problem_ = "The card is nearly full";
             full_ = true;
         }
     }
 }
 
 void Recorder::write_audio(bool all) {
+    if (!f_) return;
     std::vector<int16_t> take;
     {
         std::lock_guard<std::mutex> lock(audio_mu_);
@@ -230,155 +271,181 @@ void Recorder::write_audio(bool all) {
         audio_.erase(audio_.begin(), audio_.begin() + n * 2);
     }
     if (full_ && !all) return;
-    chunk("01wb", take.data(), static_cast<uint32_t>(take.size() * 2), true);
-    written_audio_ += static_cast<int64_t>(take.size() / 2);
-}
-
-void Recorder::chunk(const char* id, const void* data, uint32_t size, bool key) {
-    long pos = ftell(f_);
-    IndexEntry e;
-    std::memcpy(e.id, id, 4);
-    e.flags = key ? 0x10 : 0;
-    e.offset = static_cast<uint32_t>(pos) - movi_start_;
-    e.size = size;
-    index_.push_back(e);
-    Bytes b;
-    b.id(id);
-    b.u32(size);
-    fwrite(b.b.data(), 1, b.b.size(), f_);
-    if (size) fwrite(data, 1, size, f_);
-    if (size & 1) fputc(0, f_);
-    biggest_ = std::max(biggest_, size);
-}
-
-void Recorder::write_header() {
-    Bytes b;
-    Layout& L = g_layout;
-    b.id("RIFF");
-    L.riff_size = b.at();
-    b.u32(0);
-    b.id("AVI ");
-    b.id("LIST");
-    L.hdrl_size = b.at();
-    b.u32(0);
-    b.id("hdrl");
-    size_t hdrl_start = b.at();
-    b.id("avih");
-    b.u32(56);
-    b.u32(static_cast<uint32_t>(1000000 / fps_));  // microseconds a frame
-    b.u32(0);                                      // max bytes a second
-    b.u32(0);
-    b.u32(0x10 | 0x100);  // has an index, interleaved
-    L.total_frames = b.at();
-    b.u32(0);
-    b.u32(0);
-    b.u32(2);  // streams
-    b.u32(1024 * 1024);
-    b.u32(static_cast<uint32_t>(w_));
-    b.u32(static_cast<uint32_t>(h_));
-    for (int i = 0; i < 4; ++i) b.u32(0);
-    // The picture: Motion JPEG.
-    b.id("LIST");
-    b.u32(4 + 8 + 56 + 8 + 40);
-    b.id("strl");
-    b.id("strh");
-    b.u32(56);
-    b.id("vids");
-    b.id("MJPG");
-    b.u32(0);
-    b.u32(0);
-    b.u32(0);
-    b.u32(1);                              // scale
-    b.u32(static_cast<uint32_t>(fps_));    // rate
-    b.u32(0);
-    L.video_length = b.at();
-    b.u32(0);
-    b.u32(1024 * 1024);
-    b.u32(0xFFFFFFFF);
-    b.u32(0);
-    b.u16(0);
-    b.u16(0);
-    b.u16(static_cast<uint16_t>(w_));
-    b.u16(static_cast<uint16_t>(h_));
-    b.id("strf");
-    b.u32(40);
-    b.u32(40);
-    b.u32(static_cast<uint32_t>(w_));
-    b.u32(static_cast<uint32_t>(h_));
-    b.u16(1);
-    b.u16(24);
-    b.id("MJPG");
-    b.u32(static_cast<uint32_t>(w_ * h_ * 3));
-    for (int i = 0; i < 4; ++i) b.u32(0);
-    // The sound: 16-bit stereo PCM.
-    b.id("LIST");
-    b.u32(4 + 8 + 56 + 8 + 18);
-    b.id("strl");
-    b.id("strh");
-    b.u32(56);
-    b.id("auds");
-    b.u32(0);
-    b.u32(0);
-    b.u32(0);
-    b.u32(0);
-    b.u32(1);                              // scale
-    b.u32(static_cast<uint32_t>(rate_));   // rate
-    b.u32(0);
-    L.audio_length = b.at();
-    b.u32(0);
-    b.u32(static_cast<uint32_t>(rate_ * 4));
-    b.u32(0xFFFFFFFF);
-    b.u32(4);  // bytes a sample frame
-    b.u16(0);
-    b.u16(0);
-    b.u16(0);
-    b.u16(0);
-    b.id("strf");
-    b.u32(18);
-    b.u16(1);  // PCM
-    b.u16(2);
-    b.u32(static_cast<uint32_t>(rate_));
-    b.u32(static_cast<uint32_t>(rate_ * 4));
-    b.u16(4);
-    b.u16(16);
-    b.u16(0);
-    b.put32(L.hdrl_size, static_cast<uint32_t>(b.at() - hdrl_start + 4));
-    b.id("LIST");
-    L.movi_size = b.at();
-    b.u32(0);
-    L.movi_id = b.at();
-    b.id("movi");
-    fwrite(b.b.data(), 1, b.b.size(), f_);
-    movi_start_ = static_cast<uint32_t>(L.movi_id);
-}
-
-void Recorder::finish() {
-    if (!f_) return;
-    write_audio(true);
-    long movi_end = ftell(f_);
-    Bytes idx;
-    idx.id("idx1");
-    idx.u32(static_cast<uint32_t>(index_.size() * 16));
-    for (auto& e : index_) {
-        idx.id(e.id);
-        idx.u32(e.flags);
-        idx.u32(e.offset);
-        idx.u32(e.size);
+    // In pieces of at most a quarter second, each with its own time.
+    size_t piece = static_cast<size_t>(rate_ / 4) * 2;
+    for (size_t at = 0; at < take.size(); at += piece) {
+        size_t n = std::min(piece, take.size() - at);
+        block(2, written_audio_ * 1000 / rate_, &take[at], n * 2);
+        written_audio_ += static_cast<int64_t>(n / 2);
     }
-    fwrite(idx.b.data(), 1, idx.b.size(), f_);
-    long end = ftell(f_);
-    auto patch = [&](size_t pos, uint32_t v) {
-        Bytes b;
-        b.u32(v);
-        fseek(f_, static_cast<long>(pos), SEEK_SET);
-        fwrite(b.b.data(), 1, 4, f_);
+}
+
+int64_t Recorder::tell() { return static_cast<int64_t>(ftello(f_)); }
+
+void Recorder::put(const std::vector<uint8_t>& b) { fwrite(b.data(), 1, b.size(), f_); }
+
+void Recorder::patch(int64_t pos, const std::vector<uint8_t>& b) {
+    int64_t end = tell();
+    fseeko(f_, static_cast<off_t>(pos), SEEK_SET);
+    put(b);
+    fseeko(f_, static_cast<off_t>(end), SEEK_SET);
+}
+
+bool Recorder::open_part(std::string& err) {
+    path_ = first_path_;
+    if (part_ > 1) {
+        size_t dot = path_.rfind('.');
+        path_ = path_.substr(0, dot) + "-" + std::to_string(part_) + path_.substr(dot);
+    }
+    f_ = fopen(path_.c_str(), "wb");
+    if (!f_) {
+        err = strerror(errno);
+        return false;
+    }
+    cluster_at_ = -1;
+    cues_.clear();
+    last_ms_ = 0;
+    Ebml head, h;
+    h.uint(0x4286, 1);  // EBMLVersion
+    h.uint(0x42F7, 1);  // EBMLReadVersion
+    h.uint(0x42F2, 4);  // EBMLMaxIDLength
+    h.uint(0x42F3, 8);  // EBMLMaxSizeLength
+    h.str(0x4282, "matroska");
+    h.uint(0x4287, 4);  // DocTypeVersion
+    h.uint(0x4285, 2);  // DocTypeReadVersion
+    head.master(0x1A45DFA3, h);
+    put(head.b);
+    Ebml seg;
+    seg.id(0x18538067);
+    put(seg.b);
+    segment_size_at_ = tell();
+    put(size8_bytes(0));
+    segment_data_ = tell();
+    // Room for the seek head, written at the end: a Void element for now.
+    seekhead_at_ = tell();
+    Ebml room;
+    room.id(0xEC);
+    room.size8(kSeekHeadRoom - 9);
+    room.b.resize(kSeekHeadRoom, 0);
+    put(room.b);
+    info_at_ = tell();
+    Ebml info, i;
+    i.uint(0x2AD7B1, 1000000);  // TimestampScale: milliseconds
+    i.str(0x4D80, "TrackerPals");
+    i.str(0x5741, "TrackerPals");
+    i.f64(0x4489, 0);  // Duration, filled in at the end
+    info.master(0x1549A966, i);
+    put(info.b);
+    duration_at_ = info_at_ + static_cast<int64_t>(info.b.size()) - 8;
+    tracks_at_ = tell();
+    Ebml video, vt, v, audio, at, a, tracks, all;
+    v.uint(0xB0, static_cast<uint64_t>(w_));
+    v.uint(0xBA, static_cast<uint64_t>(h_));
+    vt.uint(0xD7, 1);  // TrackNumber
+    vt.uint(0x73C5, 1);  // TrackUID
+    vt.uint(0x83, 1);  // video
+    vt.uint(0x9C, 0);  // FlagLacing
+    vt.str(0x86, "V_MJPEG");
+    vt.uint(0x23E383, static_cast<uint64_t>(1000000000 / fps_));  // DefaultDuration, ns
+    vt.master(0xE0, v);
+    video.master(0xAE, vt);
+    a.f64(0xB5, rate_);
+    a.uint(0x9F, 2);
+    a.uint(0x6264, 16);
+    at.uint(0xD7, 2);
+    at.uint(0x73C5, 2);
+    at.uint(0x83, 2);  // audio
+    at.uint(0x9C, 0);
+    at.str(0x86, "A_PCM/INT/LIT");
+    at.master(0xE1, a);
+    audio.master(0xAE, at);
+    all.b = video.b;
+    all.b.insert(all.b.end(), audio.b.begin(), audio.b.end());
+    tracks.master(0x1654AE6B, all);
+    put(tracks.b);
+    return true;
+}
+
+void Recorder::close_cluster() {
+    if (cluster_at_ < 0) return;
+    patch(cluster_at_ + 4, size8_bytes(static_cast<uint64_t>(tell() - cluster_at_ - 12)));
+    cluster_at_ = -1;
+}
+
+void Recorder::block(int track, int64_t ms_total, const void* data, size_t size) {
+    int64_t ms = std::max<int64_t>(0, ms_total - part_start_ms_);
+    // A new cluster every 5 seconds of picture, and before the times drift too far.
+    if (cluster_at_ < 0 || (track == 1 && ms - cluster_ms_ >= 5000) || ms - cluster_ms_ > 30000 || ms - cluster_ms_ < -30000) {
+        close_cluster();
+        cluster_at_ = tell();
+        cluster_ms_ = ms;
+        cues_.push_back({ms, cluster_at_ - segment_data_});
+        Ebml c;
+        c.id(0x1F43B675);
+        c.size8(0);
+        c.uint(0xE7, static_cast<uint64_t>(ms));  // the cluster's time
+        put(c.b);
+    }
+    Ebml b;
+    b.id(0xA3);  // SimpleBlock
+    b.size(4 + size);
+    b.b.push_back(static_cast<uint8_t>(0x80 | track));
+    int16_t rel = static_cast<int16_t>(ms - cluster_ms_);
+    b.b.push_back(static_cast<uint8_t>(static_cast<uint16_t>(rel) >> 8));
+    b.b.push_back(static_cast<uint8_t>(rel & 0xFF));
+    b.b.push_back(0x80);  // a key frame
+    put(b.b);
+    fwrite(data, 1, size, f_);
+    last_ms_ = std::max(last_ms_, ms + (track == 1 ? 1000 / fps_ : 0));
+}
+
+void Recorder::finish_part() {
+    if (!f_) return;
+    close_cluster();
+    // Where each cluster starts, so players can seek.
+    int64_t cues_at = tell();
+    Ebml cues, points;
+    for (const auto& c : cues_) {
+        Ebml point, inner, pos;
+        pos.uint(0xF7, 1);
+        pos.uint(0xF1, static_cast<uint64_t>(c.second));
+        inner.uint(0xB3, static_cast<uint64_t>(c.first));
+        inner.master(0xB7, pos);
+        point.master(0xBB, inner);
+        points.b.insert(points.b.end(), point.b.begin(), point.b.end());
+    }
+    cues.master(0x1C53BB6B, points);
+    if (!cues_.empty()) put(cues.b);
+    int64_t end = tell();
+    // The seek head, in the room kept for it, and a Void for what is left.
+    Ebml seek, entries;
+    auto entry = [&](uint32_t id, int64_t at) {
+        Ebml e, idb, inner;
+        idb.id(id);
+        inner.id(0x53AB);
+        inner.size(idb.b.size());
+        inner.b.insert(inner.b.end(), idb.b.begin(), idb.b.end());
+        inner.uint(0x53AC, static_cast<uint64_t>(at - segment_data_));
+        e.master(0x4DBB, inner);
+        entries.b.insert(entries.b.end(), e.b.begin(), e.b.end());
     };
-    const Layout& L = g_layout;
-    patch(L.riff_size, static_cast<uint32_t>(end - 8));
-    patch(L.total_frames, static_cast<uint32_t>(written_frames_));
-    patch(L.video_length, static_cast<uint32_t>(written_frames_));
-    patch(L.audio_length, static_cast<uint32_t>(written_audio_));
-    patch(L.movi_size, static_cast<uint32_t>(movi_end - static_cast<long>(L.movi_id)));
+    entry(0x1549A966, info_at_);
+    entry(0x1654AE6B, tracks_at_);
+    if (!cues_.empty()) entry(0x1C53BB6B, cues_at);
+    seek.master(0x114D9B74, entries);
+    int left = kSeekHeadRoom - static_cast<int>(seek.b.size());
+    if (left >= 2) {
+        Ebml v;
+        v.id(0xEC);
+        v.size(static_cast<uint64_t>(left - 2));
+        v.b.resize(static_cast<size_t>(left), 0);
+        seek.b.insert(seek.b.end(), v.b.begin(), v.b.end());
+        patch(seekhead_at_, seek.b);
+    }
+    Ebml d;
+    d.f64(0x4489, static_cast<double>(last_ms_));
+    patch(duration_at_ - 3, d.b);
+    patch(segment_size_at_, size8_bytes(static_cast<uint64_t>(end - segment_data_)));
     fclose(f_);
     f_ = nullptr;
 }

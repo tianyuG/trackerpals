@@ -139,8 +139,8 @@ row that folds open.
 | Hold X | Info |
 | Y | Menu: visualizer, add to a playlist or the queue, clear the rating, section loops for this tune, hide and play next, screen off, stop random play, stop. With the menu open, Y again opens the visualizer |
 | Left stick press | Tracker view on or off (the top bar shows the lanes, such as "8-Ch"). While on, ▵Ⓛ▽ zooms between 2 and 36 lanes, two at a time, and ◁Ⓛ▷ moves one channel left or right; zoomed to 8 lanes or fewer, each lane also names its instrument and traces its loudness; past 16 lanes the notes get smaller, and past 24 the lanes show only how loud each channel is |
-| Hold left stick | Back to the view that fits the most channels (up to 16), tracker view off |
-| Hold right stick | Back to the tune's own speed, scrubber off |
+| Hold 🅛 (left stick held in) | Back to the view that fits the most channels (up to 16), tracker view off |
+| Hold 🅡 (right stick held in) | Back to the tune's own speed, scrubber off |
 | Right stick press | Scrubber on or off, for tracker modules. While on, ▵Ⓡ▽ steps one row back or forward and ◁Ⓡ▷ changes the tempo one BPM at a time. The top bar always shows a module's BPM, and "127/125 bpm" (playing/own) once the scrubber has been used on the tune. Holding the stick steps on through the rows: each step plays a moment of its row and then holds there, so holding up goes back through the tune; let go and it plays on. While the scrubber is on, the tracker view leaves out the loudness bars behind the channels and keeps the last rows on screen between steps, so it doesn't flash |
 | B | Back |
 
@@ -291,17 +291,19 @@ instead of when you press them.
 Set "Screenshot or video capture" to Video capture, then press Select and Start
 together to start recording and again to stop. A see-through box in the bottom right corner shows the buttons as you press them, in the video too (keys held together get a + between them); it isn't drawn over the visualizer, whose frames come straight from the graphics chip. A red REC mark and the time show
 at the top of the screen while it records; the mark is not in the video. The
-video goes to `Apps/TrackerPals/data/videos/` as an AVI file named by date and
+video goes to `Apps/TrackerPals/data/videos/` as an MKV (Matroska) file named by date and
 time: the screen at up to 30 frames a second as JPEG pictures, with the music as
 it is heard (48 kHz stereo, uncompressed). Most video players open it, and video
 editors take it as it is.
 
 - A busy screen like Now Playing takes about 2 to 3 MB a second, quieter screens
-  less. One file holds up to 1.9 GB, roughly 12 minutes of Now Playing; the
-  recording stops there, and also when the card has less than 64 MB left. It
-  won't start with less than 256 MB free.
+  less. A long recording goes on in a new file every 3.9 GB, roughly 25 minutes
+  of Now Playing (the card's file system takes at most 4 GB in one file): the
+  next ones end in -2, -3 and so on. Recording stops when the card has less than
+  64 MB left, and won't start with less than 256 MB free.
 - The pictures are made on a spare processor core. When it can't keep up, the
-  video repeats a frame instead, so the sound never drifts from the picture.
+  video leaves a frame out and players show the one before a little longer, so
+  the sound never drifts from the picture.
 - The screen doesn't turn itself off while recording, and the processor runs at
   full speed. Turning the screen off with the power button ends the video.
 - In the visualizer, each frame is also read back from the graphics chip, which

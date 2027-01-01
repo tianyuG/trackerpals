@@ -437,6 +437,7 @@ void App::draw_hints(Gfx& g, const std::string& hints, int y) {
         std::vector<std::string> buttons;  // more than one: any of them does it
         std::string text;
         std::string key;  // a key written out (L2, FN2, arrows), bright like the signs
+        std::string lead;  // "Hold " before a stick's sign, bright like the sign
     };
     const int size = 13, gap = 5;
     std::vector<Entry> entries;
@@ -446,10 +447,14 @@ void App::draw_hints(Gfx& g, const std::string& hints, int y) {
         std::string part = hints.substr(i, e - i);
         i = std::min(hints.size(), e + 3);
         if (part.empty()) continue;
-        Entry entry{{}, part};
+        Entry entry{{}, part, "", ""};
+        // "Hold PressL" (a stick held in) is one key: the word and the sign, both bright.
+        std::string lead;
+        if (part.compare(0, 5, "Hold ") == 0) {
+            lead = "Hold ";
+            part = part.substr(5);
+        }
         size_t space = part.find(' ');
-        // "Hold 🅛" (a stick held in) is one key written as two words.
-        if (part.compare(0, 5, "Hold ") == 0) space = part.find(' ', 5);
         if (space != std::string::npos) {
             std::stringstream names(part.substr(0, space));
             std::vector<std::string> signs;
@@ -460,10 +465,10 @@ void App::draw_hints(Gfx& g, const std::string& hints, int y) {
                 joined += (joined.empty() ? "" : "/") + signs.back();
                 drawn = drawn && is_sign(signs.back()) && signs.back() != name;
             }
-            if (drawn) entry = {signs, part.substr(space + 1), ""};
-            else entry = {{}, part.substr(space), joined};
+            if (drawn) entry = {signs, part.substr(space + 1), "", lead};
+            else entry = {{}, part.substr(space), lead + joined, ""};
         }
-        width += g.text_width(entry.key, size);
+        width += g.text_width(entry.key, size) + g.text_width(entry.lead, size);
         for (auto& b : entry.buttons) width += g.sign_width(b, size);
         if (!entry.buttons.empty()) width += gap + static_cast<int>(entry.buttons.size() - 1) * g.text_width("/", size);
         width += g.text_width(entry.text, size);
@@ -473,6 +478,7 @@ void App::draw_hints(Gfx& g, const std::string& hints, int y) {
     int space = n > 1 ? std::max(6, std::min(20, (g.w() - 20 - width) / (n - 1))) : 0;  // a full line gets narrower gaps
     int x = 10;
     for (auto& e : entries) {
+        if (!e.lead.empty()) x += g.text(x, y + 4, e.lead, size, theme::TEXT);
         for (size_t i = 0; i < e.buttons.size(); ++i) {
             if (i) x += g.text(x, y + 4, "/", size, theme::TEXT_DIM);
             x += g.sign(x, y + 4, e.buttons[i], size, theme::TEXT);
@@ -665,7 +671,7 @@ void App::handle(Btn b) {
     stack_.back()->key(b);
 }
 
-// Starts or stops video capture into data/videos/<date>-<time>.avi: the
+// Starts or stops video capture into data/videos/<date>-<time>.mkv: the
 // screen as it is drawn, and the music as it is heard.
 void App::toggle_recording() {
     if (recorder_.active()) {
@@ -682,8 +688,8 @@ void App::toggle_recording() {
     char stamp[32];
     time_t now = time(nullptr);
     strftime(stamp, sizeof stamp, "%Y-%m-%d-%H%M%S", localtime(&now));
-    std::string path = dir + "/" + stamp + ".avi";
-    for (int n = 2; access(path.c_str(), F_OK) == 0; ++n) path = dir + "/" + stamp + "-" + std::to_string(n) + ".avi";
+    std::string path = dir + "/" + stamp + ".mkv";
+    for (int n = 2; access(path.c_str(), F_OK) == 0; ++n) path = dir + "/" + stamp + "-" + std::to_string(n) + ".mkv";
     std::string err;
     if (toast_.compare(0, 5, "Video") == 0) toast_.clear();  // about the one before
     if (!recorder_.start(path, gfx_.surface()->w, gfx_.surface()->h, 30, player_->sample_rate(), player_->audio_delay(), err)) {

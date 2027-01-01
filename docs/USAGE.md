@@ -171,7 +171,7 @@ While it is on, the left stick changes the lanes:
 The top bar shows the number of lanes, such as **8-Ch** (also for 7 channels in
 8 lanes): orange while the tracker view is on, and grey once your view differs
 from the default, even if you zoomed back to the same number of lanes, since a
-zoomed view has the names and traces. Hold the **left stick** to go back
+zoomed view has the names and traces. Hold the **left stick** in (the info bar shows "Hold 🅛 Reset") to go back
 to the view that fits the most channels.
 
 Zoomed in to 8 lanes or fewer, the top two rows of each lane name the channel's
@@ -187,7 +187,7 @@ Press the **right stick** for the scrubber, which works with tracker modules
 
 - **▵Ⓡ▽** steps back or forward one row at a time.
 - **◁Ⓡ▷** takes the tempo down or up one BPM at a time.
-- Hold the **right stick** to go back to the tune's own speed and leave the scrubber.
+- Hold the **right stick** in ("Hold 🅡 Reset") to go back to the tune's own speed and leave the scrubber.
 
 The top bar always shows a module's tempo, such as "125 bpm". Once you have
 used the scrubber on a tune, it shows the tempo playing and the tune's own, such
