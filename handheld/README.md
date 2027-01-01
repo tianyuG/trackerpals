@@ -5,9 +5,13 @@ A native C++ player for tracker and chip music, drawn at the Brick Pro's full
 
 | File manager | Now Playing |
 |---|---|
-| ![The file manager on a Brick Pro, while the library is indexed](docs/screenshots/device-file-manager.png) | ![Now Playing on a Brick Pro: a 13-channel S3M module](docs/screenshots/device-now-playing.png) |
+| ![The file manager on a Brick Pro: folders, file types and star ratings](docs/screenshots/device-file-manager.png) | ![Now Playing on a Brick Pro: a 16-channel XM module in the tracker view](docs/screenshots/device-now-playing.png) |
+| **Tracker view, zoomed to 8 channels** | **Visualizer** |
+| ![The tracker view zoomed to 8 lanes, with instrument names and a loudness trace per channel](docs/screenshots/device-tracker-view.png) | ![The visualizer: a chrome logo over copper bars and a checkerboard twister](docs/screenshots/device-visualizer.png) |
+| **Search** | **Playlists** |
+| ![Search, with results above the on-screen keyboard](docs/screenshots/device-search.png) | ![Playlists: star playlists, automatic lists and your own](docs/screenshots/device-playlists.png) |
 
-Both were taken on the device, with the player's own [screenshot buttons](#screenshots).
+All were taken on the device, with the player's own [screenshot buttons](#screenshots).
 
 - **Plays files as they are:** modules, Amiga custom formats, C64 SID, console
   and computer chip music, and MP3, also from inside zip files.
@@ -103,8 +107,10 @@ probably puts the whole device to sleep, which stops the music.
 
 The bottom line lists the main buttons of the current screen. A circled letter
 means press that button, and a filled circle means hold it for half a second.
-Every key is in bright white, including written-out ones like L2, FN2 and the
-arrows, and what it does is in grey.
+The sticks show as Ⓛ and Ⓡ with the way to push them (▵Ⓛ▽, ◁Ⓡ▷) and
+the D-pad as a cross the same way (▵╋▽ up/down, ◁╋▷ left/right, ╋▷ right).
+Every key is in bright white, including written-out ones like L2 and FN2, and
+what it does is in grey.
 A menu entry that has a button of its own shows the same sign.
 
 **File manager**
@@ -162,12 +168,13 @@ row that folds open.
 | B | Delete a letter; with nothing typed, go back |
 
 Every typed word has to match. Search covers indexed files that the L2
-filter includes, and lists up to 200.
+filter includes, and lists up to 200. After an add menu or Info, the highlight
+stays on the same result.
 
 The keyboard that asks for a playlist's name has L2 / R2 for the cursor too. Its
-shift key (left of Z) gives one capital, or . , - _ ' " & + ( ) on the number row;
-holding A on it is caps lock, and pressing it again ends caps lock. The ␣ key
-types a space. The shift key shows ⇧ dim for lower case, ⇧ lit for one capital
+shift key (left of Z), or L1, gives one capital, or . , - _ ' " & + ( ) on the
+number row; holding A on the shift key is caps lock, and pressing it (or L1)
+again ends caps lock. The ␣ key or R1 types a space. The shift key shows ⇧ dim for lower case, ⇧ lit for one capital
 and ⇪ for caps lock. Y saves the name; holding Y cancels, after asking.
 
 The battery level in the top bar turns red below 15% and green while charging.
@@ -310,6 +317,8 @@ editors take it as it is.
   can cost the effect some smoothness while recording.
 
 ## Visualizer effects
+
+![The Spectrum Flower effect on a Brick Pro](docs/screenshots/device-visualizer-flower.jpg)
 
 Each effect is one text file in the
 [Interactive Shader Format](https://docs.isf.video) (ISF): a short JSON header,

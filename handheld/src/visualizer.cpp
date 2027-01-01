@@ -977,7 +977,7 @@ private:
                 g.text_fit(10, y + 23, g.w() - 20, artist, 15, theme::TEXT_DIM, -1, 2);
             }
             if (bars)
-                app.draw_hints(g, "\xe2\x86\x90\xe2\x86\x92 Effect   \xe2\x86\x91\xe2\x86\x93 Sharpness   X Text   A Pause   L1/R1 Track   L2/R2 Subsong   B Back",
+                app.draw_hints(g, "LRD Effect   UDD Sharpness   X Text   A Pause   L1/R1 Track   L2/R2 Subsong   B Back",
                                g.h() - 24);
             if (!failure_.empty()) draw_failure(g);
         }

@@ -28,7 +28,9 @@ Five buttons work on every screen:
 
 The line at the bottom of the screen shows the main buttons of the screen you
 are on. A circled letter means press that button. A filled circle means hold it
-for half a second. **Y** opens a menu with everything else you can do there.
+for half a second. The sticks show as Ⓛ and Ⓡ and the D-pad as a cross, with
+the way to push them: ▵╋▽ is the D-pad up or down, ◁Ⓛ▷ the left stick left or
+right. **Y** opens a menu with everything else you can do there.
 
 To turn the screen off while the music keeps playing, choose **Screen off** in the
 menu of the file manager or Now Playing. The screen also goes off by itself
@@ -215,6 +217,7 @@ The D-pad and **A** work too. **B** deletes a letter. Results appear as you type
 
 Pick a result with the left stick and press that stick to play it. Push it left
 or right to add the result to a playlist or the queue, as in the file manager.
+When the menu closes, the highlight is still on that result.
 
 **L1** and **R1** move a page of results, and **L2** and **R2** move the cursor.
 Case doesn't matter in search, so instead of shift the keyboard has a **⍰** key:
@@ -222,9 +225,10 @@ it stands for one character or none, so "b⍰t" finds bt, bat and bit. Hold **X*
 on a result for its info.
 
 The keyboard that asks for a playlist's name is a little different. **L2** and
-**R2** move the cursor here too. The key left of Z is shift: press it for one
-capital, or on the number row one of . , - _ ' " & + ( ). Hold **A** on it for
-caps lock (⇪), and press it again to end caps lock. The ␣ key types a space.
+**R2** move the cursor here too. The key left of Z is shift, and so is **L1**:
+press either for one capital, or on the number row one of . , - _ ' " & + ( ).
+Hold **A** on the shift key for caps lock (⇪), and press it or **L1** again to
+end caps lock. The ␣ key or **R1** types a space.
 **Y** saves the name; hold **Y** to give up, after it asks.
 
 ![The keyboard, shifted](screenshots/brick-pro/keyboard.png)

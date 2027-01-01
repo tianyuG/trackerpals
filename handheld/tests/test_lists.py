@@ -45,6 +45,11 @@ def main() -> None:
             "DOWN,DOWN,DOWN" + ",RIGHT" * 8 + ",A,Y")
     play("Y,DOWN,A,X" + ",B" * 10 + "," + keys, music)
     assert "QqQQq ." in playlists(), playlists()
+    # L1 is shift (one capital; again, none) and R1 a space.
+    play("Y,DOWN,A,X" + ",B" * 10 + ",L1,A,A,R1,R1,L1,L1,A,Y", music)
+    assert "Qq q" in playlists(), playlists()
+    db.execute("DELETE FROM playlists WHERE name = 'Qq q'")
+    db.commit()
     # Hold Y gives up on the name, after asking: No keeps the keyboard, Yes leaves.
     count = len(playlists())
     play("Y,DOWN,A,X,HOLDY,A", music)

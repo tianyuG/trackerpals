@@ -163,7 +163,7 @@ public:
     }
 
     std::string hints() override {
-        if (!items_.empty() && items_[list_.sel].change) return "\xe2\x86\x94 Change   A Next   B Close";
+        if (!items_.empty() && items_[list_.sel].change) return "LRD Change   A Next   B Close";
         return "A Choose   B Close";
     }
 
@@ -220,7 +220,7 @@ public:
     }
 
     std::string hints() override {
-        return std::string(keyboard_.on_shift() ? "A Shift   HoldA Caps lock" : "A Type") + "   R Key   L2/R2 Cursor   Y Done   HoldY Cancel   B " +
+        return std::string(keyboard_.on_shift() ? "A Shift   HoldA Caps lock" : "A Type") + "   R Key   L1 Shift   R1 Space   L2/R2 Cursor   Y Done   HoldY Cancel   B " +
                std::string(keyboard_.text().empty() ? "Cancel" : "Delete");
     }
 
@@ -820,8 +820,8 @@ public:
         if (selecting_) return "X Tick   Y Actions   LRL Add   " + filter;
         Item* it = current();
         std::string extra;
-        if (it && (it->kind == ItemKind::Subsong || it->expanded)) extra = "\xe2\x86\x90 Collapse   ";
-        else if (it && it->kind == ItemKind::File && it->subsong_count > 1) extra = "\xe2\x86\x92 Expand   ";
+        if (it && (it->kind == ItemKind::Subsong || it->expanded)) extra = "LD Collapse   ";
+        else if (it && it->kind == ItemKind::File && it->subsong_count > 1) extra = "RD Expand   ";
         std::string info = it && !is_folder(*it) ? "HoldX Info   " : "";
         return extra + "X Tick   " + info + "Y Menu   LRL Add   " + filter + "FN1 Queue   Hold FN1 Playlist   FN2 Search";
     }
@@ -1306,7 +1306,7 @@ public:
     std::string hints() override {
         if (view_) return "UDL Zoom   LRL Channels   PressL Done   Hold PressL Reset";
         if (scrub_) return "UDR Row   LRR BPM   PressR Done   Hold PressR Reset";
-        return std::string("\xe2\x86\x91\xe2\x86\x93 Rate   \xe2\x86\x90\xe2\x86\x92 Seek   L1/R1 Track   ") +
+        return std::string("UDD Rate   LRD Seek   L1/R1 Track   ") +
                (app.player().has_subsongs() ? "L2/R2 Subsong   " : "") +
                (app.player().has_current() ? "X Notes   HoldX Info   " : "") + "Y Menu   PressL View   PressR Scrub";
     }
@@ -1660,12 +1660,12 @@ public:
         if (list_.sel < static_cast<int>(rows_.size())) {
             const Row& row = rows_[list_.sel];
             bool open = open_.count(run_key(row.first)) > 0;
-            if (row.folder && !open) fold = "\xe2\x86\x92 Expand   ";
-            else if (row.folder || row.inside) fold = "\xe2\x86\x90 Collapse   ";
+            if (row.folder && !open) fold = "RD Expand   ";
+            else if (row.folder || row.inside) fold = "LD Collapse   ";
         }
         if (!editable()) return play_hint() + "   " + fold + sort + "B Back";
         if (ticking())
-            return "X/A Tick   HoldY+\xe2\x86\x91\xe2\x86\x93 More   L2 Off   R2 On   Y Actions   LRL Add   " + sort + "B Done";
+            return "X/A Tick   HoldY+\xe2\x96\xb5\xe2\x95\x8b\xe2\x96\xbd More   L2 Off   R2 On   Y Actions   LRL Add   " + sort + "B Done";
         if (is_queue()) return play_hint() + "   " + fold + "X Tick   HoldX Info   Y Menu   HoldY Remove   LRL Add   " + sort + "B Back";
         return play_hint() + "   " + fold + "X Tick   HoldX Info   Y Remove   HoldY " + clear_label() + "   LRL Add   " + sort + "B Back";
     }
@@ -2228,7 +2228,7 @@ public:
         g.text(20, fy + 29, "Engine changes apply from the next tune.", 14, theme::TEXT_DIM);
     }
 
-    std::string hints() override { return "\xe2\x86\x90\xe2\x86\x92 Change   A Choose   B Back"; }
+    std::string hints() override { return "LRD Change   A Choose   B Back"; }
 
 private:
     ListView list_;
@@ -2339,7 +2339,7 @@ public:
     }
 
     bool animated() const override { return true; }
-    std::string hints() override { return "\xe2\x86\x90\xe2\x86\x92/L2/R2 Info / Artist notes   \xe2\x86\x91\xe2\x86\x93 Scroll   L1/R1 Page   B/X/HoldX Back"; }
+    std::string hints() override { return "LRD/L2/R2 Info / Artist notes   UDD Scroll   L1/R1 Page   B/X/HoldX Back"; }
 
 private:
     struct Line {
@@ -2576,7 +2576,7 @@ public:
     }
 
     bool animated() const override { return true; }
-    std::string hints() override { return "\xe2\x86\x91\xe2\x86\x93 Scroll   L1/R1 Page   B/X/HoldX Back"; }
+    std::string hints() override { return "UDD Scroll   L1/R1 Page   B/X/HoldX Back"; }
 
 private:
     int rows() const { return (kScreenH - kHeaderH - 6 - kHintsH) / 27; }
