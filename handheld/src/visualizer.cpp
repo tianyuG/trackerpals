@@ -12,16 +12,22 @@
 #include <time.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <complex>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <random>
 #include <sstream>
+#include <thread>
 
+#include "engines.h"
 #include "isf.h"
+#include "m3u.h"
 #include "screens.h"
+#include "vfs.h"
 
 namespace tp {
 
@@ -203,6 +209,26 @@ public:
             if (in.type == "audio" || in.type == "audioFFT" || in.type == "image") inputs_[in.name] = texture();
         frame_ = 0;
         return true;
+    }
+
+    // Whether the effect draws the tune's text.
+    bool wants_message() const {
+        for (auto& in : effect_.inputs)
+            if (in.type == "image" && in.name == "message") return program_ != 0;
+        return false;
+    }
+
+    // `strip` is from Gfx::text_strip().
+    void set_message(const Gfx::TextStrip& strip) {
+        auto it = inputs_.find("message");
+        if (it == inputs_.end()) return;
+        gl.ActiveTexture(GL_TEXTURE0);
+        gl.BindTexture(GL_TEXTURE_2D, it->second);
+        gl.TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, strip.width, strip.rows * Gfx::kTextStripH, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                      strip.pixels.data());
+        sizes_["message"] = {strip.width, strip.rows * Gfx::kTextStripH};
+        for (auto& in : effect_.inputs)
+            if (in.name == "message_colored") in.value[0] = strip.colored;
     }
 
     // Draws one frame into the back buffer. The effect renders at `scale` percent.
@@ -433,7 +459,7 @@ private:
     void upload_audio(const AudioView& audio, const std::vector<float>& left, const std::vector<float>& right) {
         for (auto& in : effect_.inputs) {
             auto it = inputs_.find(in.name);
-            if (it == inputs_.end()) continue;
+            if (it == inputs_.end() || in.name == "message") continue;
             int w, h = 2;
             if (in.type == "image") {
                 w = std::max<int>(1, static_cast<int>(audio.levels.size()));
@@ -559,6 +585,20 @@ struct EffectFile {
     std::string name, path;  // name without .fs
 };
 
+// The fonts in a folder, for the scrollers.
+std::vector<std::string> find_fonts(const std::string& dir) {
+    std::vector<std::string> out;
+    DIR* d = opendir(dir.c_str());
+    if (!d) return out;
+    while (dirent* e = readdir(d)) {
+        std::string f = e->d_name, ext = extension_of(f);
+        if (f[0] != '.' && (ext == "otf" || ext == "ttf" || ext == "bmp")) out.push_back(dir + "/" + f);
+    }
+    closedir(d);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
 void find_effects(const std::string& dir, std::map<std::string, std::string>& out) {
     DIR* d = opendir(dir.c_str());
     if (!d) return;
@@ -567,6 +607,32 @@ void find_effects(const std::string& dir, std::map<std::string, std::string>& ou
         if (f.size() > 3 && f[0] != '.' && f.compare(f.size() - 3, 3, ".fs") == 0) out[f.substr(0, f.size() - 3)] = dir + "/" + f;
     }
     closedir(d);
+}
+
+// What a scroller says about a tune: title, artist, and what the artist wrote
+// in the notes and the instrument names.
+std::string scroll_text(const std::string& path, int subsong) {
+    std::string err, out;
+    // UADE tunes store no notes, and asking would start another helper program.
+    Details d;
+    if (family_of(path) == Family::Uade) return "";
+    std::string local = vfs_local(path, &err);
+    if (local.empty() || !read_details(local, subsong, d, err, find_m3u(path))) return "";
+    for (auto& section : d.notes) {
+        std::string words;
+        for (auto& line : section.lines) words += line + " ";
+        // One space between words, and no long rulers such as "----------".
+        std::string tidy;
+        for (char c : words) {
+            size_t n = tidy.size();
+            if (c == ' ' && (n == 0 || tidy[n - 1] == ' ')) continue;
+            bool letter = isalnum(static_cast<unsigned char>(c)) || (c & 0x80);
+            if (!letter && n >= 3 && tidy[n - 1] == c && tidy[n - 2] == c && tidy[n - 3] == c) continue;
+            tidy += c;
+        }
+        if (tidy.size() > 1) out += tidy + " \xe2\x98\x85  ";
+    }
+    return out;
 }
 
 std::string read_file(const std::string& path) {
@@ -586,6 +652,8 @@ public:
         std::map<std::string, std::string> found;
         find_effects(app.shader_dir(), found);
         find_effects(own, found);  // the user's version of a built-in effect wins
+        fonts_ = find_fonts(own);
+        if (fonts_.empty()) fonts_ = find_fonts(app.shader_dir());
         for (auto& kv : found) effects_.push_back({kv.first, kv.second});
         std::string wanted = app.db().get_setting("viz_effect");
         if (wanted.empty()) wanted = "Neon Bloom";
@@ -602,6 +670,7 @@ public:
 
     ~VisualizerScreen() override {
         app.player().stop_view();
+        if (reader_.joinable()) reader_.join();
         log_rate();
         if (runner_.ready()) runner_.begin();
     }
@@ -652,15 +721,26 @@ public:
         }
         last_ = now;
         measure(now);
-        time_ += dt;
+        const double step = even_step(now);
 
         app.player().audio_view(audio_, kFftSize);
         left_.update(audio_.left, dt, left_bins_);
         right_.update(audio_.right, dt, right_bins_);
         if (audio_.levels.empty()) split_spectrum();
+        // No music, no movement: slow down to a stop, and pick up again quickly.
+        float peak = 0;
+        for (size_t i = 0; i < audio_.left.size(); ++i)
+            peak = std::max(peak, std::max(std::fabs(audio_.left[i]), std::fabs(audio_.right[i])));
+        if (peak > 0.002f) heard_ = now;
+        double pace = now - heard_ < 0.4 ? 1 : 0;
+        pace_ += (pace - pace_) * std::min(1.0, dt * (pace > 0 ? 12 : 5));
+        if (pace == 0 && pace_ < 0.01) pace_ = 0;
+        dt = step * pace_;
+        time_ += dt;
         lap(Sound);
 
         runner_.begin();
+        if (runner_.wants_message()) update_message();
         runner_.draw(audio_, left_bins_, right_bins_, time_, dt, kScales[scale_]);
         lap(Effect);
         draw_text(now);
@@ -695,6 +775,45 @@ private:
                 audio_.levels[s] = std::max(audio_.levels[s], std::max(left_bins_[i], right_bins_[i]));
             audio_.pitches[s] = (static_cast<float>(s) + 0.5f) / static_cast<float>(slices);
         }
+    }
+
+    // Reads the tune's notes on a thread of its own, as that opens the file
+    // again, and hands the effect the text when it is there.
+    void update_message() {
+        const NowPlaying* np = app.player().current();
+        std::string key = np ? np->path + "#" + std::to_string(np->subsong) : "";
+        if (key != message_key_ && !reading_) {
+            if (reader_.joinable()) reader_.join();
+            message_key_ = key;
+            notes_.clear();
+            message_shown_ = false;
+            if (np) {
+                reading_ = true;
+                reader_ = std::thread([this, path = np->path, subsong = np->subsong] {
+                    notes_ = scroll_text(path, subsong);
+                    reading_ = false;
+                });
+            }
+        }
+        if (message_shown_ || reading_) return;
+        std::string text = "TrackerPals";
+        if (np && key == message_key_) {
+            text = np->song->title;
+            if (!np->song->author.empty()) text += "  by  " + np->song->author;
+            text += "  \xe2\x98\x85  ";
+            if (!notes_.empty()) text += notes_;
+            else text += np->song->format + ", " + std::to_string(np->song->channel_names.size()) + " channels  \xe2\x98\x85  ";
+        }
+        // Any font but the last one.
+        if (!fonts_.empty()) {
+            size_t n = fonts_.size(), skip = font_ < n && n > 1 ? 1 : 0;
+            font_ = (font_ < n ? font_ + skip : 0) + std::random_device()() % (n - skip);
+            font_ %= n;
+            fprintf(stderr, "visualizer: text in %s\n", fonts_[font_].c_str());
+        }
+        runner_.set_message(app.gfx().text_strip(text, fonts_.empty() ? "" : fonts_[font_], kGap));
+        message_shown_ = true;
+        time_ = 0;  // it starts at the right edge
     }
 
     // Where a frame's time goes, for the log. Swap is the wait for the GPU and
@@ -734,9 +853,34 @@ private:
             failure_ = err;
             fprintf(stderr, "visualizer: %s: %s\n", e.path.c_str(), err.c_str());
         }
+        message_shown_ = false;  // the new effect has no text yet
+        if (runner_.wants_message()) {
+            Gfx::TextStrip empty;
+            empty.width = 64;
+            empty.rows = 1;
+            empty.pixels.assign(64 * Gfx::kTextStripH * 4, 0);
+            runner_.set_message(empty);
+        }
         drawn_ = 0;
         last_ = 0;  // the time compiling took isn't part of the animation
         time_ = 0;
+    }
+
+    // How far the animation moves on for this picture. The display shows pictures
+    // at even times, but this code runs a little early or late each time, and
+    // moving by that would make steady motion shake. So count whole display
+    // periods, and follow the real clock slowly.
+    double even_step(double now) {
+        if (std::fabs(now - clock_) > 0.3) {  // the start, or back from a pause
+            clock_ = now;
+            return period_;
+        }
+        double periods = std::max(1.0, std::round((now - clock_) / period_));
+        double late = now - clock_ - periods * period_;
+        double step = std::max(0.0, periods * period_ + late * 0.05);
+        period_ = std::max(1.0 / 125, std::min(1.0 / 25, period_ + late / periods * 0.01));
+        clock_ += step;
+        return step;
     }
 
     // Frames per second over the last half second, and since the effect started.
@@ -755,6 +899,7 @@ private:
             rate_ = (window_count_ - 1) / (now - window_start_);
             window_start_ = now;
             window_count_ = 1;
+            mhz_ = app.power().cpu_mhz();
         }
         latest_ = now;
     }
@@ -794,6 +939,7 @@ private:
         if (!bars) note_.clear();
         char rate[64] = "";
         if (text_ == 2 || bars) snprintf(rate, sizeof rate, "%dx%d  %.0f fps", runner_.out_w, runner_.out_h, rate_);
+        if (rate[0] && mhz_ > 0) snprintf(rate + strlen(rate), sizeof rate - strlen(rate), "  %d MHz", mhz_);
         const NowPlaying* np = app.player().current();
         std::string title = np ? np->song->title : "Nothing playing", artist = np ? np->song->author : "";
         if (!note_.empty()) title = note_, artist.clear();
@@ -810,7 +956,7 @@ private:
             if (bars && !effects_.empty()) {
                 std::string n = std::to_string(current_ + 1) + "/" + std::to_string(effects_.size());
                 int w = g.text(10, 8, n, 15, theme::TEXT_DIM);
-                g.text_fit(20 + w, 5, g.w() - 220 - w, effects_[static_cast<size_t>(current_)].name, 19, theme::TEXT, -1, 1);
+                g.text_fit(20 + w, 5, g.w() - 300 - w, effects_[static_cast<size_t>(current_)].name, 19, theme::TEXT, -1, 1);
             }
             if (tune) {
                 int y = g.h() - bottom + (artist.empty() ? 16 : 3);
@@ -834,6 +980,15 @@ private:
         }
     }
 
+    static const int kGap = 13 * Gfx::kTextStripH;  // before the text comes round again: about a screenful
+    std::vector<std::string> fonts_;                // for the scrollers; empty: the app's own
+    size_t font_ = static_cast<size_t>(-1);         // the one in use
+    double clock_ = -1, period_ = 1.0 / 60;         // for even_step()
+    double heard_ = -1, pace_ = 0;                  // when there was last sound; how fast effects move, 0 to 1
+    std::thread reader_;
+    std::atomic<bool> reading_{false};
+    std::string notes_, message_key_;  // notes_ is the thread's while reading_
+    bool message_shown_ = false;
     EffectRunner runner_;
     std::vector<EffectFile> effects_;
     int current_ = 0, scale_ = 1;
@@ -843,6 +998,7 @@ private:
     double bars_until_ = 0, last_ = 0, time_ = 0;
     double first_ = 0, latest_ = 0, window_start_ = 0, rate_ = 0;
     double spent_[kStages] = {}, lap_ = 0, drawn_ = 0, slowest_ = 0;
+    int mhz_ = 0;  // the CPU
     int count_ = 0, window_count_ = 0, first_second_ = 0;
     AudioView audio_;
     Spectrum left_, right_;

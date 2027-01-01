@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -26,6 +27,8 @@ std::string read_line(const std::string& path) {
     while (!s.empty() && isspace(static_cast<unsigned char>(s.back()))) s.pop_back();
     return s;
 }
+
+long read_number(const std::string& path) { return atol(read_line(path).c_str()); }
 }  // namespace
 
 PowerControl::PowerControl() {
@@ -53,60 +56,84 @@ PowerControl::PowerControl() {
 void PowerControl::add(bool cpu, const std::string& dir, const char* prefix, const char* steps_file) {
     Unit u;
     u.cpu = cpu;
-    u.dir = dir;
     u.min_file = dir + "/" + prefix + "min_freq";
+    u.max_file = dir + "/" + prefix + "max_freq";
     u.current_file = dir + "/" + prefix + "cur_freq";
-    u.normal = read_line(u.min_file);
-    std::string max = read_line(dir + "/" + prefix + "max_freq");
-    u.top = atol(max.c_str());
+    u.normal_min = read_number(u.min_file);
+    u.normal_max = read_number(u.max_file);
+    // What the chip is rated for. The highest allowed now may be lower.
+    long top = std::max(u.normal_max, cpu ? read_number(dir + "/cpuinfo_max_freq") : 0);
     std::stringstream ss(read_line(dir + "/" + steps_file));
     for (long f; ss >> f;)
-        if (f <= u.top) u.steps.push_back(f);  // never above what the firmware allows
+        if (f <= top) u.steps.push_back(f);
     std::sort(u.steps.begin(), u.steps.end());
     std::string governor = read_line(dir + "/" + (cpu ? "scaling_governor" : "governor"));
-    fprintf(stderr, "power: %s, %s, lowest %s, highest %s, steps:", dir.c_str(), governor.empty() ? "no governor" : governor.c_str(),
-            u.normal.empty() ? "?" : u.normal.c_str(), max.empty() ? "?" : max.c_str());
+    fprintf(stderr, "power: %s, %s, lowest %ld, highest %ld, rated %ld, steps:", dir.c_str(),
+            governor.empty() ? "no governor" : governor.c_str(), u.normal_min, u.normal_max, top);
     for (long f : u.steps) fprintf(stderr, " %ld", f);
     fprintf(stderr, "\n");
-    if (atol(u.normal.c_str()) > 0 && !u.steps.empty()) units_.push_back(u);
+    if (u.normal_min > 0 && u.normal_max > 0 && !u.steps.empty()) units_.push_back(u);
 }
 
-bool PowerControl::write(const std::string& path, const std::string& value) {
+bool PowerControl::write(const std::string& path, long value) {
+    std::string text = std::to_string(value);
     int fd = open(path.c_str(), O_WRONLY | O_TRUNC | O_CLOEXEC);
     if (fd < 0) return false;
-    bool ok = ::write(fd, value.data(), value.size()) == static_cast<ssize_t>(value.size());
+    bool ok = ::write(fd, text.data(), text.size()) == static_cast<ssize_t>(text.size());
     int e = errno;
     close(fd);
     errno = e;
     return ok;
 }
 
+bool PowerControl::apply(Unit& u, Power p) {
+    long low = u.normal_min, high = u.normal_max;
+    if (p == Power::Full) {
+        low = high = u.steps.back();
+    } else if (p == Power::Screen && u.cpu) {
+        auto it = std::lower_bound(u.steps.begin(), u.steps.end(), kScreenKhz);
+        low = std::max(low, std::min(high, it == u.steps.end() ? u.steps.back() : *it));
+    }
+    long min_now = read_number(u.min_file), max_now = read_number(u.max_file);
+    if (min_now == low && max_now == high) return false;
+    // The lowest may never be above the highest, not even between the two.
+    bool ok = true;
+    if (max_now < high) ok = write(u.max_file, high);
+    if (min_now != low) ok = write(u.min_file, low) && ok;
+    if (max_now > high) ok = write(u.max_file, high) && ok;
+    if (!ok && u.failures++ == 0) fprintf(stderr, "power: can't set %s to %ld: %s\n", u.min_file.c_str(), low, strerror(errno));
+    return true;
+}
+
 void PowerControl::set(Power p) {
-    if (p == now_ || units_.empty()) return;
+    if (units_.empty()) return;
+    timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    double now = static_cast<double>(t.tv_sec) + static_cast<double>(t.tv_nsec) / 1e9;
+    if (p == now_) {
+        if (p == Power::Low || now - checked_ < 1) return;
+        checked_ = now;
+        for (auto& u : units_) {
+            long min_now = read_number(u.min_file), max_now = read_number(u.max_file);
+            if (u.failures < 5 && apply(u, p) && changed_++ < 5)
+                fprintf(stderr, "power: the %s limits were changed to %ld to %ld; set again\n", u.cpu ? "cpu" : "gpu", min_now, max_now);
+        }
+        return;
+    }
     if (now_ == Power::Low) {
         std::ofstream f(kRestoreFile);
-        for (auto& u : units_) f << u.normal << " " << u.min_file << "\n";
+        for (auto& u : units_) f << u.normal_min << " " << u.min_file << "\n" << u.normal_max << " " << u.max_file << "\n";
     }
-    for (size_t i = 0; i < units_.size();) {
-        Unit& u = units_[i];
-        long normal = atol(u.normal.c_str()), want = normal;
-        if (p == Power::Full) {
-            want = u.steps.back();
-        } else if (p == Power::Screen && u.cpu) {
-            auto it = std::lower_bound(u.steps.begin(), u.steps.end(), kScreenKhz);
-            want = it == u.steps.end() ? u.steps.back() : *it;
-        }
-        want = std::max(want, normal);
-        if (!write(u.min_file, want == normal ? u.normal : std::to_string(want))) {
-            fprintf(stderr, "power: can't set %s to %ld: %s\n", u.min_file.c_str(), want, strerror(errno));
-            write(u.min_file, u.normal);
-            units_.erase(units_.begin() + static_cast<long>(i));
-            continue;
-        }
-        ++i;
-    }
+    for (auto& u : units_) apply(u, p);
     now_ = p;
+    checked_ = now;
     if (p == Power::Low) unlink(kRestoreFile);
+}
+
+int PowerControl::cpu_mhz() const {
+    for (auto& u : units_)
+        if (u.cpu) return static_cast<int>(read_number(u.current_file) / 1000);
+    return 0;
 }
 
 std::string PowerControl::speeds() const {

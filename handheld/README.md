@@ -287,6 +287,22 @@ What effects get:
 | `"TYPE": "audio"` | The waveform now: up to 512 columns, left channel in row 1, right in row 2, 0.5 is silence |
 | `"TYPE": "audioFFT"` | The spectrum: up to 512 columns from 0 to 24 kHz, 0 to 1, on a decibel scale with the treble lifted |
 | `"NAME": "channels", "TYPE": "image"` | TrackerPals' own addition: one pixel per channel of the tune. Red is its loudness, green its last note from low (0) to high (1). Formats without notes stay at 0.5 |
+| `"NAME": "message", "TYPE": "image"` | TrackerPals' own addition: text about the tune for scrollers. It has the title and artist, then the artist's notes and the instrument and sample names, and ends with a gap before it repeats. It is one long line cut into rows that are 48 pixels high and as wide as the picture, first row at y = 0. Alpha is the ink, and the colors are already multiplied by it. `letter()` in `Sine Scroller.fs` reads it |
+| `"NAME": "message_colored", "TYPE": "bool"` | TrackerPals' own addition: true when the font of `message` has colors of its own, false when the letters are white for the effect to color |
+
+While there is no sound, `TIME` stands still and `TIMEDELTA` is 0, so effects
+hold still. Use those two for movement, not `FRAMEINDEX` or `DATE`.
+
+The text in `message` uses one of twelve bitmap fonts from the demoscene, picked
+at random for every tune and every change of effect. They come from
+[ianhan/BitmapFonts](https://github.com/ianhan/BitmapFonts); see
+[FONTS.md](app/TrackerPals/shaders/FONTS.md). To use your own instead, put them in
+`data/shaders/`: `.ttf` and `.otf` files, or pictures of old bitmap fonts that
+`tools/fonts/bitmap_fonts.py` has converted to a `.bmp` and a `.txt` file each.
+Characters that a font lacks come from bold Iosevka Term. To build a zip that has
+more fonts, keep them in a folder of their own outside the repository and add
+`SHADER_FONTS=folder` to `make trimui`. Git ignores `.ttf` and `.otf` files next
+to the effects, because many licenses don't allow sharing them.
 
 Several passes, buffers that persist between frames, float buffers, buffer
 sizes and `.vs` files work. Values such as `float` and `color` keep their
@@ -409,8 +425,11 @@ resolution.
 - CPU and GPU speed: the firmware speeds up only after the player has been busy
   for a while, which can make animations stutter at first. While Now Playing
   moves, the player raises the lowest CPU speed to about 1.2 GHz, and in the
-  visualizer to the highest the firmware allows, with the GPU where it can be
-  set (`scaling_min_freq`, and `min_freq` under `/sys/class/devfreq`). It puts
+  visualizer to the highest the chip is rated for, with the GPU where it can be
+  set (`scaling_min_freq` and `scaling_max_freq`, and the same under
+  `/sys/class/devfreq`). The firmware can change these at any time, so the
+  player checks them every second. The visualizer shows the CPU speed next to the
+  frame rate, and `data/log.txt` says when the limits had to be set again. It puts
   the old values back for music alone, with the screen off, and on exit.
 - Screen off sets the brightness to 0 through `/dev/disp` and puts the old
   value back.

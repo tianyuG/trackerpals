@@ -23,9 +23,11 @@ TU_LIBS  = -L$(TU_DEPS)/lib -lopenmpt -lsidplayfp -lgme -lhvl -lstsound -luade -
            -lSDL2_ttf -lfreetype -lSDL2 -lpthread -ldl -lm
 TU_APP   = $(TU)/Apps/TrackerPals
 
+# SHADER_FONTS=folder adds fonts for the scrollers that aren't in the repository.
 trimui: $(TU)/trackerpals
 	rm -rf $(TU)/Apps && mkdir -p $(TU_APP)
 	cp -r app/TrackerPals/. $(TU)/trackerpals $(TU_APP)/
+	if [ -n "$(SHADER_FONTS)" ]; then cp $(wildcard $(addprefix $(SHADER_FONTS)/*.,otf ttf bmp txt)) $(TU_APP)/shaders/; fi
 	cp -r $(TU_DEPS)/share/uade $(TU_APP)/
 	aarch64-linux-gnu-strip $(TU_APP)/uade/uadecore
 	chmod +x $(TU_APP)/launch.sh $(TU_APP)/trackerpals

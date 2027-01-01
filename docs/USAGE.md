@@ -314,6 +314,20 @@ much text stays on the screen, and **B** goes back.
 
 ![Channel Orbs](screenshots/brick-pro/visualizer-orbs.png)
 
+Nine effects are in the style of old demos: **Copper Bars**, **Plasma**,
+**Rotozoomer**, **Checker Tunnel**, **Twister**, **Shade Bobs**, **Sine Scroller**,
+**Megademo**, where several of them take turns, and **Greets**, which shows four at
+once. The scrollers in the last three show the title and artist, then the artist's
+notes and the instrument names. The letters are old demo fonts from
+[ianhan/BitmapFonts](https://github.com/ianhan/BitmapFonts), a random one each time.
+Effects hold still while there is no music.
+
+![Sine Scroller](screenshots/brick-pro/visualizer-scroller.png)
+
+![Megademo](screenshots/brick-pro/visualizer-megademo.png)
+
+![Greets](screenshots/brick-pro/visualizer-greets.png)
+
 You can [add your own effects](../handheld/README.md#visualizer-effects).
 
 ## Settings
