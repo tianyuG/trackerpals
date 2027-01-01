@@ -55,6 +55,7 @@ bool Player::open_audio() {
         return false;
     }
     audio_open_ = true;
+    idle_since_ = monotonic_seconds();
     return true;
 }
 
@@ -527,6 +528,7 @@ void Player::toggle_pause() {
         if (!db_.queue().empty()) play_queue_index(std::max(0, db_.queue_position()));
         return;
     }
+    if (paused_) open_audio();  // it closes after a while of nothing playing
     paused_ = !paused_;
 }
 
@@ -669,7 +671,25 @@ int Player::rating() {
     return 0;
 }
 
+// On the Brick Pro the powered sound output picks up faint blips from the
+// board when the processor gets busy, though the app sends only silence. So it
+// is closed after 10 s of nothing playing (Tianyu's choice), and opens again
+// with the next tune. Not while recording a video, which takes its sound.
+void Player::close_idle_audio() {
+    bool playing = current_ && !paused_ && !ended_;
+    double now = monotonic_seconds();
+    if (playing || recorder_.load() || !audio_open_) {
+        idle_since_ = now;
+        return;
+    }
+    if (now - idle_since_ < 10) return;
+    out_->stop();
+    audio_open_ = false;
+    fprintf(stderr, "audio: output closed, nothing playing\n");
+}
+
 void Player::update() {
+    close_idle_audio();
     if (!current_) return;
     double pos;
     {

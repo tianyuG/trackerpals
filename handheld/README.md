@@ -363,6 +363,15 @@ Pair and connect the headset or speaker in the stock settings **before**
 opening TrackerPals. The app picks its output when it starts, so if you
 connect one later, quit and open it again.
 
+## Sound output
+
+The sound output opens when TrackerPals starts and closes after 10 seconds of
+nothing playing (stopped or paused), then opens again with the next tune, which
+takes a moment. While it is open and silent, the Brick Pro's headphone and
+speaker amplifier picks up faint blips from the board whenever the processor
+gets busy (indexing, scrolling, recording); the app itself sends only silence.
+It stays open while a video is being recorded.
+
 ## SID quality
 
 The default is the lightest SID engine.

@@ -132,13 +132,18 @@ public:
     double visual_delay = 0;
 
     // Video capture: gets a copy of every block of sound made.
-    void set_recorder(class Recorder* r) { recorder_ = r; }
+    void set_recorder(class Recorder* r) {
+        if (r) open_audio();  // for the sound, even if nothing plays yet
+        recorder_ = r;
+    }
     int sample_rate() const { return rate_; }
     double audio_delay() const { return latency_ + visual_delay; }
 
 private:
     bool open_audio();
     bool audio_open_ = false;
+    double idle_since_ = 0;
+    void close_idle_audio();
     void fill(int16_t* out, int frames);
     bool start(const std::string& path, int subsong);
     std::vector<QueueItem> group_items(const std::vector<std::string>& files, const std::string& folder, double seconds,
