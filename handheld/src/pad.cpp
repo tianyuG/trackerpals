@@ -122,6 +122,7 @@ void Pad::event(const input_event& e, double now, const std::function<void(Btn)>
                 break;
             case ABS_RZ:
                 if (e.value > 127 && !r2_) press(Btn::R2);
+                if (e.value <= 127 && r2_) release(Btn::R2);
                 r2_ = e.value > 127;
                 break;
             default: break;
